@@ -747,6 +747,11 @@ local DEFAULTS = {
 	moved = {},
 	editorWrap = false,
 	lastVersion = "",
+	voiceBeta = false,
+	voiceSpeak = true,
+	voicePitch = 1.14,
+	voiceWake = true,
+	voiceRoom = "",
 }
 Core.QUICK_DEFAULT = { "fly", "noclip", "infjump", "fullbright" }
 local FONT_SETS = {
@@ -989,6 +994,12 @@ function Core.normalizeSettings()
 		if type(it) == "table" and type(it.slug) == "string" and type(it.title) == "string" and #saved < 100 then saved[#saved + 1] = it end
 	end
 	S.sbSaved = saved
+	if type(S.voiceBeta) ~= "boolean" then S.voiceBeta = false end
+	if type(S.voiceSpeak) ~= "boolean" then S.voiceSpeak = true end
+	if type(S.voiceWake) ~= "boolean" then S.voiceWake = true end
+	S.voicePitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
+	if type(S.voiceRoom) ~= "string" then S.voiceRoom = "" end
+	S.voiceRoom = string.sub(string.gsub(S.voiceRoom, "[^%w%-]", ""), 1, 48)
 end
 
 function Core.loadSettings()
@@ -18197,6 +18208,10 @@ function Cmd.pal.remember(text)
 end
 
 function Cmd.pal.runText(text)
+	if S.voiceBeta and Core.Aiko and Core.Aiko.handleChat and Core.Aiko.handleChat(text) then
+		Cmd.pal.close()
+		return true
+	end
 	local ok = Cmd.exec(text)
 	if ok then
 		Cmd.pal.remember(string.gsub(Util.trim(text), "^[;:/!%-]+", ""))
@@ -18499,6 +18514,7 @@ do
 	local function onChat(msg, via)
 		if type(msg) ~= "string" then return end
 		if Core.heardTwice(msg, via, os.clock()) then return end
+		if Core.Aiko and Core.Aiko.handleChat and Core.Aiko.handleChat(msg) then return end
 		local D = Core.Dispatch
 		if D then
 			local consumed, info = D:handle(msg, "chat")
@@ -20398,6 +20414,78 @@ do
 		end
 	end)
 	Ctl.action(v, 9, "Open the AI", "sparkles", false, function() Panel.go("ai") end)
+	section(v, "Voice Feature (beta)", 10)
+	local voiceNote = Ctl.note(v, 11, "Off")
+	local function voiceRefresh()
+		local A = Core.Aiko
+		if A and A.status then
+			voiceNote.Text = select(1, A.status())
+		else
+			voiceNote.Text = S.voiceBeta and "Loading Aiko..." or "Off"
+		end
+	end
+	reg(Ctl.toggle(v, 12, "Voice Feature (beta)", "Let Aiko control your player and the hub from anywhere", function() return S.voiceBeta end, function(x)
+		S.voiceBeta = x
+		saveSettings()
+		local A = Core.aiko and Core.aiko()
+		if A and A.syncVoice then pcall(A.syncVoice) end
+		voiceRefresh()
+		notify("Aiko", x and "Voice Feature (beta) enabled" or "Voice Feature (beta) disabled", x and "ok" or "info", 2.5)
+	end))
+	reg(Ctl.toggle(v, 13, "Aiko speaks replies", "Play Aiko's TTS voice replies out loud", function() return S.voiceSpeak end, function(x)
+		S.voiceSpeak = x
+		saveSettings()
+		if not x and Core.Aiko and Core.Aiko.stopVoice then pcall(Core.Aiko.stopVoice) end
+	end))
+	reg(Ctl.slider(v, 14, "Aiko voice pitch", 0.90, 1.35, 0.02, function() return S.voicePitch end, function(x)
+		S.voicePitch = x
+		saveSettings()
+	end, function(x) return string.format("%.2fx", x) end))
+	reg(Ctl.toggle(v, 15, "Chat & bar wake-word", "Say 'hey aiko ...' or 'hey ai ...' in chat or command bar", function() return S.voiceWake end, function(x)
+		S.voiceWake = x
+		saveSettings()
+	end))
+	reg(Ctl.input(v, 16, "Mic room code", "aiko-1234", function() return S.voiceRoom end, function(x)
+		x = string.sub(string.gsub(Util.trim(tostring(x or "")), "[^%w%-]", ""), 1, 48)
+		if x == S.voiceRoom then return end
+		S.voiceRoom = x
+		saveSettings()
+		if Core.Aiko and Core.Aiko.syncVoice then pcall(Core.Aiko.syncVoice) end
+		voiceRefresh()
+	end))
+	Ctl.buttons(v, 17, {
+		{ "mic-vocal", "Copy mic link", function()
+			local A = Core.aiko and Core.aiko()
+			local link, code = A and A.voiceLink and A.voiceLink()
+			if link then
+				copyText(link)
+				notify("Aiko Voice", "Copied mic link for room " .. tostring(code), "ok", 3)
+			else
+				notify("Aiko Voice", "Set your Relay link first (Main Scripts -> Setup -> Relay link)", "info", 3.5)
+			end
+		end },
+		{ "volume-2", "Test voice", function()
+			local A = Core.aiko and Core.aiko()
+			if not S.voiceBeta then
+				notify("Aiko", "Enable Voice Feature (beta) first", "info", 2.5)
+				return
+			end
+			if A and A.ask then
+				A.ask("say hello and introduce yourself as Aiko", "test")
+			end
+		end },
+	})
+	Ctl.input(v, 18, "Ask Aiko", "Hey Aiko, make me fly", function() return "" end, function(x)
+		x = Util.trim(tostring(x or ""))
+		if x == "" then return end
+		local A = Core.aiko and Core.aiko()
+		if A and A.ask then
+			local q = A.parseWake and A.parseWake(x)
+			A.ask(q ~= nil and q or x, "settings")
+		end
+	end)
+	Bus.on("relay", voiceRefresh)
+	voiceRefresh()
 	Bus.on("aicfg", function()
 		for _, inp in ipairs(inputs) do
 			if UserInputService:GetFocusedTextBox() ~= inp.box then inp.render() end
@@ -26019,11 +26107,24 @@ function Core.sounds()
 	return mod
 end
 
+function Core.aiko()
+	if not HUB.alive then return nil end
+	if Core.Aiko then return Core.Aiko end
+	Core.provide({ Cmd = Cmd, Player = Player })
+	local mod = Core.loadModule("aiko")
+	if type(mod) == "table" then Core.Aiko = mod end
+	return Core.Aiko
+end
+
 if not Core.Boot.safe then
 	task.delay(0.5, function()
 		if not HUB.alive then return end
 		local mod = Core.sounds()
 		if mod then mod.start() end
+	end)
+	task.delay(1.2, function()
+		if not HUB.alive then return end
+		Core.aiko()
 	end)
 	task.delay(4, function()
 		if not HUB.alive then return end
