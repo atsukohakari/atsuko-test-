@@ -6588,22 +6588,35 @@ function Theme.scan()
 		if ht[Theme.key(o[prop])] then list[#list + 1] = { o, prop, ht } end
 	end
 	local fixed = Theme.fixed
-	for _, o in ipairs(Gui:GetDescendants()) do
-		if not fixed[o] then
+	local kinds = {}
+	local function kindOf(o)
+		local cn = o.ClassName
+		local k = kinds[cn]
+		if k == nil then
 			if o:IsA("GuiObject") then
-				both(o, "BackgroundColor3")
-				if o:IsA("TextLabel") or o:IsA("TextButton") then
-					text(o, "TextColor3")
-				elseif o:IsA("TextBox") then
-					text(o, "TextColor3")
-					text(o, "PlaceholderColor3")
-				elseif o:IsA("ImageLabel") or o:IsA("ImageButton") then
-					text(o, "ImageColor3")
-				elseif o:IsA("ScrollingFrame") then
-					text(o, "ScrollBarImageColor3")
-				end
-			elseif o:IsA("UIStroke") then
-				both(o, "Color")
+				k = (o:IsA("TextLabel") or o:IsA("TextButton")) and "text" or o:IsA("TextBox") and "box" or (o:IsA("ImageLabel") or o:IsA("ImageButton")) and "image" or o:IsA("ScrollingFrame") and "scroll" or "gui"
+			else
+				k = o:IsA("UIStroke") and "stroke" or false
+			end
+			kinds[cn] = k
+		end
+		return k
+	end
+	for _, o in ipairs(Gui:GetDescendants()) do
+		local k = not fixed[o] and kindOf(o)
+		if k == "stroke" then
+			both(o, "Color")
+		elseif k then
+			both(o, "BackgroundColor3")
+			if k == "text" then
+				text(o, "TextColor3")
+			elseif k == "box" then
+				text(o, "TextColor3")
+				text(o, "PlaceholderColor3")
+			elseif k == "image" then
+				text(o, "ImageColor3")
+			elseif k == "scroll" then
+				text(o, "ScrollBarImageColor3")
 			end
 		end
 	end
