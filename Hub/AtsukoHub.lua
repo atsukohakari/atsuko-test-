@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.6"
+local HUB_VERSION = "1.6.6.5"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8065,6 +8065,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.6.5", notes = { "energy blade now loads the real model you sent (Scripts/Data/EnergyBlade.rbxm, its script code removed) and uses its own effects, sounds, animations and blade. the file is saved once in Atsuko Hub/assets", "the blade you see is the model's own energy blade, and your blade hat is hidden on your screen so it doesn't double up. turn off show the real blade to see the hat again", "much lighter on phones: the hitbox view is off by default like the original, hits check far fewer points, and the backup effects only load when your executor can't load the model", "hits on players and in the air use the blade's own energy hit effect" } },
 	{ version = "1.6.6", notes = { "new hat script: energy blade by lolbitter. the sword, its glow, trail, sparks, sounds and every animation now run on your side, on the hub's hat reanimation", "m1 slash combo, f parry, x flourish, g glory kill, t finish, q stomp, e dash, shift run, c crouch or slide, and 1 to put the blade away or take it out", "all four skills: r ball slam, hold y ball shot, hold b thunder strikes, hold v zig zag, with their lightning, craters and screen effects", "hits still spark, make their sounds and show the hitbox, but they never touch anyone. glory kill, finish and stomp play your half of the move in the air", "no finisher or stomp prompts on players who are almost dead, no kill text and no backpack bar" } },
 	{ version = "1.6.5", notes = { "aiko can talk with fish audio now: pick fish under settings > ai > voice, paste your free fish audio key and a voice link from fish.audio. it uses fish's free model, so it costs nothing", "without your own fish key she uses the relay's fish key if it has one (FISH_AUDIO_KEY), or melo", "if the shared voice runs out for the day, your fish key keeps her talking", "say aiko, use fish audio to switch, and the voice pitch slider still works on fish voices" } },
 	{ version = "1.6.4.5", notes = { "your relay is shared fairly now: everyone using the hub gets their own daily share of aiko's bigger brain, her voice and lyric translations, so one person can't use it all up. it resets at midnight utc", "when someone's share runs out, aiko tells them and keeps going on her own brain. anyone with their own free gemini key uses theirs instead, so they don't touch the shared share at all", "the size of each share is in Relay/wrangler.toml (AIKO_DAILY_CHAT, AIKO_DAILY_TTS, AIKO_DAILY_TRANSLATE)" } },

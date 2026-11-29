@@ -40,20 +40,6 @@ if not U then
 end
 
 local DATA = nil
-do
-	local src = hubRead("Scripts/Data/EnergyBlade.lua")
-	local fn = src and loadstring(src, "=EnergyBladeData")
-	local ok, got = false, nil
-	if fn then
-		ok, got = pcall(fn)
-	end
-	DATA = ok and type(got) == "table" and type(got.anims) == "table" and type(got.tree) == "table" and got or nil
-end
-if not DATA then
-	U.K.say("Couldn't load the Energy Blade's effects", "error", 5)
-	U.K.stop()
-	return
-end
 
 local cloneref = cloneref or function(o)
 	return o
@@ -246,10 +232,25 @@ do
 		return inst
 	end
 
+	local TREE = nil
+	local function tree()
+		if TREE == nil then
+			local src = hubRead("Scripts/Data/EnergyBladeTree.lua")
+			local fn = src and loadstring(src, "=EnergyBladeTree")
+			local ok, got = false, nil
+			if fn then
+				ok, got = pcall(fn)
+			end
+			TREE = ok and type(got) == "table" and type(got.tree) == "table" and got.tree or false
+		end
+		return TREE or nil
+	end
+
 	local built = {}
 	function Assets.get(key)
 		if built[key] == nil then
-			local node = DATA.tree[key]
+			local all = tree()
+			local node = all and all[key]
 			local inst = nil
 			if node then
 				local ids, later = {}, {}
@@ -269,26 +270,130 @@ do
 	end
 end
 
-local EBAssetsRoot = Instance.new("Folder")
-EBAssetsRoot.Name = "EnergyBladeAssets"
-local EBFolder = Instance.new("Folder")
-EBFolder.Name = "ENERGYBLADEVFXLOL"
-EBFolder.Parent = EBAssetsRoot
-local EBGeneral = Instance.new("Folder")
-EBGeneral.Name = "COMBATGENERALVFXLOL"
-EBGeneral.Parent = EBAssetsRoot
-local EBBladeFolder = Assets.get("EB") or Instance.new("Folder")
-EBBladeFolder.Name = "EnergyBlade"
-EBBladeFolder.Parent = EBFolder
-for _, key in ipairs({ "Crater", "Parry", "DashLinesContainer", "LungeVFXPart", "MeleeBasePartHitEffect", "IFrameLandedVfx", "LandVisuals", "RunVisuals", "GeneralSounds" }) do
-	local item = Assets.get(key)
-	if item then
-		item.Parent = EBGeneral
+local MODEL_FILE = "Atsuko Hub/assets/EnergyBlade2.rbxm"
+local function loadModel()
+	if typeof(getcustomasset) ~= "function" or typeof(writefile) ~= "function" then
+		return nil
+	end
+	local ok, objects = pcall(function()
+		local has = typeof(isfile) == "function" and isfile(MODEL_FILE)
+		if not has then
+			if typeof(makefolder) == "function" then
+				pcall(makefolder, "Atsuko Hub")
+				pcall(makefolder, "Atsuko Hub/assets")
+			end
+			local bytes = hubRead("Scripts/Data/EnergyBlade.rbxm")
+			if type(bytes) ~= "string" or string.sub(bytes, 1, 8) ~= "<roblox!" then
+				return nil
+			end
+			writefile(MODEL_FILE, bytes)
+		end
+		return game:GetObjects(getcustomasset(MODEL_FILE))
+	end)
+	local root = ok and type(objects) == "table" and objects[1] or nil
+	if typeof(root) ~= "Instance" or not root:FindFirstChild("RSAssets") then
+		return nil
+	end
+	for _, item in ipairs(root:GetDescendants()) do
+		if item:IsA("LuaSourceContainer") then
+			pcall(function()
+				item:Destroy()
+			end)
+		end
+	end
+	return root
+end
+
+local EBAssetsRoot, EBFolder, EBGeneral, EBBladeFolder, EBSounds, EBStompSounds, EBBladeTool = nil, nil, nil, nil, nil, nil, nil
+local EBModel = loadModel()
+if EBModel then
+	local rs = EBModel:FindFirstChild("RSAssets")
+	EBFolder = rs:FindFirstChild("ENERGYBLADEVFXLOL")
+	EBGeneral = rs:FindFirstChild("COMBATGENERALVFXLOL")
+	EBBladeFolder = EBFolder and EBFolder:FindFirstChild("EnergyBlade")
+	local eb = EBModel:FindFirstChild("EnergyBlade")
+	EBSounds = eb and eb:FindFirstChild("EBSounds")
+	EBBladeTool = eb and eb:FindFirstChild("Energy Blade")
+	local general = EBModel:FindFirstChild("GeneralSounds")
+	if general and EBGeneral then
+		general.Parent = EBGeneral
+	end
+	local stomp = EBModel:FindFirstChild("Stomp")
+	EBStompSounds = stomp and stomp:FindFirstChild("Sounds")
+	EBAssetsRoot = EBModel
+	if not (EBFolder and EBGeneral and EBBladeFolder and EBSounds and EBBladeTool and EBBladeTool:FindFirstChild("Handle")) then
+		EBModel:Destroy()
+		EBModel = nil
 	end
 end
-local EBSounds = Assets.get("EBSounds")
-local EBStompSounds = Assets.get("StompSounds")
-local EBFootsteps = Assets.get("Footsteps")
+if not EBModel then
+	EBAssetsRoot = Instance.new("Folder")
+	EBAssetsRoot.Name = "EnergyBladeAssets"
+	EBFolder = Instance.new("Folder")
+	EBFolder.Name = "ENERGYBLADEVFXLOL"
+	EBFolder.Parent = EBAssetsRoot
+	EBGeneral = Instance.new("Folder")
+	EBGeneral.Name = "COMBATGENERALVFXLOL"
+	EBGeneral.Parent = EBAssetsRoot
+	EBBladeFolder = Assets.get("EB") or Instance.new("Folder")
+	EBBladeFolder.Name = "EnergyBlade"
+	EBBladeFolder.Parent = EBFolder
+	for _, key in ipairs({ "Crater", "Parry", "DashLinesContainer", "LungeVFXPart", "MeleeBasePartHitEffect", "IFrameLandedVfx", "LandVisuals", "RunVisuals", "GeneralSounds" }) do
+		local item = Assets.get(key)
+		if item then
+			item.Parent = EBGeneral
+		end
+	end
+	EBSounds = Assets.get("EBSounds")
+	EBStompSounds = Assets.get("StompSounds")
+	EBBladeTool = Assets.get("Blade")
+end
+U.fromModel = EBModel ~= nil
+
+if EBModel then
+	local cache = {}
+	local function modelSequence(key)
+		local group, name = string.match(key, "^([^%.]+)%.(.+)$")
+		if not group then
+			return nil
+		end
+		local folder
+		if group == "EB" then
+			local eb = EBModel:FindFirstChild("EnergyBlade")
+			folder = eb and eb:FindFirstChild("EBAnims")
+		elseif group == "Move" then
+			local cm = EBModel:FindFirstChild("CustomMovement")
+			folder = cm and cm:FindFirstChild("Anims")
+		else
+			folder = EBBladeFolder:FindFirstChild(group)
+		end
+		local seq = folder and folder:FindFirstChild(name, true)
+		if seq and seq:IsA("KeyframeSequence") then
+			return seq
+		end
+		return nil
+	end
+	DATA = { anims = setmetatable({}, { __index = function(_, key)
+		if cache[key] == nil then
+			cache[key] = modelSequence(key) or false
+		end
+		return cache[key] or nil
+	end }) }
+else
+	local src = hubRead("Scripts/Data/EnergyBlade.lua")
+	local fn = src and loadstring(src, "=EnergyBladeData")
+	local ok, got = false, nil
+	if fn then
+		ok, got = pcall(fn)
+	end
+	DATA = ok and type(got) == "table" and type(got.anims) == "table" and got or nil
+end
+if not DATA then
+	U.K.say("Couldn't load the Energy Blade's effects", "error", 5)
+	U.K.stop()
+	return
+end
+
 EBOnStop(function()
 	EBAssetsRoot:Destroy()
 end)
@@ -427,6 +532,29 @@ local EBAnimatorModule = (function()
 	end
 
 	local function readSequence(sequence)
+		if typeof(sequence) == "Instance" then
+			local keyframes = sequence:GetKeyframes()
+			table.sort(keyframes, function(a, b)
+				return a.Time < b.Time
+			end)
+			local poses, marks = {}, {}
+			for _, kf in ipairs(keyframes) do
+				if kf.Name ~= "Keyframe" then
+					table.insert(marks, { time = kf.Time, name = kf.Name })
+				end
+				for _, d in ipairs(kf:GetDescendants()) do
+					if d:IsA("Pose") and d.Weight > 0 then
+						local list = poses[d.Name]
+						if not list then
+							list = {}
+							poses[d.Name] = list
+						end
+						table.insert(list, { t = kf.Time, cf = d.CFrame, style = "Linear", dir = "In" })
+					end
+				end
+			end
+			return poses, marks, #keyframes > 0 and keyframes[#keyframes].Time or 0
+		end
 		local poses = {}
 		for name, flat in pairs(sequence.joints or {}) do
 			local list = {}
@@ -459,7 +587,7 @@ local EBAnimatorModule = (function()
 		self.Name = name
 		self._epoch = 0
 		self.Length = length
-		self.Looped = sequence.loop == true
+		self.Looped = if typeof(sequence) == "Instance" then sequence.Loop else sequence.loop == true
 		self.Speed = 1
 		self.TimePosition = 0
 		self.IsPlaying = false
@@ -5187,7 +5315,7 @@ local EBParryFx = (function()
 	local general = EBGeneral
 	local effects = EBFolder
 	local parryEvent = EBRemote("ParryEvent")
-	local parry = general:WaitForChild("Parry", math.huge)
+	local parry = general:FindFirstChild("Parry") or Instance.new("Folder")
 
 	local function find(root, ...)
 		local item = root
@@ -5516,7 +5644,7 @@ end)()
 
 local Settings = {
 	Sounds = true,
-	HitboxVisual = true,
+	HitboxVisual = false,
 	RealBlade = true,
 	ScreenShake = true,
 	SlashCooldown = 0.6,
@@ -5538,8 +5666,8 @@ local Settings = {
 	IdlePoseFade = 0.1,
 	BurstTime = 0.2,
 	Reach = 12,
-	GridSpacing = 1.5,
-	MaxGridPoints = 150,
+	GridSpacing = 2.2,
+	MaxGridPoints = 48,
 	DrawEveryPoint = 4,
 	DrawEveryFrame = 2,
 	GKOffset = 3,
@@ -5732,7 +5860,7 @@ local function materialSound(result, at)
 end
 
 local function buildBlade()
-	local tool = Assets.get("Blade")
+	local tool = EBBladeTool
 	if not tool then
 		return
 	end
@@ -6138,7 +6266,7 @@ local function openHitbox(id)
 						if not hits[model] then
 							hits[model] = true
 							accepted = true
-							hitOverlay("basePart", result, result.Instance.Color, materialName(result))
+							hitOverlay("start", result, result.Instance.Color, materialName(result))
 							playSound(soundIn(EBSounds, "Hits"), Blade.handle)
 						end
 					elseif not hitParts[result.Instance] then
@@ -6239,7 +6367,7 @@ end
 local function airHit(offset)
 	local at = (airTarget() * (offset or CFrame.new())).Position
 	local look = rootCF().LookVector
-	EBFire("HitOverlayEvent", "basePart", CFrame.lookAt(at, at - look), Color3.fromRGB(80, 160, 255), "Neon", Settings.Damage)
+	EBFire("HitOverlayEvent", "start", CFrame.lookAt(at, at - look), nil, "Plastic", Settings.Damage)
 	playSound(soundIn(EBSounds, "Hits"), Blade.handle)
 	fovKick(5)
 end
@@ -8465,6 +8593,28 @@ local function shiftDown()
 end
 
 local bladeHat = { Group = "Sword", Limb = "Right Arm", Offset = CFrame.identity }
+local hiddenHat = nil
+local function showHat(part, on)
+	pcall(function()
+		part.LocalTransparencyModifier = on and 0 or 1
+	end)
+end
+local function hideBladeHat()
+	local rec = U.firstOf and U.firstOf("blade")
+	local part = rec and type(rec.e) == "table" and rawget(rec.e, "p") or nil
+	if typeof(part) ~= "Instance" then
+		part = nil
+	end
+	local want = Settings.RealBlade and Blade.model ~= nil and part or nil
+	if hiddenHat and hiddenHat ~= want then
+		showHat(hiddenHat, true)
+		hiddenHat = nil
+	end
+	if want then
+		hiddenHat = want
+		showHat(want, false)
+	end
+end
 local holding = false
 local runToggle = false
 local BINDINGS = {
@@ -8618,6 +8768,7 @@ U.add(function()
 		bladeHat.Limb = limb
 		bladeHat.Offset = offset
 		bladeHat.Disable = false
+		hideBladeHat()
 	end
 	m.Destroy = function(figure)
 		for _, b in ipairs(BINDINGS) do
@@ -8631,6 +8782,10 @@ U.add(function()
 			EBSkills.stop()
 		end
 		stopSlide()
+		if hiddenHat then
+			showHat(hiddenHat, true)
+			hiddenHat = nil
+		end
 		Blade.stop()
 		for i = #EBStops, 1, -1 do
 			pcall(EBStops[i])

@@ -447,3 +447,51 @@ do
 	T.ok(model.Parent == nil, "stopping removes the blade")
 	noWarns("stopping")
 end
+
+T.section("energy_blade: it uses the real model from the file when the executor can load it")
+do
+	local asked = nil
+	game.GetObjects = function(_, id)
+		asked = id
+		local root = Instance.new("Model")
+		root.Name = "MainModule"
+		local rs = Instance.new("Folder")
+		rs.Name = "RSAssets"
+		rs.Parent = root
+		local vfx = Instance.new("Folder")
+		vfx.Name = "ENERGYBLADEVFXLOL"
+		vfx.Parent = rs
+		local inner = Instance.new("Folder")
+		inner.Name = "EnergyBlade"
+		inner.Parent = vfx
+		local general = Instance.new("Folder")
+		general.Name = "COMBATGENERALVFXLOL"
+		general.Parent = rs
+		local eb = Instance.new("Folder")
+		eb.Name = "EnergyBlade"
+		eb.Parent = root
+		local sounds = Instance.new("Folder")
+		sounds.Name = "EBSounds"
+		sounds.Parent = eb
+		local tool = Instance.new("Tool")
+		tool.Name = "Energy Blade"
+		tool.Parent = eb
+		local handle = Instance.new("Part")
+		handle.Name = "Handle"
+		handle.Size = Vector3.new(0.123, 1.5, 4)
+		handle.Parent = tool
+		return { root }
+	end
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	T.eq(w.ended and w.ended[1], true, "it starts: " .. tostring(w.ended and w.ended[2]))
+	local U = genv.AtsukoEnergyBlade
+	frames(w, "idle", 90)
+	T.eq(U.fromModel, true, "it loaded the model you sent")
+	T.ok(type(asked) == "string" and string.find(asked, "EnergyBlade2.rbxm", 1, true) ~= nil, "through the file it saved: " .. tostring(asked))
+	T.ok(files["Atsuko Hub/assets/EnergyBlade2.rbxm"] ~= nil and string.sub(files["Atsuko Hub/assets/EnergyBlade2.rbxm"], 1, 8) == "<roblox!", "and keeps that file for next time")
+	local handle = U.Blade.model and U.Blade.model:FindFirstChild("Handle")
+	T.ok(handle ~= nil and math.abs(handle.Size.X - 0.123) < 1e-6, "the blade you see is the model's own blade")
+	noWarns("Energy Blade from the model")
+	stopAll(w)
+	game.GetObjects = nil
+end

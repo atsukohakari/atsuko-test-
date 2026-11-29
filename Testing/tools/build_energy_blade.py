@@ -838,6 +838,7 @@ def emit_node(world, ref, refs, skip_names, depth):
         if isinstance(tex, str):
             bits.append("tex=" + lua_str(tex))
         bits.append("scale=" + nums("v", scale))
+        bits.append("init=" + nums("v", init))
         extra.append("mesh={" + ",".join(bits) + "}")
     attrs_in = props.get("Attributes") or {}
     abits = []
@@ -908,16 +909,59 @@ def emit_templates(world):
     return lines
 
 
+def clean_rbxm(src_path, out_path):
+    d = open(src_path, "rb").read()
+    out = bytearray(d[:32])
+    pos = 32
+    classes = {}
+    scripts = ("Script", "LocalScript", "ModuleScript")
+    while pos < len(d):
+        name = d[pos:pos + 4]
+        comp, unc, _ = struct.unpack("<III", d[pos + 4:pos + 16])
+        end = pos + 16 + (comp or unc)
+        label = name.rstrip(b"\x00").decode()
+        if label in ("INST", "PROP"):
+            raw = d[pos + 16:end]
+            body = lz4_block(raw, unc) if comp else raw
+            r = R(body)
+            cid = r.u32()
+            cname = r.string().decode()
+            if label == "INST":
+                r.u8()
+                classes[cid] = (cname, r.u32())
+            else:
+                t = r.u8()
+                owner, count = classes[cid]
+                if cname == "Source" and owner in scripts:
+                    new = struct.pack("<I", cid) + struct.pack("<I", len(cname)) + cname.encode() + bytes([t]) + b"\x00\x00\x00\x00" * count
+                    out += name + struct.pack("<III", 0, len(new), 0) + new
+                    pos = end
+                    continue
+        out += d[pos:end]
+        pos = end
+        if label == "END":
+            break
+    out += d[pos:]
+    open(out_path, "wb").write(bytes(out))
+    return len(out)
+
+
 def main():
     if len(sys.argv) != 3:
-        raise SystemExit("usage: build_energy_blade.py MainModule.rbxm Scripts/Data/EnergyBlade.lua")
+        raise SystemExit("usage: build_energy_blade.py MainModule.rbxm Scripts/Data")
     world = World(sys.argv[1])
+    out_dir = sys.argv[2]
     anim_lines, raw, kept = emit_anims(world)
     tpl_lines = emit_templates(world)
-    out = ["return {", "version = 1,", "anims = {"] + anim_lines + ["},", "tree = {"] + tpl_lines + ["},", "}", ""]
-    open(sys.argv[2], "w", encoding="utf-8").write("\n".join(out))
+    anims = os.path.join(out_dir, "EnergyBlade.lua")
+    tree = os.path.join(out_dir, "EnergyBladeTree.lua")
+    model = os.path.join(out_dir, "EnergyBlade.rbxm")
+    open(anims, "w", encoding="utf-8").write("\n".join(["return {", "version = 2,", "anims = {"] + anim_lines + ["},", "}", ""]))
+    open(tree, "w", encoding="utf-8").write("\n".join(["return {", "version = 2,", "tree = {"] + tpl_lines + ["},", "}", ""]))
+    size = clean_rbxm(sys.argv[1], model)
     print("animation keys", raw, "kept", kept)
-    print("wrote", sys.argv[2], os.path.getsize(sys.argv[2]), "bytes")
-
+    for path in (anims, tree):
+        print("wrote", path, os.path.getsize(path), "bytes")
+    print("wrote", model, size, "bytes")
 
 main()

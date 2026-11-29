@@ -8,7 +8,7 @@ local TORY_ID = 4242
 local PICTURE = "Atsuko Hub/Hub/credits/atsuko.png"
 local BADGE = "Atsuko Hub/Hub/credits/verified.png"
 local PNG = "\137PNG\r\n\26\n" .. string.rep("x", 80)
-local TOTAL = 55
+local TOTAL = 56
 
 local USERS = {
 	[TESTER_ID] = { name = "testerlogin", display = "Test Nick" },
