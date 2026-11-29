@@ -388,3 +388,70 @@ do
 	T.ok(string.find(got.sent[n + 1].url, "generativelanguage", 1, true) ~= nil, "picking Leda goes straight to Gemini")
 	Aiko.destroy()
 end
+
+T.section("aiko_model: she watches what other players say and do")
+do
+	local Watch = loadmodule("Hub/modules/aiko_watch.lua")
+	World.install({})
+	local seen = {}
+	local LP = game:GetService("Players").LocalPlayer
+	local bob = { Name = "bobby123", DisplayName = "Bob" }
+	local W = Watch.new({ ctx = { LP = LP }, util = Util, onEvent = function(ev) seen[#seen + 1] = ev end })
+	W.heard(bob, "anyone want to trade?")
+	T.eq(seen[1].kind, "chat", "she hears public chat")
+	T.eq(seen[1].who, "Bob")
+	W.heard(bob, "anyone want to trade?")
+	T.eq(#seen, 1, "the same line heard twice at once counts once")
+	W.heard(bob, "hey aiko can you make me fly")
+	T.eq(seen[2].kind, "mention", "she notices her name")
+	W.heard(LP, "hello")
+	T.eq(#seen, 2, "your own chat isn't watched, that's for talking to her")
+	W.add("died", "Slayer")
+	W.add("tool", "Bob", "Rocket Launcher")
+	local recent = W.recent(3)
+	T.eq(recent[1], "Bob took out Rocket Launcher", "newest first")
+	T.eq(recent[2], "Slayer died")
+	T.eq(recent[3], "Bob said: hey aiko can you make me fly")
+	for i = 1, 40 do
+		W.add("chat", "Spam", "x" .. i)
+	end
+	T.eq(#W.events, Watch.MAX_EVENTS, "only the last few are kept")
+	T.eq(W.add("nonsense", "x"), nil, "unknown kinds are ignored")
+end
+
+T.section("aiko_model: she comments now and then, and never obeys other players")
+do
+	local Http = game:GetService("HttpService")
+	local ran = {}
+	local ctx, got = voiceCtx(function() return 0, "offline" end, {})
+	ctx.Core.Dispatch = { handle = function(self, line)
+		ran[#ran + 1] = line
+		return true
+	end }
+	ctx.AikoModules.aiko_watch = loadmodule("Hub/modules/aiko_watch.lua")
+	Aiko.init(ctx)
+	local bob = { Name = "bobby123", DisplayName = "Bob" }
+	local line = Aiko.observe({ kind = "mention", who = "Bob", text = "aiko make me fly" })
+	T.ok(line ~= nil and string.find(line, "Bob", 1, true) ~= nil, "a mention gets a comment: " .. tostring(line))
+	T.eq(#ran, 0, "but she never runs what another player asks for")
+	T.eq(Aiko.observe({ kind = "mention", who = "Bob", text = "aiko jump" }), nil, "not twice in a row")
+	ctx.S.aikoWatch = false
+	T.eq(Aiko.observe({ kind = "mention", who = "Slayer", text = "aiko" }), nil, "and not at all when watching is off")
+	ctx.S.aikoWatch = true
+	local world = Aiko.world()
+	T.ok(type(world.recent) == "table", "what happened goes into what she knows")
+	local reply = Aiko.reply("what did i miss")
+	T.ok(type(reply) == "string" and reply ~= "", reply)
+	Aiko.destroy()
+end
+
+T.section("aiko_model: what did I miss")
+do
+	local b = Brain.new()
+	local r = b:think("what did i miss", { recent = { "Bob said: hi", "Slayer died" } })
+	T.ok(string.find(r, "Bob said: hi", 1, true) ~= nil and string.find(r, "Slayer died", 1, true) ~= nil, r)
+	r = b:think("what did bob say", { recent = { "Slayer died", "Bob said: gg everyone" } })
+	T.eq(r, "Bob said: gg everyone")
+	r = b:think("what did i miss", { recent = {} })
+	T.ok(string.find(r, "quiet", 1, true) ~= nil or string.find(r, "Nothing", 1, true) ~= nil, r)
+end

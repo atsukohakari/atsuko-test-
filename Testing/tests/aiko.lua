@@ -603,7 +603,7 @@ do
 	T.ok(string.find(why or "", "Speak out loud", 1, true) ~= nil, tostring(why))
 	ctx.S.voiceBeta = false
 	ok, why = Aiko.voiceCheck()
-	T.ok(string.find(why or "", "Voice Feature", 1, true) ~= nil, tostring(why))
+	T.ok(string.find(why or "", "Enable Aiko", 1, true) ~= nil, tostring(why))
 	Aiko.destroy()
 end
 
@@ -711,7 +711,7 @@ do
 	Aiko.destroy()
 end
 
-T.section("aiko: Voice Feature (beta) in Settings, AI")
+T.section("aiko: Enable Aiko in Settings, AI")
 do
 	local env = Runner.boot({ seconds = 6 })
 	local hub, core = env.hub, env.core
@@ -730,26 +730,26 @@ do
 	local v = hub.Pages.settings.views[3]
 	local found
 	for _, d in ipairs(v:GetDescendants()) do
-		if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text == "Voice Feature (beta)" then
+		if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text == "Enable Aiko" then
 			found = d
 			break
 		end
 	end
-	T.ok(found ~= nil, "Settings, AI has Voice Feature (beta)")
+	T.ok(found ~= nil, "Settings, AI has Enable Aiko")
 	local btn = found
 	while btn and not btn:IsA("TextButton") do
 		btn = btn.Parent
 	end
-	T.ok(btn ~= nil, "Voice Feature toggle row exists")
+	T.ok(btn ~= nil, "the Enable Aiko row exists")
 	btn.Activated:Fire()
 	env.run(0.5)
-	T.eq(S.voiceBeta, true, "tapping enables Voice Feature (beta)")
+	T.eq(S.voiceBeta, true, "tapping turns Aiko on")
 	T.ok(core.Aiko ~= nil, "Aiko is loaded")
 	T.ok(core.Aiko and core.Aiko.brain() ~= nil, "with her own brain")
 	T.ok(#S.voiceRoom >= 20, "a long room code is made: " .. tostring(S.voiceRoom))
 	btn.Activated:Fire()
 	env.run(0.3)
-	T.eq(S.voiceBeta, false, "tapping again disables Voice Feature (beta)")
+	T.eq(S.voiceBeta, false, "tapping again turns her off")
 end
 
 T.section("aiko: the AI page talks with Aiko's own brain, no key needed")

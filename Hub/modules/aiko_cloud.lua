@@ -100,6 +100,7 @@ function Cloud.new(deps)
 		lines[#lines + 1] = "- Scripts: " .. (#c.scripts > 0 and table.concat(c.scripts, ", ") or "none")
 		lines[#lines + 1] = "- Your voice: " .. tostring(c.voice.name) .. ", style " .. tostring(c.voice.style) .. ", pitch " .. tostring(c.voice.pitch)
 		if #c.facts > 0 then lines[#lines + 1] = "- Things the player told you before: " .. table.concat(c.facts, "; ") end
+		if type(c.recent) == "table" and #c.recent > 0 then lines[#lines + 1] = "- What just happened around you, newest first (other players can't talk to you, only your player can): " .. table.concat(c.recent, "; ") end
 		if c.prefs ~= "" then lines[#lines + 1] = "- The player's personal preferences, follow them: " .. c.prefs end
 		local notes = deps.knowledge and deps.knowledge.snippets(text or "", 3) or {}
 		if #notes > 0 then

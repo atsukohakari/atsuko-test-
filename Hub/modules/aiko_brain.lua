@@ -375,6 +375,14 @@ Brain.LINES = {
 		"I counted every part in this map. Just kidding. Or am I?", "If you need me, say hey aiko. I'm not doing anything else.",
 	},
 	player_joined = { "{p} just joined. Be nice.", "Ooh, {p} is here.", "New person: {p}." },
+	watch_mention = { "{p} just said my name. I'm famous.", "{p} is talking about me. Only you can talk to me, though.", "Did {p} just mention me? Hi {p}. They can't hear me, but still." },
+	watch_chat = { "{p} said \"{x}\". Interesting.", "{p} says \"{x}\". Noted.", "Hm. {p}: \"{x}\"." },
+	watch_died = { "{p} just died. Rest in pieces.", "Oof, {p} went down.", "{p} died. Not my fault this time." },
+	watch_joined = { "{p} just joined. Be nice.", "Ooh, {p} is here.", "New person: {p}." },
+	watch_left = { "{p} left. Was it something I said?", "Bye {p}. They didn't even wave.", "{p} is gone." },
+	watch_tool = { "{p} pulled out a {x}. Should we be worried?", "{p} has a {x} now. Stay alert.", "Careful, {p} is holding a {x}." },
+	missed = { "Here's what happened: {x}.", "You missed this: {x}." },
+	missednone = { "Nothing much. It's been quiet.", "Honestly? Nothing. I was watching." },
 	wyr = {
 		"Would you rather fly or be invisible?", "Would you rather fight one giant noob or ten tiny ones?",
 		"Would you rather never jump again or never sit again?", "Would you rather have infinite Robux or infinite friends?",
@@ -1437,7 +1445,33 @@ function Brain:nearest(world)
 	return best
 end
 
+function Brain:watchLine(ev)
+	local cat = "watch_" .. tostring(ev and ev.kind or "")
+	if not Brain.LINES[cat] then return nil end
+	return self:pick(cat, { p = ev.who, x = ev.text })
+end
+
 function Brain:worldSkill(w, world, c)
+	if any(w, { "what did i miss", "what happened", "whats going on", "what is going on", "what are they doing", "what are people doing", "what did they say", "anything happen" }) then
+		local list = world.recent or {}
+		if #list == 0 then return self:pick("missednone"), {}, "missed" end
+		local few = {}
+		for i = 1, math.min(#list, 4) do
+			few[i] = list[i]
+		end
+		return self:pick("missed", { x = listText(few, 4) }), {}, "missed"
+	end
+	local saidBy = string.match(c, "^what did (.+) say$") or string.match(c, "^what did (.+) just say$")
+	if saidBy then
+		local q = lower(saidBy)
+		for _, line in ipairs(world.recent or {}) do
+			local who, msg = string.match(line, "^(.-) said: (.+)$")
+			if who and string.find(lower(who), q, 1, true) then
+				return who .. " said: " .. msg, {}, "missed"
+			end
+		end
+		return "I didn't hear " .. saidBy .. " say anything.", {}, "missed"
+	end
 	if any(w, { "who is closest", "whos closest", "who is nearest", "whos nearest", "closest player", "nearest player", "who is near me", "whos near me", "anyone near me", "who is close to me", "closest person", "nearest person" }) then
 		if #(world.people or {}) == 0 then return "Nobody else is here.", {}, "info" end
 		local p = self:nearest(world)

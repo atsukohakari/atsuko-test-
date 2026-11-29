@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.3.5"
+local HUB_VERSION = "1.6.4"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -762,6 +762,7 @@ local DEFAULTS = {
 	voiceStyle = "clean",
 	voiceVolume = 1,
 	aikoRelayKey = "",
+	aikoWatch = true,
 	lyricsLang = "",
 	lyricsBoth = true,
 }
@@ -1016,6 +1017,7 @@ function Core.normalizeSettings()
 	if type(S.aikoChatty) ~= "boolean" then S.aikoChatty = false end
 	if not table.find({ "ashley", "melo", "luna", "thalia", "phoebe", "leda", "zephyr", "kore" }, S.voiceName) then S.voiceName = "ashley" end
 	if type(S.aikoRelayKey) ~= "string" then S.aikoRelayKey = "" end
+	if type(S.aikoWatch) ~= "boolean" then S.aikoWatch = true end
 	if type(S.lyricsLang) ~= "string" then S.lyricsLang = "" end
 	S.lyricsLang = string.sub(Util.trim(string.gsub(S.lyricsLang, "[%c<>]", "")), 1, 30)
 	if type(S.lyricsBoth) ~= "boolean" then S.lyricsBoth = true end
@@ -8044,6 +8046,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.4", notes = { "voice feature (beta) is called enable aiko now", "aiko watches the game: she hears what other players say in chat and sees people join, leave, die and take out tools. now and then she comments on it, always when someone says her name, and settings > ai > watches the game turns it off", "ask her what did i miss or what did bob say and she tells you", "other players can't control her: she talks about what they say, but only ever does what you ask", "her bigger brain knows what just happened around you too" } },
 	{ version = "1.6.3.5", notes = { "aiko's voice and bigger brain stopped because cloudflare's free ai limit for the day (10,000 neurons) ran out. she uses the light model first now and sends much shorter prompts, so the limit lasts about six times longer", "when the limit is used up she says so plainly (it comes back after midnight utc) and thinks on her own instead of asking again and again", "new voice: leda, from gemini. it's free with the gemini key on the ai page and doesn't use cloudflare's limit. when cloudflare's limit runs out and you have a key, she switches to leda by herself", "your relay can be locked so only you use up its limit: put a key on the relay (npx wrangler secret put AIKO_KEY) and the same key in settings > ai > relay key", "the dynamic bar shows the song's own cover, or a music note when it has none, and the hub's logo sits in its own circle next to the bar. tap the circle to open the hub", "lyrics can be translated: music > more > translate lyrics to, type a language like english. it works out what language the song is in, the lyrics tab shows the translation under each line (or only the translation) and the bar shows it too. it uses your gemini key or your relay" } },
 	{ version = "1.6.3", notes = { "the dynamic bar is new. resting it shows the hub's name and the time, with a song its cover, the title and bars that move with the music, with a script running its name, the reanimation, how long it's been on and a stop button, and it shows when aiko is listening, thinking or speaking", "live view doesn't lag anymore: it only sends anything when someone else with the hub is in your server, looks at far fewer parts each time, and has its own on and off switch in settings > main scripts > live view", "aiko stays quiet when you reanimate or the hub respawns you, no more respawning spam", "aiko's own model lives in the AikoAI folder now: who she is, how she thinks before she answers, and what she knows about the hub and roblox luau. the old studio files there couldn't run in an executor, so they were replaced", "she answers hub and luau questions from what she knows even without the internet, and gives the bigger brain the right notes for each question", "she thinks before she acts and can do several things in order, like use fdless and do a dance", "new things she can do: press keys for you (press m, hold space for 2 seconds, press q and e), click, use a reanimation by name (use fdless), dance a random or named dance while you're reanimated, respawn you where you stand, change your personal preferences, and change her own voice, style, pitch and volume", "say something makes her come up with something real, and sends it to chat when you ask for chat", "her voice waits until each line is loaded and plays it to the end, long replies are spoken in pieces, there are voice styles (clean, robot, echo, radio, room, chipmunk) and her own volume, and test voice tells you what's missing", "the mic page keeps listening while you use voice chat and only answers when you say aiko, anywhere in what you say", "the relay waits a few seconds at most for the big model before a faster one answers, so aiko doesn't hang", "aiko's code is split into clear parts: brain, actions, voice, cloud and knowledge" } },
 	{ version = "1.6.2.5", notes = { "melo is a new free voice for aiko from cloudflare, no card or sign up needed. without an azure key, ashley uses melo now instead of luna, pitched up in game. pick it in settings > ai > voice", "aiko's voice file is never empty or broken if the voice service sends its audio in a different shape" } },
@@ -20457,7 +20460,7 @@ do
 		end
 	end)
 	Ctl.action(v, 9, "Open the AI", "sparkles", false, function() Panel.go("ai") end)
-	section(v, "Voice Feature (beta)", 10)
+	section(v, "Aiko", 10)
 	local voiceNote = Ctl.note(v, 11, "Off")
 	local function voiceRefresh()
 		local A = Core.Aiko
@@ -20471,7 +20474,7 @@ do
 		S[field] = x
 		saveSettings()
 	end
-	reg(Ctl.toggle(v, 12, "Voice Feature (beta)", "Talk to Aiko from chat, the command bar or your phone", function() return S.voiceBeta end, function(x)
+	reg(Ctl.toggle(v, 12, "Enable Aiko", "Talk to her from chat, the command bar or your mic. She watches the game too", function() return S.voiceBeta end, function(x)
 		aikoSet("voiceBeta", x)
 		local A = Core.aiko and Core.aiko()
 		if A and A.syncVoice then pcall(A.syncVoice) end
@@ -20505,15 +20508,18 @@ do
 	reg(Ctl.toggle(v, 20, "Talks by herself", "Says something now and then when it's quiet", function() return S.aikoChatty end, function(x)
 		aikoSet("aikoChatty", x)
 	end))
-	reg(Ctl.toggle(v, 21, "Bigger brain", "Real AI answers from Gemini or your Relay", function() return S.aikoCloud end, function(x)
+	reg(Ctl.toggle(v, 21, "Watches the game", "Comments now and then on what other players say and do", function() return S.aikoWatch end, function(x)
+		aikoSet("aikoWatch", x)
+	end))
+	reg(Ctl.toggle(v, 22, "Bigger brain", "Real AI answers from Gemini or your Relay", function() return S.aikoCloud end, function(x)
 		aikoSet("aikoCloud", x)
 		voiceRefresh()
 	end))
-	reg(Ctl.toggle(v, 22, "Use my Gemini key", "If you added one on the AI page, she thinks with it first", function() return S.aikoGemini end, function(x)
+	reg(Ctl.toggle(v, 23, "Use my Gemini key", "If you added one on the AI page, she thinks with it first", function() return S.aikoGemini end, function(x)
 		aikoSet("aikoGemini", x)
 		voiceRefresh()
 	end))
-	local roomInput = reg(Ctl.input(v, 23, "Mic room code", "made for you", function() return S.voiceRoom end, function(x)
+	local roomInput = reg(Ctl.input(v, 24, "Mic room code", "made for you", function() return S.voiceRoom end, function(x)
 		x = string.sub(string.gsub(Util.trim(tostring(x or "")), "[^%w%-]", ""), 1, 48)
 		if x == S.voiceRoom then return end
 		if x ~= "" and #x < 12 then
@@ -20526,13 +20532,13 @@ do
 		if A and A.syncVoice then pcall(A.syncVoice) end
 		voiceRefresh()
 	end))
-	reg(Ctl.input(v, 24, "Relay key", "only if your Relay has one", function() return S.aikoRelayKey ~= "" and "saved" or "" end, function(x)
+	reg(Ctl.input(v, 25, "Relay key", "only if your Relay has one", function() return S.aikoRelayKey ~= "" and "saved" or "" end, function(x)
 		x = string.sub(Util.trim(tostring(x or "")), 1, 80)
 		if x == "saved" then return end
 		aikoSet("aikoRelayKey", x)
 		notify(Core.AI_NAME, x == "" and "Relay key removed" or "Relay key saved", "ok", 2)
 	end))
-	Ctl.buttons(v, 25, {
+	Ctl.buttons(v, 26, {
 		{ "mic-vocal", "Copy mic link", function()
 			local A = Core.aiko and Core.aiko()
 			local link = A and A.voiceLink and A.voiceLink()
@@ -20564,7 +20570,7 @@ do
 			A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3)
 		end },
 	})
-	Ctl.input(v, 26, "Ask Aiko", "make me fly", function() return "" end, function(x)
+	Ctl.input(v, 27, "Ask Aiko", "make me fly", function() return "" end, function(x)
 		x = Util.trim(tostring(x or ""))
 		if x == "" then return end
 		local A = Core.aiko and Core.aiko()
@@ -20573,7 +20579,7 @@ do
 			A.ask(q ~= nil and q or x, "settings")
 		end
 	end)
-	Ctl.action(v, 27, "Forget what Aiko knows about me", "trash-2", true, function()
+	Ctl.action(v, 28, "Forget what Aiko knows about me", "trash-2", true, function()
 		local A = Core.aiko and Core.aiko()
 		if A and A.forget and A.forget() then notify(Core.AI_NAME, "Okay, I forgot everything. Who are you again?", "ok", 3) end
 	end, true)

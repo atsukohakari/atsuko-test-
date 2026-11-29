@@ -1,3 +1,10 @@
+v1.6.4
+- voice feature (beta) is called enable aiko now
+- aiko watches the game: she hears what other players say in chat and sees people join, leave, die and take out tools. now and then she comments on it, always when someone says her name, and settings > ai > watches the game turns it off
+- ask her what did i miss or what did bob say and she tells you
+- other players can't control her: she talks about what they say, but only ever does what you ask
+- her bigger brain knows what just happened around you too
+
 v1.6.3.5
 - aiko's voice and bigger brain stopped because cloudflare's free ai limit for the day (10,000 neurons) ran out. she uses the light model first now and sends much shorter prompts, so the limit lasts about six times longer
 - when the limit is used up she says so plainly (it comes back after midnight utc) and thinks on her own instead of asking again and again

@@ -106,7 +106,7 @@ function Voice.new(deps)
 	function self.check()
 		if not alive() then return false, "Aiko isn't running" end
 		local S = ctx.S or {}
-		if not S.voiceBeta then return false, "Turn on Voice Feature (beta) first" end
+		if not S.voiceBeta then return false, "Turn on Enable Aiko first (Settings, AI)" end
 		if S.voiceSpeak == false then return false, "Speak out loud is off" end
 		if not deps.baseUrl() and not (deps.geminiKey and deps.geminiKey()) then return false, "Her voice needs your Relay link (Main Scripts, Setup, Relay link) or a Gemini key on the AI page" end
 		if not (ctx.Net and ctx.Net.request) then return false, "Your executor can't send web requests, so she can't talk" end

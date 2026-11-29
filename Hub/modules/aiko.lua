@@ -9,11 +9,14 @@ Aiko.HEARD_FOR = 3
 Aiko.MAX_VOICE_TEXT = 400
 Aiko.GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 Aiko.KEEP_VOICE_FILES = 3
-Aiko.MODULES = { "aiko_util", "aiko_brain", "aiko_actions", "aiko_voice", "aiko_cloud", "aiko_knowledge" }
+Aiko.MODULES = { "aiko_util", "aiko_brain", "aiko_actions", "aiko_voice", "aiko_cloud", "aiko_knowledge", "aiko_watch" }
+Aiko.WATCH_GAP = 40
+Aiko.MENTION_GAP = 15
+Aiko.WATCH_CHANCE = { mention = 1, died = 0.6, joined = 0.5, left = 0.4, tool = 0.4, chat = 0.12 }
 
 local ctx
 local U
-local brain, actions, voice, cloud, knowledge, persona
+local brain, actions, voice, cloud, knowledge, persona, watch
 local state = {}
 
 local function fresh()
@@ -40,6 +43,7 @@ local function fresh()
 		infoBusy = false,
 		bodyQuietAt = -1e9,
 		heardAt = -1e9,
+		watchAt = -1e9,
 	}
 end
 state = fresh()
@@ -239,6 +243,7 @@ function Aiko.world()
 		reanimations = actions.reanimations(),
 		voice = { name = voice and voice.name() or "ashley", style = voice and voice.style() or "clean", pitch = U.clamp(S.voicePitch, 0.85, 1.45, 1.14), volume = U.clamp(S.voiceVolume, 0, 2, 1) },
 		prefs = readPrefs(),
+		recent = watch and watch.recent(8) or {},
 	}
 	local R = ctx.Core and ctx.Core.Reanim
 	if w.reanimated and R and R.provider then
@@ -349,6 +354,7 @@ function Aiko.collectContext(world)
 		emotes = world.emotes or {},
 		voice = world.voice or {},
 		prefs = U.cut(world.prefs or "", 600),
+		recent = world.recent or {},
 		callMe = brain and brain.mem.callMe or "",
 		facts = brain and brain:factsText(10) or {},
 		mood = brain and brain:mood() or "fine",
@@ -658,15 +664,30 @@ function Aiko.watch()
 		keep(lp.CharacterAdded:Connect(watchCharacter))
 	end)
 	if lp.Character then watchCharacter(lp.Character) end
-	if ctx.Players then
-		pcall(function()
-			keep(ctx.Players.PlayerAdded:Connect(function(p)
-				if not state.alive or p == ctx.LP then return end
-				state.lastJoined = p.DisplayName or p.Name
-				Aiko.react("player_joined")
-			end))
-		end)
-	end
+end
+
+function Aiko.watchOn()
+	return ctx ~= nil and ctx.S ~= nil and ctx.S.voiceBeta == true and ctx.S.aikoWatch ~= false and state.alive
+end
+
+function Aiko.observe(ev)
+	if type(ev) ~= "table" then return nil end
+	if ev.kind == "joined" then state.lastJoined = ev.who end
+	if not (brain and Aiko.watchOn()) then return nil end
+	local gap = ev.kind == "mention" and Aiko.MENTION_GAP or Aiko.WATCH_GAP
+	local t = os.clock()
+	if t - state.watchAt < gap or state.busy then return nil end
+	local chance = Aiko.WATCH_CHANCE[ev.kind] or 0
+	if chance < 1 and math.random() > chance then return nil end
+	local line = brain:watchLine(ev)
+	if not line then return nil end
+	state.watchAt = t
+	Aiko.say(line, "info", 4)
+	return line
+end
+
+function Aiko.events()
+	return watch and watch.events or {}
 end
 
 function Aiko.greet()
@@ -865,6 +886,15 @@ local function build()
 			end,
 		}).load()
 	end
+	local Watch = need("aiko_watch")
+	if Watch then
+		watch = Watch.new({
+			ctx = ctx,
+			util = U,
+			alive = function() return state.alive end,
+			onEvent = function(ev) Aiko.observe(ev) end,
+		}).start()
+	end
 	local Cloud = need("aiko_cloud")
 	if Cloud then
 		cloud = Cloud.new({
@@ -912,6 +942,7 @@ function Aiko.destroy()
 	end
 	state.conns = {}
 	if actions then actions.destroy() end
+	if watch then watch.destroy() end
 	if voice then voice.destroy() end
 	if brain then saveMemory() end
 end
