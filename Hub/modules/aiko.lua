@@ -1,9 +1,14 @@
 local Aiko = {}
 
 Aiko.NAME = "Aiko"
-Aiko.SPEAKER = "luna"
-Aiko.VOICE_FILE = "aiko_reply.mp3"
+Aiko.DEFAULT_VOICE = "ashley"
+Aiko.VOICES = { { "ashley", "Ashley" }, { "luna", "Luna" }, { "thalia", "Thalia" }, { "phoebe", "Phoebe" } }
+Aiko.OLD_VOICE_FILE = "aiko_reply.mp3"
+Aiko.KEEP_VOICE_FILES = 3
 Aiko.MEMORY_FILE = "aiko.json"
+Aiko.MAX_TIMERS = 10
+Aiko.GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+Aiko.GEMINI_MODEL = "gemini-3.8-flash"
 Aiko.ROOM_LEN = 16
 Aiko.LOW_HP = 0.25
 
@@ -29,6 +34,17 @@ local state = {
 	greeted = false,
 	lowSince = nil,
 	savedMet = 0,
+	savedSig = "",
+	voiceSeq = 0,
+	voiceStamp = 0,
+	voiceFiles = {},
+	timers = {},
+	startedAt = 0,
+	lastTalk = 0,
+	idleAfter = 300,
+	lastJoined = nil,
+	relayInfo = nil,
+	infoBusy = false,
 }
 
 local function trim(s)
@@ -38,6 +54,15 @@ end
 
 local function lower(s)
 	return string.lower(tostring(s or ""))
+end
+
+local function header(h, name)
+	if type(h) ~= "table" then return nil end
+	name = string.lower(name)
+	for k, v in pairs(h) do
+		if type(k) == "string" and string.lower(k) == name then return v end
+	end
+	return nil
 end
 
 local function keep(conn)
@@ -491,6 +516,52 @@ function Aiko.execHub(act)
 	return false
 end
 
+function Aiko.addTimer(sec, text)
+	sec = tonumber(sec)
+	if not sec or sec <= 0 or not state.alive then return false end
+	sec = math.min(sec, 86400)
+	if #state.timers >= Aiko.MAX_TIMERS then return false end
+	local t = { text = string.sub(trim(tostring(text or "")), 1, 100), done = false, at = os.clock() + sec }
+	state.timers[#state.timers + 1] = t
+	task.delay(sec, function()
+		if not state.alive or t.done then return end
+		t.done = true
+		for i = #state.timers, 1, -1 do
+			if state.timers[i] == t then table.remove(state.timers, i) end
+		end
+		local line
+		if brain then
+			line = t.text ~= "" and brain:pick("remind", { x = t.text }) or brain:pick("timeup")
+		else
+			line = t.text ~= "" and ("Reminder: " .. t.text) or "Time's up!"
+		end
+		Aiko.say(line, "warn", 8)
+	end)
+	return true
+end
+
+function Aiko.cancelTimers()
+	for _, t in ipairs(state.timers) do
+		t.done = true
+	end
+	state.timers = {}
+	return true
+end
+
+function Aiko.timers()
+	return state.timers
+end
+
+function Aiko.execAiko(act)
+	local kind = lower(act.action or "")
+	if kind == "timer" then
+		return Aiko.addTimer(act.value, act.target)
+	elseif kind == "cancel_timers" then
+		return Aiko.cancelTimers()
+	end
+	return false
+end
+
 function Aiko.execActions(actions)
 	if type(actions) ~= "table" then return 0 end
 	local ran = 0
@@ -505,6 +576,8 @@ function Aiko.execActions(actions)
 				ok = Aiko.execPlayer(a)
 			elseif t == "hub" then
 				ok = Aiko.execHub(a)
+			elseif t == "aiko" then
+				ok = Aiko.execAiko(a)
 			end
 			if ok then ran += 1 end
 		end
@@ -527,7 +600,7 @@ local function gameName()
 end
 
 function Aiko.world()
-	local _, hum = charHum()
+	local _, hum, myRoot = charHum()
 	local function num(v)
 		v = tonumber(v)
 		return v and math.floor(v + 0.5) or nil
@@ -557,12 +630,25 @@ function Aiko.world()
 		placeId = game and game.PlaceId or 0,
 		game = gameName(),
 		prefix = ctx and ctx.S and ctx.S.prefix or ";",
+		session = os.clock() - state.startedAt,
+		joined = state.lastJoined,
 	}
 	if ctx and ctx.Players then
 		pcall(function()
+			w.maxPlayers = tonumber(ctx.Players.MaxPlayers)
+		end)
+		pcall(function()
 			for _, p in ipairs(ctx.Players:GetPlayers()) do
 				if p ~= ctx.LP then
-					w.people[#w.people + 1] = { name = p.Name, display = p.DisplayName or p.Name }
+					local entry = { name = p.Name, display = p.DisplayName or p.Name }
+					pcall(function()
+						local r = rootOf(p)
+						if r and myRoot then entry.dist = math.floor((r.Position - myRoot.Position).Magnitude + 0.5) end
+					end)
+					pcall(function()
+						entry.age = tonumber(p.AccountAge)
+					end)
+					w.people[#w.people + 1] = entry
 				end
 				if #w.people >= 40 then break end
 			end
@@ -613,8 +699,17 @@ end
 function Aiko.collectContext(world)
 	world = world or Aiko.world()
 	local players, cmds, active, scripts = {}, {}, {}, {}
+	local sorted = {}
 	for _, p in ipairs(world.people) do
-		players[#players + 1] = p.display ~= p.name and (p.display .. " (@" .. p.name .. ")") or p.name
+		sorted[#sorted + 1] = p
+	end
+	table.sort(sorted, function(a, b)
+		return (a.dist or 1e9) < (b.dist or 1e9)
+	end)
+	for _, p in ipairs(sorted) do
+		local label = p.display ~= p.name and (p.display .. " (@" .. p.name .. ")") or p.name
+		if p.dist then label = label .. ", " .. p.dist .. " studs away" end
+		players[#players + 1] = label
 		if #players >= 20 then break end
 	end
 	for _, def in ipairs(world.cmds) do
@@ -634,6 +729,10 @@ function Aiko.collectContext(world)
 		game = world.game,
 		player = world.me,
 		callMe = brain and brain.mem.callMe or "",
+		facts = brain and brain:factsText(10) or {},
+		mood = brain and brain:mood() or "fine",
+		session = math.floor((world.session or 0) / 60),
+		maxPlayers = world.maxPlayers,
 		players = players,
 		commands = cmds,
 		activeCmds = active,
@@ -654,19 +753,33 @@ local function loadMemory()
 	return type(data) == "table" and data or {}
 end
 
+local function memSig()
+	local m = brain.mem
+	return tostring(m.callMe) .. "|" .. #m.facts .. "|" .. tostring(m.facts[#m.facts]) .. "|" .. tostring(m.affection)
+end
+
 local function saveMemory()
 	if not (brain and ctx and ctx.FS and ctx.FS.write and ctx.jsonEncode) then return end
 	state.savedMet = brain.mem.met
-	state.savedName = brain.mem.callMe
-	local enc = ctx.jsonEncode({ callMe = brain.mem.callMe, met = brain.mem.met })
+	state.savedSig = memSig()
+	local enc = ctx.jsonEncode({ callMe = brain.mem.callMe, met = brain.mem.met, facts = brain.mem.facts, affection = brain.mem.affection })
 	if enc then pcall(ctx.FS.write, memPath(), enc) end
 end
 
 local function maybeSave()
 	if not brain then return end
-	if brain.mem.callMe ~= state.savedName or state.savedMet == 0 or brain.mem.met - state.savedMet >= 10 then
+	if memSig() ~= state.savedSig or state.savedMet == 0 or brain.mem.met - state.savedMet >= 10 then
 		saveMemory()
 	end
+end
+
+function Aiko.forget()
+	if not brain then return false end
+	brain.mem.facts = {}
+	brain.mem.callMe = ""
+	brain.mem.affection = 0
+	saveMemory()
+	return true
 end
 
 function Aiko.brain()
@@ -682,17 +795,31 @@ function Aiko.localThink(text)
 	return reply, actions
 end
 
-function Aiko.cloudOn()
-	if not ctx or not ctx.S then return false end
-	return ctx.S.aikoCloud ~= false and Aiko.baseUrl() ~= nil and ctx.Net ~= nil and ctx.Net.request ~= nil
+function Aiko.geminiKey()
+	if not ctx or not ctx.S or ctx.S.aikoGemini == false then return nil end
+	local get = ctx.Core and ctx.Core.aiGet
+	if type(get) ~= "function" then return nil end
+	local okK, key = pcall(get, "geminiKey")
+	if not okK or type(key) ~= "string" or trim(key) == "" then return nil end
+	local okM, model = pcall(get, "geminiModel")
+	model = okM and type(model) == "string" and trim(model) ~= "" and trim(model) or Aiko.GEMINI_MODEL
+	return trim(key), model
 end
+
+function Aiko.cloudOn()
+	if not ctx or not ctx.S or ctx.S.aikoCloud == false then return false end
+	if not (ctx.Net and ctx.Net.request) then return false end
+	return Aiko.geminiKey() ~= nil or Aiko.baseUrl() ~= nil
+end
+
+local ACTION_TYPES = { cmd = true, player = true, hub = true, aiko = true }
 
 local function cleanActions(list)
 	local out = {}
 	if type(list) ~= "table" then return out end
 	for i = 1, math.min(#list, 5) do
 		local a = list[i]
-		if type(a) == "table" and (a.type == "cmd" or a.type == "player" or a.type == "hub") then
+		if type(a) == "table" and ACTION_TYPES[a.type] then
 			local c = { type = a.type }
 			for _, k in ipairs({ "name", "action", "target", "arg" }) do
 				if a[k] ~= nil then c[k] = string.sub(tostring(a[k]), 1, 200) end
@@ -705,7 +832,123 @@ local function cleanActions(list)
 	return out
 end
 
-function Aiko.cloudThink(text, world)
+local function decode(text)
+	if not (ctx and ctx.jsonDecode) or type(text) ~= "string" then return nil end
+	local ok, d = pcall(ctx.jsonDecode, text)
+	return ok and type(d) == "table" and d or nil
+end
+
+function Aiko.extractJson(text)
+	if type(text) ~= "string" then return nil end
+	local d = decode(trim(text))
+	if d then return d end
+	local fenced = string.match(text, "```[Jj][Ss][Oo][Nn]%s*(.-)```") or string.match(text, "```%s*(.-)```")
+	if fenced then
+		d = decode(trim(fenced))
+		if d then return d end
+	end
+	local i = string.find(text, "{", 1, true)
+	local j = string.match(text, ".*()}")
+	if i and j and j > i then return decode(string.sub(text, i, j)) end
+	return nil
+end
+
+function Aiko.parseAnswer(content, via)
+	if type(content) == "table" and type(content.reply) == "string" then
+		content = { obj = content }
+	end
+	local obj = type(content) == "table" and content.obj or Aiko.extractJson(content)
+	if type(obj) == "table" and type(obj.reply) == "string" and trim(obj.reply) ~= "" then
+		local remember = type(obj.remember) == "string" and trim(obj.remember) or ""
+		return string.sub(trim(obj.reply), 1, 400), cleanActions(obj.actions), { via = via, remember = remember ~= "" and string.sub(remember, 1, 120) or nil }
+	end
+	if type(content) ~= "string" then return nil end
+	local plain = trim((string.gsub(content, "```.-```", "")))
+	if plain == "" or string.sub(plain, 1, 1) == "{" then return nil end
+	return string.sub(plain, 1, 320), {}, { via = via }
+end
+
+function Aiko.prompt(world)
+	world = world or Aiko.world()
+	local c = Aiko.collectContext(world)
+	local me = world.me or {}
+	local mood = c.mood == "fond" and "You really like this player, they've been sweet to you." or c.mood == "grumpy" and "This player was mean to you earlier. You're a little hurt but you forgive easily." or "You like this player."
+	local lines = {
+		"You are Aiko, a small AI girl who lives inside Atsuko Hub, a Roblox script hub, and talks with the player like a playful AI streamer.",
+		"Personality: quick, dry and a little chaotic. You know you're a tiny AI and joke about it, you go on short funny tangents, you sometimes joke about world domination, and you tease gently but you're never mean. You're loyal, curious and actually helpful. " .. mood,
+		"Talk like a person, not an assistant. Keep replies to one or two short sentences of plain text, because they're spoken out loud. No emojis, no markdown, no asterisks, no lists.",
+		"Be honest. If you don't know something or can't do it, say so in a funny way instead of making it up.",
+		"Keep it family friendly, lots of players are young. Never ask for personal info like real names, addresses or passwords.",
+		"Only do things in the game when the player asks you to. For normal talk, actions is an empty list.",
+		"",
+		"What's going on right now:",
+		"- Player: " .. tostring(me.name or "Player") .. (c.callMe ~= "" and (", who wants to be called " .. c.callMe) or ""),
+		"- Health " .. tostring(me.hp or "?") .. "/" .. tostring(me.maxHp or "?") .. ", walk speed " .. tostring(me.speed or "?") .. (me.sit and ", sitting" or ""),
+		"- Game: " .. tostring(c.game or "unknown") .. ", " .. (#world.people + 1) .. (c.maxPlayers and ("/" .. c.maxPlayers) or "") .. " players, they've been here " .. tostring(c.session or 0) .. " minutes",
+		"- Local time: " .. tostring((pcall(os.date, "%H:%M")) and os.date("%H:%M") or "?"),
+		"- Song playing: " .. tostring(c.song or "none"),
+		"- Nearby players: " .. (#c.players > 0 and table.concat(c.players, "; ") or "nobody"),
+		"- Commands that are on: " .. (#c.activeCmds > 0 and table.concat(c.activeCmds, ", ") or "none"),
+		"- Hub commands: " .. table.concat(c.commands, ", "),
+		"- Scripts: " .. (#c.scripts > 0 and table.concat(c.scripts, ", ") or "none"),
+	}
+	if #c.facts > 0 then
+		lines[#lines + 1] = "- Things the player told you before: " .. table.concat(c.facts, "; ")
+	end
+	local tail = {
+		"",
+		"Always answer with JSON only: {\"reply\":\"what you say\",\"actions\":[],\"remember\":\"\"}",
+		"Actions you can put in the list (at most 5):",
+		"{\"type\":\"cmd\",\"name\":\"<hub command>\",\"arg\":\"<optional>\",\"state\":true} or state false to turn a command off",
+		"{\"type\":\"player\",\"action\":\"jump|sit|stand|reset|walk_to|follow|unfollow|look_at|teleport|speed|jump_power|say|equip|unequip\",\"target\":\"<player, tool or chat text>\",\"value\":<number>}",
+		"{\"type\":\"hub\",\"action\":\"page|run_script|stop_scripts|reanimate|deanimate|music\",\"target\":\"<page, script name, or play|pause|next|prev|stop>\",\"arg\":\"<song for music play>\"}",
+		"{\"type\":\"aiko\",\"action\":\"timer\",\"value\":<seconds>,\"target\":\"<what to remind>\"}",
+		"Pages: home, scripts, commands, player (music), ai, running, players, settings, emotes.",
+		"Put a short fact in remember only when the player tells you something about themselves worth keeping, otherwise leave it empty.",
+		"Example: make me fly -> {\"reply\":\"Wheee. You can fly now.\",\"actions\":[{\"type\":\"cmd\",\"name\":\"fly\",\"state\":true}],\"remember\":\"\"}",
+		"Example: i just got my first dog -> {\"reply\":\"A dog? I'm jealous. I only have a cursor.\",\"actions\":[],\"remember\":\"just got their first dog\"}",
+	}
+	for _, l in ipairs(tail) do
+		lines[#lines + 1] = l
+	end
+	return table.concat(lines, "\n")
+end
+
+function Aiko.geminiThink(text, world)
+	local key, model = Aiko.geminiKey()
+	if not key or not (ctx.Net and ctx.Net.request and ctx.jsonEncode) then return nil end
+	local messages = { { role = "system", content = Aiko.prompt(world) } }
+	for _, t in ipairs(brain and brain:history() or {}) do
+		messages[#messages + 1] = { role = t.role, content = t.content }
+	end
+	messages[#messages + 1] = { role = "user", content = text }
+	local payload = { model = model, messages = messages, temperature = 0.85, reasoning_effort = "low" }
+	local headers = { ["Content-Type"] = "application/json", Authorization = "Bearer " .. key }
+	local function send()
+		local body = ctx.jsonEncode(payload)
+		if not body then return false end
+		return pcall(ctx.Net.request, "POST", Aiko.GEMINI_URL, headers, body)
+	end
+	local ok, code, raw = send()
+	if ok and code == 400 and type(raw) == "string" and string.find(string.lower(raw), "reasoning", 1, true) then
+		payload.reasoning_effort = nil
+		ok, code, raw = send()
+	end
+	if not ok or code ~= 200 then return nil end
+	local d = decode(raw)
+	local choice = d and type(d.choices) == "table" and d.choices[1]
+	local content = type(choice) == "table" and type(choice.message) == "table" and choice.message.content or nil
+	if type(content) == "table" then
+		local parts = {}
+		for _, part in ipairs(content) do
+			if type(part) == "table" and type(part.text) == "string" then parts[#parts + 1] = part.text end
+		end
+		content = table.concat(parts)
+	end
+	return Aiko.parseAnswer(content, "gemini")
+end
+
+function Aiko.relayThink(text, world)
 	local base = Aiko.baseUrl()
 	if not (base and ctx.Net and ctx.Net.request and ctx.jsonEncode) then return nil end
 	local payload = ctx.jsonEncode({
@@ -717,26 +960,41 @@ function Aiko.cloudThink(text, world)
 	if not payload then return nil end
 	local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/chat", { ["Content-Type"] = "application/json" }, payload)
 	if not ok or type(code) ~= "number" or code < 200 or code >= 300 or type(raw) ~= "string" then return nil end
-	local decoded = ctx.jsonDecode(raw)
-	if type(decoded) ~= "table" or decoded.ok ~= true or type(decoded.reply) ~= "string" or trim(decoded.reply) == "" then return nil end
-	return string.sub(trim(decoded.reply), 1, 400), cleanActions(decoded.actions)
+	local d = decode(raw)
+	if type(d) ~= "table" or d.ok ~= true then return nil end
+	return Aiko.parseAnswer({ obj = d }, "relay")
+end
+
+function Aiko.cloudThink(text, world)
+	if not Aiko.cloudOn() then return nil end
+	local r, a, extra = Aiko.geminiThink(text, world)
+	if r then return r, a, extra end
+	return Aiko.relayThink(text, world)
 end
 
 function Aiko.reply(text, opts)
 	opts = opts or {}
 	text = trim(tostring(text or ""))
 	if not ctx or not state.alive then return nil, {}, "off", 0 end
+	state.lastTalk = os.clock()
 	local world = Aiko.world()
 	local reply, actions, via
 	if brain then
-		reply, actions = brain:tryAct(text, world)
-		if reply then via = "local" end
-	end
-	if not reply and text ~= "" and opts.cloud ~= false and Aiko.cloudOn() then
-		reply, actions = Aiko.cloudThink(text, world)
+		reply, actions = brain:tryLocal(text, world)
 		if reply then
-			via = "cloud"
-			if brain then brain:note(text, reply) end
+			via = "local"
+			brain:note(text, reply)
+		end
+	end
+	if not reply and text ~= "" and opts.cloud ~= false then
+		local extra
+		reply, actions, extra = Aiko.cloudThink(text, world)
+		if reply then
+			via = extra and extra.via or "cloud"
+			if brain then
+				brain:note(text, reply)
+				if extra and extra.remember then brain:addFact(extra.remember) end
+			end
 		end
 	end
 	if not reply then
@@ -746,8 +1004,6 @@ function Aiko.reply(text, opts)
 			reply, actions = Aiko.localThink(text)
 		end
 		via = "local"
-	elseif via == "local" and brain then
-		brain:note(text, reply)
 	end
 	if not state.alive then return nil, {}, "off", 0 end
 	actions = actions or {}
@@ -778,6 +1034,24 @@ function Aiko.stopVoice()
 	end
 end
 
+function Aiko.voiceName()
+	local v = ctx and ctx.S and ctx.S.voiceName
+	if type(v) ~= "string" or v == "" then return Aiko.DEFAULT_VOICE end
+	return v
+end
+
+local function voiceDir()
+	return ((ctx and ctx.Core and ctx.Core.LOCAL_DIR) or "Atsuko Hub") .. "/sounds"
+end
+
+local function dropVoiceFile(path)
+	if ctx and ctx.FS and ctx.FS.delete then pcall(ctx.FS.delete, path) end
+end
+
+function Aiko.voiceFiles()
+	return state.voiceFiles
+end
+
 function Aiko.speak(text)
 	if not ctx or not state.alive then return false end
 	local S = ctx.S
@@ -792,19 +1066,27 @@ function Aiko.speak(text)
 	end
 	state.voiceGen = state.voiceGen + 1
 	local gen = state.voiceGen
+	local pitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
 	task.spawn(function()
-		local okR, code, body = pcall(ctx.Net.request, "POST", base .. "/aiko/tts", { ["Content-Type"] = "application/json" }, ctx.jsonEncode({
+		local okR, code, body, headers = pcall(ctx.Net.request, "POST", base .. "/aiko/tts", { ["Content-Type"] = "application/json" }, ctx.jsonEncode({
 			text = text,
-			speaker = Aiko.SPEAKER,
+			speaker = Aiko.voiceName(),
+			pitch = pitch,
 		}))
 		if not okR or not state.alive or gen ~= state.voiceGen then return end
 		if type(code) ~= "number" or code < 200 or code >= 300 or not isAudioBytes(body) then return end
-		local dir = (ctx.Core and ctx.Core.LOCAL_DIR or "Atsuko Hub") .. "/sounds"
-		if FS.mkdir then pcall(FS.mkdir, dir) end
-		local path = dir .. "/" .. Aiko.VOICE_FILE
+		state.voiceSeq = state.voiceSeq + 1
+		local path = voiceDir() .. "/aiko_voice_" .. tostring(state.voiceStamp) .. "_" .. state.voiceSeq .. ".mp3"
 		if not FS.write(path, body) then return end
 		local okId, assetId = pcall(X.getcustomasset, path)
-		if not okId or type(assetId) ~= "string" or assetId == "" then return end
+		if not okId or type(assetId) ~= "string" or assetId == "" then
+			dropVoiceFile(path)
+			return
+		end
+		state.voiceFiles[#state.voiceFiles + 1] = path
+		while #state.voiceFiles > Aiko.KEEP_VOICE_FILES do
+			dropVoiceFile(table.remove(state.voiceFiles, 1))
+		end
 		if not state.alive or gen ~= state.voiceGen then return end
 		local svc = ctx.Core and ctx.Core.SoundService
 		if not svc then return end
@@ -814,19 +1096,13 @@ function Aiko.speak(text)
 			s.Name = "AikoVoice"
 			s.Parent = svc
 			if ctx.Core.OWN_SOUNDS then ctx.Core.OWN_SOUNDS[s] = true end
-			local okFx, fx = pcall(Instance.new, "PitchShiftSoundEffect")
-			if okFx and fx then
-				fx.Name = "AikoPitch"
-				fx.Parent = s
-				state.voicePitchFx = fx
-			end
 			state.voiceSound = s
 		end
-		local pitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
-		if state.voicePitchFx then
-			state.voicePitchFx.Octave = pitch
-		end
+		pcall(function() s:Stop() end)
+		local pitched = lower(header(headers, "x-aiko-pitched") or "") == "yes"
+		state.lastVoice = header(headers, "x-aiko-voice")
 		s.SoundId = assetId
+		s.PlaybackSpeed = pitched and 1 or pitch
 		s.Volume = math.clamp((tonumber(S.sfxVolume) or 0.5) * 1.4, 0.2, 1.5)
 		s.TimePosition = 0
 		pcall(function() s:Play() end)
@@ -844,6 +1120,7 @@ end
 
 function Aiko.say(text, kind, dur)
 	if not ctx or not state.alive or type(text) ~= "string" or text == "" then return end
+	state.lastTalk = os.clock()
 	if ctx.notify then ctx.notify(Aiko.NAME, text, kind or "info", dur or 4.5) end
 	Aiko.speak(text)
 	replyBack(text)
@@ -969,6 +1246,7 @@ function Aiko.syncVoice()
 		return
 	end
 	Aiko.greet()
+	if not state.relayInfo then Aiko.fetchInfo() end
 	local base = Aiko.baseUrl()
 	local wsBase = wsUrl(base)
 	local room = Aiko.ensureRoom()
@@ -1015,18 +1293,83 @@ function Aiko.syncVoice()
 	end)
 end
 
+function Aiko.fetchInfo()
+	if state.infoBusy or not ctx or not (ctx.Net and ctx.Net.request) then return end
+	local base = Aiko.baseUrl()
+	if not base then return end
+	state.infoBusy = true
+	task.spawn(function()
+		local ok, code, raw = pcall(ctx.Net.request, "GET", base .. "/aiko/status", {})
+		state.infoBusy = false
+		if not state.alive then return end
+		if ok and code == 200 then
+			local d = decode(raw)
+			if d then
+				state.relayInfo = d
+				if ctx.Bus and ctx.Bus.fire then pcall(ctx.Bus.fire, "relay") end
+			end
+		end
+	end)
+end
+
+function Aiko.relayInfo()
+	return state.relayInfo
+end
+
 function Aiko.status()
 	if not (ctx and ctx.S and ctx.S.voiceBeta) then return "Off", false end
 	local base = Aiko.baseUrl()
+	local brainText
+	if ctx.S.aikoCloud == false then
+		brainText = "her own, on this device"
+	elseif Aiko.geminiKey() then
+		brainText = "Gemini, with your key"
+	elseif base then
+		brainText = "your Relay"
+	else
+		brainText = "her own, on this device"
+	end
+	local voiceText
 	if not base then
-		return "On. Using Aiko's own brain on this device. Add your Relay link for her bigger brain and her voice", false
+		voiceText = "none yet, add your Relay link"
+	elseif ctx.S.voiceSpeak == false then
+		voiceText = "off"
+	else
+		local info = state.relayInfo
+		local want = Aiko.voiceName()
+		if want == "ashley" and info and info.azure ~= true then
+			voiceText = "Luna. Add an Azure key to the Relay for Ashley"
+		else
+			local label = want
+			for _, v in ipairs(Aiko.VOICES) do
+				if v[1] == want then label = v[2] end
+			end
+			voiceText = label
+		end
 	end
+	local text = "On. Brain: " .. brainText .. ". Voice: " .. voiceText
 	if state.wsStatus == "connected" then
-		return "Connected. Your phone mic can talk to her now", true
+		text = text .. ". Phone mic connected"
 	elseif state.wsStatus == "no websocket" then
-		return "On with her bigger brain and voice. This executor can't do the phone mic", true
+		text = text .. ". This executor can't do the phone mic"
 	end
-	return "On with her bigger brain and voice", true
+	return text, base ~= nil
+end
+
+function Aiko.idleLoop()
+	task.spawn(function()
+		while state.alive do
+			task.wait(30)
+			if not state.alive then return end
+			local S = ctx and ctx.S
+			if S and S.voiceBeta and S.aikoChatty and brain and not state.busy then
+				if os.clock() - state.lastTalk > state.idleAfter then
+					state.idleAfter = 240 + math.random(0, 240)
+					Aiko.say(brain:idle(), "info", 4)
+				end
+			end
+		end
+	end)
 end
 
 function Aiko.init(c)
@@ -1039,9 +1382,22 @@ function Aiko.init(c)
 	end
 	if type(B) == "table" and type(B.new) == "function" then
 		local mem = loadMemory()
-		brain = B.new({ callMe = mem.callMe, met = mem.met })
+		brain = B.new({ callMe = mem.callMe, met = mem.met, facts = mem.facts, affection = mem.affection })
 		state.savedMet = brain.mem.met
-		state.savedName = brain.mem.callMe
+		state.savedSig = memSig()
+	end
+	state.startedAt = os.clock()
+	state.lastTalk = os.clock()
+	state.voiceStamp = os.time()
+	dropVoiceFile(voiceDir() .. "/" .. Aiko.OLD_VOICE_FILE)
+	if ctx.Players then
+		pcall(function()
+			keep(ctx.Players.PlayerAdded:Connect(function(p)
+				if not state.alive or p == ctx.LP then return end
+				state.lastJoined = p.DisplayName or p.Name
+				Aiko.react("player_joined")
+			end))
+		end)
 	end
 	if ctx.Core then
 		ctx.Core.Aiko = Aiko
@@ -1054,6 +1410,7 @@ function Aiko.init(c)
 		task.delay(2, function()
 			if state.alive then Aiko.syncVoice() end
 		end)
+		if not ctx.NoIdle then Aiko.idleLoop() end
 	end
 	return Aiko
 end
@@ -1067,10 +1424,15 @@ function Aiko.destroy()
 		pcall(function() conn:Disconnect() end)
 	end
 	state.conns = {}
+	Aiko.cancelTimers()
 	if state.voiceSound then
 		pcall(function() state.voiceSound:Destroy() end)
 		state.voiceSound = nil
 	end
+	for _, path in ipairs(state.voiceFiles) do
+		dropVoiceFile(path)
+	end
+	state.voiceFiles = {}
 	if brain then saveMemory() end
 end
 

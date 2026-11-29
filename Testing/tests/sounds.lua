@@ -160,7 +160,7 @@ local function boot(extra)
 		viewW = extra.viewW,
 		viewH = extra.viewH,
 		touch = extra.touch,
-		files = { [SETTINGS] = extra.settings or "{\"lastVersion\":\"1.6.1\"}" },
+		files = { [SETTINGS] = extra.settings or "{\"lastVersion\":\"1.6.2\"}" },
 		before = extra.before,
 	})
 end

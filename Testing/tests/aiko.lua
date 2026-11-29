@@ -6,8 +6,11 @@ local Aiko = loadmodule("Hub/modules/aiko.lua")
 local function brainWorld()
 	return {
 		me = { name = "Kai", hp = 80, maxHp = 100, speed = 16, jump = 50 },
-		people = { { name = "bobby123", display = "Bob" }, { name = "xXSlayerXx", display = "Slayer" } },
+		people = { { name = "bobby123", display = "Bob", dist = 42, age = 412 }, { name = "xXSlayerXx", display = "Slayer", dist = 12, age = 30 } },
+		session = 754,
+		maxPlayers = 12,
 		cmds = {
+			{ id = "emote", kind = "toggle", name = "Emote" },
 			{ id = "fly", kind = "toggle", name = "Fly", offNames = { "unfly" }, usage = "fly [speed]" },
 			{ id = "noclip", kind = "toggle", name = "Noclip", offNames = { "clip", "unnoclip" } },
 			{ id = "speed", kind = "toggle", name = "Speed", aliases = { "ws", "walkspeed" }, offNames = { "unspeed" } },
@@ -164,6 +167,124 @@ do
 	T.eq(b:react("nonsense", w), nil, "unknown events are ignored")
 end
 
+T.section("aiko_brain: skills that never need the internet")
+do
+	local b, w = newBrain(), brainWorld()
+	local r, a, tag = b:think("what's 12 * 7", w)
+	T.eq(tag, "math")
+	T.ok(string.find(r, "84", 1, true) ~= nil, "12 times 7 is 84: " .. r)
+	r = b:think("what is 15% of 200", w)
+	T.ok(string.find(r, "30", 1, true) ~= nil, "percent works: " .. r)
+	r = b:think("10 divided by 4", w)
+	T.ok(string.find(r, "2.5", 1, true) ~= nil, "decimals work: " .. r)
+	r, a, tag = b:think("5 / 0", w)
+	T.eq(tag, "math", "dividing by zero gets a joke, not a crash")
+	T.eq(Brain.calc("2^10"), 1024)
+	T.eq(Brain.calc("(1+2)*3"), 9)
+	T.eq(Brain.calc("2+"), nil, "broken sums give nothing")
+	T.eq(Brain.mathOf("speed 50"), nil, "a command with a number is not a sum")
+	r, a, tag = b:think("speed 50", w)
+	T.eq(a[1].name, "speed")
+	r, a = b:think("remind me in 5 minutes to drink water", w)
+	T.same(a, { { type = "aiko", action = "timer", value = 300, target = "drink water" } }, "a reminder")
+	r, a = b:think("remind me to stretch in 30 seconds", w)
+	T.eq(a[1].value, 30)
+	T.eq(a[1].target, "stretch", "the words can come first too")
+	r, a = b:think("set a timer for 2 minutes", w)
+	T.eq(a[1].value, 120, "a plain timer")
+	r, a = b:think("remind me in 2 days to sleep", w)
+	T.eq(#a, 0, "longer than a day is too long")
+	r, a = b:think("cancel my timers", w)
+	T.eq(a[1].action, "cancel_timers")
+	b:think("remember that I love cats", w)
+	b:think("my favorite color is Purple", w)
+	r = b:think("what's my favorite color", w)
+	T.ok(string.find(r, "Purple", 1, true) ~= nil, "she knows your favorite color: " .. r)
+	r = b:think("what do you know about me", w)
+	T.ok(string.find(r, "you love cats", 1, true) ~= nil, "and says it back to you: " .. r)
+	b:think("forget that cats", w)
+	r = b:think("what do you know about me", w)
+	T.ok(string.find(r, "cats", 1, true) == nil, "forgetting one thing works")
+	b:think("forget everything", w)
+	T.eq(#b.mem.facts, 0, "and forgetting everything")
+	r = b:think("who is closest", w)
+	T.ok(string.find(r, "Slayer", 1, true) ~= nil and string.find(r, "12", 1, true) ~= nil, "the closest player and how far: " .. r)
+	r = b:think("how far is bob", w)
+	T.ok(string.find(r, "42", 1, true) ~= nil, r)
+	r = b:think("how old is bob's account", w)
+	T.ok(string.find(r, "412", 1, true) ~= nil, r)
+	r, a = b:think("follow the closest player", w)
+	T.eq(a[1].arg, "xXSlayerXx", "the closest one is followed")
+	r = b:think("how long have i been playing", w)
+	T.ok(string.find(r, "12 minutes", 1, true) ~= nil, r)
+	r = b:think("how full is the server", w)
+	T.ok(string.find(r, "3", 1, true) ~= nil and string.find(r, "12", 1, true) ~= nil, r)
+	r, a = b:think("dance", w)
+	T.same(a, { { type = "cmd", name = "emote", arg = "dance", state = true } }, "dance uses the emote command")
+	r, a = b:think("stop dancing", w)
+	T.eq(a[1].state, false)
+end
+
+T.section("aiko_brain: games that remember what she asked")
+do
+	local b, w = newBrain(), brainWorld()
+	local r, a, tag = b:think("tell me a riddle", w)
+	T.eq(tag, "riddle")
+	local p = b.mem.pending
+	T.ok(p ~= nil and p.kind == "riddle", "she waits for your answer")
+	r, a, tag = b:think("is it a " .. p.answers[1], w)
+	T.eq(tag, "right", "the right answer counts")
+	T.eq(b.mem.pending, nil)
+	b:think("tell me a riddle", w)
+	r, a, tag = b:think("potato", w)
+	T.eq(tag, "wrong", "a wrong answer gets another try")
+	r, a, tag = b:think("i give up", w)
+	T.eq(tag, "reveal", "giving up tells you the answer")
+	b:think("quiz me", w)
+	T.eq(b.mem.pending.kind, "trivia")
+	r, a, tag = b:think("fly", w)
+	T.eq(a[1] and a[1].name, "fly", "a command in the middle of a game still works")
+	T.eq(b.mem.pending, nil, "and ends the game")
+	r, a, tag = b:think("rock paper scissors", w)
+	T.eq(tag, "rps")
+	r, a, tag = b:think("rock", w)
+	T.eq(tag, "rps", "she plays back")
+	r, a, tag = b:think("magic 8 ball will i win", w)
+	T.eq(tag, "ball")
+	r = b:think("count to 5", w)
+	T.eq(r, "1, 2, 3, 4, 5.")
+	r = b:think("repeat after me I am the best", w)
+	T.eq(r, "I am the best")
+	local r1 = b:think("rate my avatar", w)
+	local r2 = b:think("rate my avatar", w)
+	T.ok(string.match(r1, "%d+") == string.match(r2, "%d+"), "the same thing gets the same score")
+	r, a, tag = b:think("tell me a story", w)
+	T.eq(tag, "story")
+	T.ok(#r > 40, "a little story: " .. r)
+end
+
+T.section("aiko_brain: she gets fond of you, or a bit hurt")
+do
+	local b, w = newBrain(), brainWorld()
+	b:think("hello", w)
+	for _ = 1, 7 do
+		b:think("you're the best", w)
+	end
+	T.eq(b:mood(), "fond", "lots of nice words")
+	local r, a, tag = b:think("hello", w)
+	T.eq(tag, "greet_fond", "she's happy to see you")
+	r, a, tag = b:think("do you like me", w)
+	T.ok(string.find(r, "favorite", 1, true) ~= nil or string.find(r, "really like", 1, true) ~= nil, r)
+	for _ = 1, 8 do
+		b:think("you're stupid", w)
+	end
+	T.eq(b:mood(), "grumpy", "lots of mean words")
+	r, a, tag = b:think("how are you", w)
+	T.eq(tag, "grumpy")
+	T.ok(b:react("player_joined", { joined = "Bob" }) ~= nil, "she notices people joining")
+	T.eq(b:react("player_joined", { joined = "Slayer" }), nil, "but not every single one")
+end
+
 local function fakeCtx(opts)
 	opts = opts or {}
 	local Http = game:GetService("HttpService")
@@ -196,7 +317,8 @@ local function fakeCtx(opts)
 		},
 		Repo = { entries = { { name = "AK47", path = "Scripts/Hat/AK47.lua" } } },
 		Panel = { show = function() end, go = function(id) pageTarget = id end },
-		FS = { read = function(p) return files[p] end, write = function(p, d) files[p] = d return true end },
+		FS = { read = function(p) return files[p] end, write = function(p, d) files[p] = d return true end, delete = function(p) files[p] = nil end },
+		NoIdle = true,
 		jsonEncode = function(v) return Http:JSONEncode(v) end,
 		jsonDecode = function(s)
 			local ok, v = pcall(function() return Http:JSONDecode(s) end)
@@ -210,6 +332,7 @@ local function fakeCtx(opts)
 			return 0, "offline"
 		end },
 	}
+	if opts.aiGet then ctx.Core.aiGet = opts.aiGet end
 	return ctx, { ran = ran, saved = function() return saved end, files = files, page = function() return pageTarget end, requests = requests }
 end
 
@@ -310,7 +433,7 @@ do
 	end })
 	Aiko.init(ctx)
 	local reply, actions, via = Aiko.reply("what is the capital of france")
-	T.eq(via, "cloud")
+	T.eq(via, "relay")
 	T.eq(reply, "Paris. Even I know that one.")
 	T.eq(#actions, 1, "only real actions are kept")
 	T.eq(got.ran[1], ";noclip")
@@ -379,6 +502,166 @@ do
 	Aiko.destroy()
 end
 
+T.section("aiko: every voice line gets its own file, so she never repeats an old one")
+do
+	World.install({})
+	local Http = game:GetService("HttpService")
+	local pitched = "no"
+	local sent = {}
+	local ctx, got = fakeCtx({ relay = "https://relay.test", cloud = function(url, body)
+		if string.find(url, "/aiko/tts", 1, true) then
+			sent[#sent + 1] = Http:JSONDecode(body)
+			return 200, "ID3" .. string.rep("x", 40) .. #sent, { ["X-Aiko-Pitched"] = pitched, ["X-Aiko-Voice"] = "luna" }
+		end
+		return 0, "offline"
+	end })
+	ctx.S.voiceSpeak = true
+	ctx.HAS_FS = true
+	ctx.X = { getcustomasset = function(p)
+		return "rbxasset://" .. p
+	end }
+	local oldReq = ctx.Net.request
+	ctx.Net.request = function(method, url, headers, body)
+		local code, raw, h = oldReq(method, url, headers, body)
+		return code, raw, h
+	end
+	Aiko.init(ctx)
+	T.eq(Aiko.speak("first line"), true)
+	T.eq(Aiko.speak("second line"), true)
+	local files = Aiko.voiceFiles()
+	T.eq(#files, 2, "two lines, two files")
+	T.ok(files[1] ~= files[2], "with different names")
+	T.ok(got.files[files[2]] ~= nil, "saved in the hub folder")
+	T.eq(sent[1].speaker, "ashley", "she asks for Ashley")
+	T.near(sent[1].pitch, 1.14, 1e-6, "with your pitch")
+	local snd = game:GetService("SoundService"):FindFirstChild("AikoVoice")
+	T.ok(snd ~= nil, "her voice plays")
+	T.eq(snd and snd.SoundId, "rbxasset://" .. files[2], "the newest line, not the first one")
+	T.near(snd and snd.PlaybackSpeed, 1.14, 1e-6, "Luna is sped up and pitched up in game")
+	pitched = "yes"
+	Aiko.speak("third line")
+	T.eq(snd and snd.PlaybackSpeed, 1, "Ashley comes pitched from the Relay, so no double pitch")
+	Aiko.speak("four")
+	Aiko.speak("five")
+	files = Aiko.voiceFiles()
+	T.eq(#files, Aiko.KEEP_VOICE_FILES, "only the last few files are kept")
+	local left = 0
+	for path in pairs(got.files) do
+		if string.find(path, "aiko_voice_", 1, true) then left = left + 1 end
+	end
+	T.eq(left, Aiko.KEEP_VOICE_FILES, "old ones are deleted")
+	Aiko.destroy()
+	left = 0
+	for path in pairs(got.files) do
+		if string.find(path, "aiko_voice_", 1, true) then left = left + 1 end
+	end
+	T.eq(left, 0, "and all of them when the hub closes")
+end
+
+T.section("aiko: reminders go off on time")
+do
+	World.install({})
+	local ctx = fakeCtx()
+	local said = {}
+	ctx.notify = function(title, text)
+		said[#said + 1] = text
+	end
+	Aiko.init(ctx)
+	local reply, actions, via, ran = Aiko.reply("remind me in 5 seconds to stretch")
+	T.eq(ran, 1, "the timer is set")
+	T.eq(#Aiko.timers(), 1)
+	task.wait(6)
+	T.eq(#Aiko.timers(), 0, "it went off")
+	local reminded = false
+	for _, line in ipairs(said) do
+		if string.find(line, "stretch", 1, true) then reminded = true end
+	end
+	T.ok(reminded, "and she reminded you: " .. table.concat(said, " / "))
+	Aiko.reply("set a timer for 1 minute")
+	T.eq(#Aiko.timers(), 1)
+	Aiko.reply("cancel my timers")
+	T.eq(#Aiko.timers(), 0, "timers can be cancelled")
+	local before = #said
+	task.wait(61)
+	T.eq(#said, before, "a cancelled timer stays quiet")
+	Aiko.destroy()
+end
+
+T.section("aiko: she thinks with your Gemini key first")
+do
+	World.install({})
+	local Http = game:GetService("HttpService")
+	local asked = {}
+	local mode = "json"
+	local ctx, got = fakeCtx({
+		relay = "https://relay.test",
+		aiGet = function(field)
+			return ({ geminiKey = "g-key", geminiModel = "" })[field]
+		end,
+		cloud = function(url, body)
+			if url == Aiko.GEMINI_URL then
+				local d = Http:JSONDecode(body)
+				asked[#asked + 1] = d
+				if mode == "reasoning" and d.reasoning_effort then
+					return 400, "reasoning_effort is not supported"
+				end
+				return 200, Http:JSONEncode({ choices = { { message = { content = "```json\n{\"reply\":\"Hi from my big brain.\",\"actions\":[],\"remember\":\"has a dog named Mochi\"}\n```" } } } })
+			end
+			if string.find(url, "/aiko/chat", 1, true) then
+				return 200, Http:JSONEncode({ ok = true, reply = "Relay here.", actions = {} })
+			end
+			return 0, "offline"
+		end,
+	})
+	Aiko.init(ctx)
+	local reply, actions, via = Aiko.reply("what's the meaning of life")
+	T.eq(via, "gemini", "your key is used first")
+	T.eq(reply, "Hi from my big brain.")
+	T.eq(asked[1].model, Aiko.GEMINI_MODEL, "with the default model")
+	T.eq(asked[1].messages[1].role, "system")
+	T.ok(string.find(asked[1].messages[1].content, "Aiko", 1, true) ~= nil, "she knows who she is")
+	T.ok(string.find(asked[1].messages[1].content, "JSON", 1, true) ~= nil, "and how to answer")
+	local facts = Aiko.brain().mem.facts
+	T.eq(facts[#facts], "has a dog named Mochi", "what the AI wanted to remember is saved")
+	local relayCalls = 0
+	for _, r in ipairs(got.requests) do
+		if string.find(r.url, "/aiko/chat", 1, true) then relayCalls = relayCalls + 1 end
+	end
+	T.eq(relayCalls, 0, "the Relay isn't asked")
+	mode = "reasoning"
+	reply, actions, via = Aiko.reply("tell me something cool")
+	T.eq(via, "gemini", "a model that can't think less is asked again without it")
+	T.eq(asked[#asked].reasoning_effort, nil)
+	ctx.S.aikoGemini = false
+	reply, actions, via = Aiko.reply("tell me something else")
+	T.eq(via, "relay", "with your key turned off she uses the Relay")
+	T.eq(reply, "Relay here.")
+	reply, actions, via = Aiko.reply("make me fly")
+	T.eq(via, "local", "commands stay instant and free")
+	Aiko.destroy()
+end
+
+T.section("aiko: what she knows about you is kept between games")
+do
+	World.install({})
+	local ctx, got = fakeCtx()
+	Aiko.init(ctx)
+	Aiko.reply("remember that I love cats")
+	for _ = 1, 3 do
+		Aiko.reply("you're the best")
+	end
+	Aiko.destroy()
+	local ctx2 = fakeCtx()
+	ctx2.FS = ctx.FS
+	Aiko.init(ctx2)
+	local reply = Aiko.reply("what do you know about me")
+	T.ok(string.find(reply, "cats", 1, true) ~= nil, "she still knows: " .. tostring(reply))
+	T.ok(Aiko.brain().mem.affection >= 3, "and still likes you")
+	T.eq(Aiko.forget(), true)
+	T.eq(#Aiko.brain().mem.facts, 0, "until you make her forget")
+	Aiko.destroy()
+end
+
 T.section("aiko: Voice Feature (beta) in Settings, AI")
 do
 	local env = Runner.boot({ seconds = 6 })
@@ -387,6 +670,9 @@ do
 	T.eq(S.voiceBeta, false, "voiceBeta is off by default")
 	T.eq(S.aikoReact, true, "reactions default on")
 	T.eq(S.aikoCloud, true, "the bigger brain defaults on")
+	T.eq(S.aikoGemini, true, "your Gemini key is used if you have one")
+	T.eq(S.aikoChatty, false, "she doesn't talk by herself unless you want her to")
+	T.eq(S.voiceName, "ashley", "Ashley is the voice")
 	T.eq(core.AI_NAME, "Aiko", "the AI is called Aiko")
 	hub.Panel.show("settings")
 	env.run(1)

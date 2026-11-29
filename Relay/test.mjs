@@ -49,6 +49,8 @@ globalThis.Response = class {
 		this.body = body;
 		this.status = (init && init.status) || 200;
 		this.webSocket = init && init.webSocket;
+		const h = (init && init.headers) || {};
+		this.headers = { get: (k) => h[k] ?? null };
 	}
 	async text() {
 		return String(this.body);
@@ -289,6 +291,69 @@ const boundRes = await worker.fetch({
 	async json() { return { message: "hi" }; },
 }, bound);
 ok(boundRes.status === 429, "a Cloudflare rate limit binding is used when there is one");
+
+const statusOff = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), aiEnv)).text());
+ok(statusOff.ok === true && statusOff.azure === false && statusOff.voice === "luna", "status says there's no Azure voice yet");
+ok(statusOff.brain === "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "her brain is the big model first: " + statusOff.brain);
+const statusOwn = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), { ...aiEnv, AIKO_MODEL: "@cf/qwen/some-model" })).text());
+ok(statusOwn.brain === "@cf/qwen/some-model", "a model can be picked with AIKO_MODEL");
+
+const usedModels = [];
+const modelEnv = {
+	...env,
+	AI: {
+		async run(model) {
+			usedModels.push(model);
+			if (model.includes("70b")) throw new Error("daily limit");
+			return { response: '{"reply":"Small brain mode.","actions":[],"remember":"likes cats"}' };
+		},
+	},
+};
+const fallback = JSON.parse(await (await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.1.1" : null) },
+	async json() { return { message: "hi", context: { facts: ["likes cats"], mood: "fond" } }; },
+}, modelEnv)).text());
+ok(fallback.reply === "Small brain mode." && usedModels.length === 2, "when the big model fails the next one answers");
+ok(fallback.remember === "likes cats", "what she wants to remember comes back");
+
+const realFetch = globalThis.fetch;
+let azureAsked = null;
+globalThis.fetch = async (url, init) => {
+	azureAsked = { url, init };
+	return { ok: true, status: 200, async arrayBuffer() { return new Uint8Array([73, 68, 51, 4]).buffer; } };
+};
+const ashleyEnv = { ...aiEnv, AZURE_TTS_KEY: "k-123", AZURE_TTS_REGION: "westeurope" };
+const ashley = await worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.1.2" : null) },
+	async json() { return { text: "Hi <there> & you", speaker: "ashley", pitch: 1.2 }; },
+}, ashleyEnv);
+ok(ashley.status === 200 && ashley.headers.get("X-Aiko-Voice") === "ashley" && ashley.headers.get("X-Aiko-Pitched") === "yes", "with an Azure key she speaks as Ashley");
+ok(azureAsked && azureAsked.url === "https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1", "in the key's region");
+ok(azureAsked && azureAsked.init.headers["Ocp-Apim-Subscription-Key"] === "k-123", "with the key");
+ok(azureAsked && azureAsked.init.body.includes("en-US-AshleyNeural") && azureAsked.init.body.includes('pitch="+20%"') && azureAsked.init.body.includes('rate="+12%"'), "pitched up and a bit faster: " + (azureAsked && azureAsked.init.body));
+ok(azureAsked && azureAsked.init.body.includes("Hi &lt;there&gt; &amp; you"), "and the text can't break the voice file");
+const statusOn = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), ashleyEnv)).text());
+ok(statusOn.azure === true && statusOn.voice === "ashley", "status says Ashley is ready");
+globalThis.fetch = async () => ({ ok: false, status: 401, async arrayBuffer() { return new ArrayBuffer(0); } });
+const backup = await worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.1.3" : null) },
+	async json() { return { text: "hello", speaker: "ashley" }; },
+}, ashleyEnv);
+ok(backup.status === 200 && backup.headers.get("X-Aiko-Voice") === "luna" && backup.headers.get("X-Aiko-Pitched") === "no", "if Azure fails she still talks with Luna");
+globalThis.fetch = realFetch;
+const thalia = await worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.1.4" : null) },
+	async json() { return { text: "hello", speaker: "thalia" }; },
+}, aiEnv);
+ok(thalia.headers.get("X-Aiko-Voice") === "thalia", "another voice can be picked");
 
 globalThis.Response = RealResponse;
 console.log(passes + " passed, " + fails + " failed");

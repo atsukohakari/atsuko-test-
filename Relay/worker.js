@@ -5,10 +5,11 @@ const MAX_LEN = 48000;
 const MAX_PER_SEC = 40;
 const ROOM = /^\/room\/([0-9A-Za-z-]{1,90})$/;
 const VOICE_ROOM = /^\/voice-room\/([0-9A-Za-z-]{12,64})$/;
-const AI_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.2-3b-instruct"];
+const AI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.2-3b-instruct"];
+const AZURE_VOICE = "en-US-AshleyNeural";
 const TTS_MODEL = "@cf/deepgram/aura-2-en";
 const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 } };
-const ACTION_TYPES = new Set(["cmd", "player", "hub"]);
+const ACTION_TYPES = new Set(["cmd", "player", "hub", "aiko"]);
 const hits = new Map();
 const TTS_SPEAKERS = new Set(["luna", "asteria", "aurora", "cordelia", "delia", "helena", "hera", "iris", "juno", "ophelia", "pandora", "phoebe", "thalia", "theia", "vesta"]);
 
@@ -17,6 +18,7 @@ function corsHeaders(extra = {}) {
 		"Access-Control-Allow-Origin": "*",
 		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 		"Access-Control-Allow-Headers": "Content-Type",
+		"Access-Control-Expose-Headers": "X-Aiko-Voice, X-Aiko-Pitched",
 		...extra,
 	};
 }
@@ -106,40 +108,94 @@ function extractJson(text) {
 	return null;
 }
 
+function listOf(value, max, len = 80) {
+	if (!Array.isArray(value)) return [];
+	return value.slice(0, max).map((v) => String(v).slice(0, len));
+}
+
+function aikoModels(env) {
+	const own = env && typeof env.AIKO_MODEL === "string" ? env.AIKO_MODEL.split(",").map((m) => m.trim()).filter(Boolean) : [];
+	const out = [];
+	for (const m of [...own, ...AI_MODELS]) {
+		if (!out.includes(m)) out.push(m);
+	}
+	return out;
+}
+
 function buildAikoSystemPrompt(botName, context) {
 	const name = (typeof botName === "string" && botName.trim()) ? botName.trim().slice(0, 24) : "Aiko";
 	const ctx = context && typeof context === "object" ? context : {};
 	const player = ctx.player && typeof ctx.player === "object" ? ctx.player : {};
-	const cmds = Array.isArray(ctx.commands) ? ctx.commands.slice(0, 140).join(", ") : "";
-	const scripts = Array.isArray(ctx.scripts) ? ctx.scripts.slice(0, 60).join(", ") : "";
-	const players = Array.isArray(ctx.players) ? ctx.players.slice(0, 30).join(", ") : "";
-	const pages = Array.isArray(ctx.pages) ? ctx.pages.slice(0, 20).join(", ") : "home, scripts, commands, music, ai, running, players, settings";
+	const cmds = listOf(ctx.commands, 140, 40).join(", ");
+	const scripts = listOf(ctx.scripts, 60).join(", ");
+	const players = listOf(ctx.players, 20).join("; ");
+	const facts = listOf(ctx.facts, 10, 120);
+	const pages = listOf(ctx.pages, 20, 20).join(", ") || "home, scripts, commands, player, ai, running, players, settings, emotes";
+	const mood = ctx.mood === "fond" ? "You really like this player, they've been sweet to you." : ctx.mood === "grumpy" ? "This player was mean to you earlier. You're a little hurt but you forgive easily." : "You like this player.";
 
 	return [
-		`You are ${name}, a small AI companion who lives inside Atsuko Hub (a Roblox script hub) and talks like a playful AI streamer.`,
-		`Personality: quick, dry, a bit chaotic, self-aware about being a tiny AI, teases gently but is never mean, and actually helpful. Family friendly, lots of players are young. Never ask for personal info.`,
-		`Keep spoken replies short (1 to 2 sentences, plain text, NO emojis, NO markdown, NO asterisks) so they sound natural out loud. If you don't know something, say so honestly instead of making it up.`,
-		ctx.callMe ? `The user asked you to call them ${String(ctx.callMe).slice(0, 24)}.` : ``,
-		`CRITICAL RULE: Only execute player actions, Hub commands, or script controls when the user asks you to do something. For casual conversation, return "actions": [].`,
-		`Live context:`,
-		`- User display name: ${player.name || "Player"}`,
-		`- Game: ${ctx.game ? String(ctx.game).slice(0, 80) : "unknown"} (PlaceId ${ctx.placeId || "unknown"})`,
-		`- Song playing in the hub: ${ctx.song ? String(ctx.song).slice(0, 80) : "none"}`,
-		`- Character HP: ${player.hp ?? "?"}/${player.maxHp ?? "?"}, WalkSpeed: ${player.speed ?? "?"}, Sitting: ${player.sit ? "yes" : "no"}`,
-		`- Nearby players in server: ${players || "none listed"}`,
-		`- Active commands right now: ${Array.isArray(ctx.activeCmds) && ctx.activeCmds.length ? ctx.activeCmds.join(", ") : "none"}`,
-		`- Registered hub commands: ${cmds || "fly, sprint, noclip, tp, jump, sit, god, fling, orbit, esp"}`,
-		`- Available scripts: ${scripts || "none listed"}`,
-		`- Hub pages: ${pages}`,
+		`You are ${name}, a small AI girl who lives inside Atsuko Hub, a Roblox script hub, and talks with the player like a playful AI streamer.`,
+		`Personality: quick, dry and a little chaotic. You know you're a tiny AI and joke about it, you go on short funny tangents, you sometimes joke about world domination, and you tease gently but you're never mean. You're loyal, curious and actually helpful. ${mood}`,
+		`Talk like a person, not an assistant. Keep replies to one or two short sentences of plain text, because they're spoken out loud. No emojis, no markdown, no asterisks, no lists.`,
+		`Be honest. If you don't know something or can't do it, say so in a funny way instead of making it up.`,
+		`Keep it family friendly, lots of players are young. Never ask for personal info like real names, addresses or passwords.`,
+		`Only do things in the game when the player asks you to. For normal talk, actions is an empty list.`,
 		``,
-		`Always respond with STRICT JSON ONLY (no extra text outside JSON):`,
-		`{"reply":"short spoken reply","actions":[...]}`,
-		`Action formats you may put inside "actions":`,
-		`1) Hub command: {"type":"cmd","name":"<command_id>","arg":"<optional argument>","state":true|false|null} (use state:false or "un"+name to stop a toggle command like fly/noclip/sprint)`,
-		`2) Player control: {"type":"player","action":"jump|sit|stand|reset|walk_to|follow|unfollow|look_at|teleport|speed|jump_power|say|equip|unequip","target":"<player name, tool name, or chat text>","value":<number if speed/jump_power>}`,
-		`3) Hub control: {"type":"hub","action":"page|run_script|stop_scripts|reanimate|deanimate|music","target":"<page id, script name, reanim id, or play/pause/next/prev/stop>","arg":"<optional>"}`,
-		`Never invent dangerous actions or leak secrets. If a user asks to chat, be fun and engaging and keep "actions": [].`,
-	].join("\n");
+		`What's going on right now:`,
+		`- Player: ${String(player.name || "Player").slice(0, 40)}${ctx.callMe ? ", who wants to be called " + String(ctx.callMe).slice(0, 24) : ""}`,
+		`- Health ${player.hp ?? "?"}/${player.maxHp ?? "?"}, walk speed ${player.speed ?? "?"}${player.sit ? ", sitting" : ""}`,
+		`- Game: ${ctx.game ? String(ctx.game).slice(0, 80) : "unknown"} (PlaceId ${ctx.placeId || "unknown"}), they've been here ${Number(ctx.session) || 0} minutes`,
+		`- Song playing: ${ctx.song ? String(ctx.song).slice(0, 80) : "none"}`,
+		`- Nearby players: ${players || "nobody"}`,
+		`- Commands that are on: ${listOf(ctx.activeCmds, 30, 30).join(", ") || "none"}`,
+		`- Hub commands: ${cmds || "fly, noclip, speed, jump, esp, follow, goto"}`,
+		`- Scripts: ${scripts || "none"}`,
+		facts.length ? `- Things the player told you before: ${facts.join("; ")}` : ``,
+		``,
+		`Always answer with JSON only: {"reply":"what you say","actions":[],"remember":""}`,
+		`Actions you can put in the list (at most 5):`,
+		`{"type":"cmd","name":"<hub command>","arg":"<optional>","state":true} or state false to turn a command off`,
+		`{"type":"player","action":"jump|sit|stand|reset|walk_to|follow|unfollow|look_at|teleport|speed|jump_power|say|equip|unequip","target":"<player, tool or chat text>","value":<number>}`,
+		`{"type":"hub","action":"page|run_script|stop_scripts|reanimate|deanimate|music","target":"<page, script name, or play|pause|next|prev|stop>","arg":"<song for music play>"}`,
+		`{"type":"aiko","action":"timer","value":<seconds>,"target":"<what to remind>"}`,
+		`Pages: ${pages}.`,
+		`Put a short fact in remember only when the player tells you something about themselves worth keeping, otherwise leave it empty.`,
+		`Example: make me fly -> {"reply":"Wheee. You can fly now.","actions":[{"type":"cmd","name":"fly","state":true}],"remember":""}`,
+		`Example: i just got my first dog -> {"reply":"A dog? I'm jealous. I only have a cursor.","actions":[],"remember":"just got their first dog"}`,
+	].filter((line, i, all) => line !== "" || (all[i - 1] !== "" && i > 0)).join("\n");
+}
+
+function escapeXml(text) {
+	return String(text).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
+}
+
+function aikoProsody(pitch) {
+	const p = Math.min(1.45, Math.max(0.85, Number(pitch) || 1.14));
+	const up = Math.round((p - 1) * 100);
+	const rate = Math.round((p - 1) * 60);
+	return { pitch: (up >= 0 ? "+" : "") + up + "%", rate: (rate >= 0 ? "+" : "") + rate + "%" };
+}
+
+function azureSsml(text, pitch, voice = AZURE_VOICE) {
+	const pr = aikoProsody(pitch);
+	return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US"><voice name="${escapeXml(voice)}"><prosody pitch="${pr.pitch}" rate="${pr.rate}">${escapeXml(text)}</prosody></voice></speak>`;
+}
+
+async function azureTts(text, pitch, env) {
+	const region = String(env.AZURE_TTS_REGION || "eastus").replace(/[^a-z0-9]/gi, "").toLowerCase() || "eastus";
+	const voice = typeof env.AZURE_TTS_VOICE === "string" && /^[A-Za-z]{2}-[A-Za-z]{2}-[A-Za-z]+Neural$/.test(env.AZURE_TTS_VOICE) ? env.AZURE_TTS_VOICE : AZURE_VOICE;
+	const res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+		method: "POST",
+		headers: {
+			"Ocp-Apim-Subscription-Key": env.AZURE_TTS_KEY,
+			"Content-Type": "application/ssml+xml",
+			"X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
+			"User-Agent": "atsuko-relay",
+		},
+		body: azureSsml(text, pitch, voice),
+	});
+	if (!res.ok) throw new Error("Azure said " + res.status);
+	return await res.arrayBuffer();
 }
 
 function voiceHtml() {
@@ -445,12 +501,12 @@ async function handleAikoChat(request, env) {
 
 	let got = null;
 	let lastErr = null;
-	for (const model of AI_MODELS) {
+	for (const model of aikoModels(env)) {
 		try {
 			const res = await env.AI.run(model, {
 				messages,
-				max_tokens: 280,
-				temperature: 0.7,
+				max_tokens: 300,
+				temperature: 0.8,
 			});
 			got = modelText(res);
 			if (got) break;
@@ -463,7 +519,8 @@ async function handleAikoChat(request, env) {
 	}
 	const parsed = typeof got === "object" ? got : extractJson(got);
 	if (parsed && typeof parsed === "object" && typeof parsed.reply === "string" && parsed.reply.trim()) {
-		return jsonRes({ ok: true, reply: parsed.reply.trim().slice(0, 400), actions: cleanActions(parsed.actions) });
+		const remember = typeof parsed.remember === "string" ? parsed.remember.trim().slice(0, 120) : "";
+		return jsonRes({ ok: true, reply: parsed.reply.trim().slice(0, 400), actions: cleanActions(parsed.actions), remember });
 	}
 	if (typeof got !== "string") {
 		return jsonRes({ ok: false, error: "AI answered in a shape Aiko can't read" }, 502);
@@ -503,7 +560,23 @@ async function handleAikoTts(request, env) {
 	if (!text) {
 		return jsonRes({ ok: false, error: "Missing text" }, 400);
 	}
-	const speaker = TTS_SPEAKERS.has(body?.speaker) ? body.speaker : "luna";
+	const want = typeof body?.speaker === "string" ? body.speaker : "ashley";
+	const pitch = Number(body?.pitch) || 1.14;
+	if (want === "ashley" && env.AZURE_TTS_KEY) {
+		try {
+			const audio = await azureTts(text, pitch, env);
+			return new Response(audio, {
+				status: 200,
+				headers: corsHeaders({
+					"Content-Type": "audio/mpeg",
+					"Cache-Control": "no-store",
+					"X-Aiko-Voice": "ashley",
+					"X-Aiko-Pitched": "yes",
+				}),
+			});
+		} catch (err) {}
+	}
+	const speaker = TTS_SPEAKERS.has(want) ? want : "luna";
 	try {
 		const audio = await env.AI.run(TTS_MODEL, {
 			text,
@@ -515,11 +588,22 @@ async function handleAikoTts(request, env) {
 			headers: corsHeaders({
 				"Content-Type": "audio/mpeg",
 				"Cache-Control": "no-store",
+				"X-Aiko-Voice": speaker,
+				"X-Aiko-Pitched": "no",
 			}),
 		});
 	} catch (err) {
 		return jsonRes({ ok: false, error: String(err || "TTS failed") }, 502);
 	}
+}
+
+function handleAikoStatus(env) {
+	return jsonRes({
+		ok: true,
+		brain: env && env.AI ? aikoModels(env)[0] : null,
+		azure: !!(env && env.AZURE_TTS_KEY),
+		voice: env && env.AZURE_TTS_KEY ? "ashley" : "luna",
+	});
 }
 
 export default {
@@ -533,6 +617,9 @@ export default {
 				status: 200,
 				headers: { "Content-Type": "text/html; charset=utf-8" },
 			});
+		}
+		if (url.pathname === "/aiko/status") {
+			return handleAikoStatus(env);
 		}
 		if (url.pathname === "/aiko/chat" && request.method === "POST") {
 			try {

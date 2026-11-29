@@ -604,7 +604,7 @@ do
 		seconds = 8,
 		files = {
 			["Atsuko Hub/settings.json"] = jsonencode({ rainbowBg = true }),
-			["Atsuko Hub/boot.json"] = '{"v":1,"ver":"1.6.1","stage":"commands","ok":false,"n":0}',
+			["Atsuko Hub/boot.json"] = '{"v":1,"ver":"1.6.2","stage":"commands","ok":false,"n":0}',
 		},
 	})
 	T.eq(e3.core.mods.settings_colors, nil, "in safe mode the module is not even loaded at the start")

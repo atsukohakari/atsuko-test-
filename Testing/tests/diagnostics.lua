@@ -99,7 +99,7 @@ do
 	local text, why = core.diagnostics()
 	T.ok(text ~= nil, "the hub can build it: " .. tostring(why))
 	text = text or ""
-	T.ok(has(text, "Version: v1.6.1"), "it names the version")
+	T.ok(has(text, "Version: v1.6.2"), "it names the version")
 	T.ok(has(text, "Command packs: "), "it lists the command packs")
 	T.ok(has(text, "(179 commands built)"), "and how many commands they built")
 	T.ok(has(text, "Safe mode: off"), "safe mode is off on a normal start")

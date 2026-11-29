@@ -1,3 +1,23 @@
+v1.6.2
+- aiko is here, the hub's own ai. say hey aiko in chat or the command bar, talk to her on the ai page, or use your phone as a mic
+- she understands commands by herself, no internet needed: make me fly, follow bob, turn it off, faster, again, fly and noclip, open music, skip song, run ban hammer, dance
+- she knows what's going on: your health, who's here and who's closest, how far someone is, how old their account is, the game, the song and how long you've played
+- she does math, sets reminders and timers, plays riddles, trivia, rock paper scissors and the magic 8 ball, tells little stories, rates things and roasts you (nicely)
+- she remembers what you tell her between games (remember that i love cats, call me kai), gets fond of you when you're nice and a bit hurt when you're not. settings > ai > forget what aiko knows about me wipes it
+- for real ai answers she thinks with your gemini key from the ai page, or your relay. commands and her own skills stay instant and free
+- her voice comes from your relay: ashley when the relay has an azure key, otherwise luna. every line is its own sound file now, so she doesn't keep repeating her first line
+- voice feature (beta) in settings > ai: speak out loud, voice, pitch, hey aiko in chat, reacts to the game, talks by herself, bigger brain, use my gemini key, the mic room code and ask aiko
+- the mic room code is long and random now so nobody can guess it, and the relay only takes so many messages a minute from each person
+- the ai page uses aiko by default, no key needed. gemini is still there for writing whole scripts
+- notifications grow out of the top bar like a dynamic island. tap one to read all of it, buttons work inside it, and settings > notifications has the recent ones (or switch back to classic)
+- the music page, the players page and main scripts got a calmer look, and the music island was reworked to match
+- spotify songs show their cover on the top bar
+- your saves live in the Atsuko Hub folder now. the old AtsukoHub folder is copied over and nothing is lost
+- the hub loads from github (atsuko-test-)
+- new hat script: tory's exotic ban hammer, made by tory. it runs on script reanimate and fdless
+- the fdless scripts moved into the hat tab
+- main scripts has no descriptions anymore, and script reanimate is off for now
+
 v1.6.1
 - no more beta, this is v1.6.1
 - atsuko reanimate is called script reanimate now, and the reanimate cards on the hat tab don't have descriptions anymore

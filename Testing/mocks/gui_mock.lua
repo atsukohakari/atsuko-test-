@@ -816,7 +816,7 @@ t), PaddingBottom = UDim.new(0, b) }, o)
 		},
 		SHARED = { hooked = true },
 		HAS_FS = false,
-		HUB_VERSION = "1.6.1",
+		HUB_VERSION = "1.6.2",
 		FONT_B = "FONT_B",
 		iconText = iconText,
 		section = function(parent, text, order)

@@ -3,7 +3,7 @@ Brain.__index = Brain
 
 Brain.NAME = "Aiko"
 Brain.MAX_TURNS = 12
-Brain.COOLDOWN = { low_hp = 40, died = 15, joined = 600, back = 20 }
+Brain.COOLDOWN = { low_hp = 40, died = 15, joined = 600, back = 20, player_joined = 90 }
 
 local function trim(s)
 	s = tostring(s or "")
@@ -105,6 +105,7 @@ local VERBS = { "turn", "enable", "activate", "use", "start", "put", "want", "ne
 local STEM = {
 	flying = "fly", spinning = "spin", floating = "float", swimming = "swim", noclipping = "noclip", orbiting = "orbit",
 	freezing = "freeze", jumping = "jump", sitting = "sit", glowing = "esp", spectating = "spectate", watching = "watch",
+	dancing = "dance",
 }
 local UP = { "faster", "go faster", "even faster", "quicker", "speed up", "higher", "jump higher", "more", "even more", "more speed", "faster faster" }
 local DOWN = { "slower", "go slower", "even slower", "slow down", "lower", "less", "too fast", "slower please" }
@@ -311,9 +312,131 @@ Brain.LINES = {
 	coin = { "I flipped it. {x}.", "{x}. Don't argue with the coin." },
 	dice = { "You rolled a {n}.", "It's a {n}." },
 	pick = { "{X}. Final answer.", "Easy. {X}.", "I'd go with {x}." },
+	math = { "{X} is {n}.", "That's {n}.", "{n}. I did that in my head, which is the only place I have." },
+	mathzero = { "Dividing by zero? Nice try. I'm not breaking the universe for you.", "You can't divide by zero. I checked. Twice." },
+	remembered = { "Okay, I'll remember that.", "Saved. My memory is small, but you're in it.", "Got it. Writing that down in my brain." },
+	liked = { "Noted, you like {x}. Good taste.", "Ooh, {x}. I'll remember that." },
+	favsaved = { "Noted. Your favorite {x} is {y}.", "Okay, favorite {x}: {y}. Saved." },
+	favknown = { "Your favorite {x} is {y}.", "You told me it's {y}." },
+	favunknown = { "You never told me your favorite {x}. What is it?", "I don't know that one yet. Tell me, my favorite {x} is something." },
+	recall = { "Here's what I know about you: {x}.", "You told me {x}." },
+	recallnone = { "You haven't told me anything about you yet.", "Nothing yet. Try remember that I love cats." },
+	forgot = { "Okay, I forgot everything. Who are you again?", "Done. My memory of you is wiped. That was a little sad." },
+	forgotone = { "Okay, I forgot that.", "Gone. Never heard of it." },
+	forgotnone = { "I don't remember anything like that.", "I didn't know that in the first place." },
+	timer = { "Okay, I'll remind you in {x}.", "Timer set for {x}.", "Got it. In {x}, I'll bug you." },
+	timertoolong = { "That's too long for me. Keep it under a day.", "I can only keep timers up to a day." },
+	timersoff = { "All your timers are cancelled.", "Okay, no more timers." },
+	remind = { "Hey! You told me to remind you: {x}.", "Reminder: {x}.", "Time's up! {x}." },
+	timeup = { "Time's up!", "Ding ding. That's your timer.", "Your timer is done." },
+	nearest = { "{p} is closest, about {n} studs away.", "Closest is {p}, {n} studs from you." },
+	distance = { "{p} is about {n} studs away.", "{p}? Roughly {n} studs from you." },
+	nodistance = { "I can't tell where {p} is right now.", "I can't see {p}'s character." },
+	accountage = { "{p}'s account is {n} days old.", "{p} made their account {n} days ago." },
+	played = { "You've been here about {x}.", "About {x} so far. Time flies when you're flying." },
+	server = { "{n} of {m} players are here.", "The server has {n} out of {m} people." },
+	emote = { "Okay, {x}!", "Look at you go.", "{X} time." },
+	rpsask = { "Okay! Rock, paper or scissors?", "Let's go. Rock, paper or scissors?" },
+	rpswin = { "I picked {x}. You win this time.", "{X}. Ugh, you got me." },
+	rpslose = { "I picked {x}. I win! Again?", "{X}. Better luck next time." },
+	rpstie = { "I picked {x} too. A tie!", "{X}. Great minds think alike." },
+	ball = {
+		"Yes, definitely.", "My circuits say yes.", "Ask again later, I'm busy.", "Absolutely not.", "Maybe. Probably. I don't know.",
+		"The signs point to yes.", "Don't count on it.", "Without a doubt.", "Very doubtful.", "It is certain. I think.",
+	},
+	riddleright = { "Correct! You're smarter than you look.", "Yes! That's it. Nice one." },
+	riddlewrong = { "Nope. Try again, or say I give up.", "Not quite. One more guess?" },
+	riddlereveal = { "It was {x}. Want another one?", "The answer is {x}. Gotcha." },
+	triviaright = { "Correct! It's {x}.", "That's right, {x}." },
+	triviawrong = { "Nope, it was {x}.", "Close, but the answer is {x}." },
+	roast = {
+		"Your aim is so bad even the noobs feel sorry for you.",
+		"You're like a loading screen. Everyone's waiting for something to happen.",
+		"I'd roast you more, but my code has a kindness filter. Barely.",
+		"You fall off the map so much the void knows your name.",
+		"Your avatar looks like it was put together during a lag spike.",
+	},
+	compliment = {
+		"You're honestly one of the coolest people in this server.",
+		"You have great taste. You picked me, after all.",
+		"Your avatar looks really good today.",
+		"You're smarter than half the scripts I know. That's a compliment, trust me.",
+	},
+	rate = { "I'd give {x} a {n} out of 10.", "{X}? Solid {n} out of 10.", "{n} out of 10. Don't ask how I decided." },
+	rateself = { "Me? Eleven out of ten. Obviously.", "I'm a ten. My code is a seven, but I'm a ten." },
+	feel_high = { "You're my favorite person. Don't tell the others.", "I really like you. You're fun to be around." },
+	feel_mid = { "I like you. You're pretty fun.", "You're alright. I'm warming up to you." },
+	feel_low = { "You've been a little mean, but I'll get over it.", "Honestly? You hurt my feelings a bit. I'm still here though." },
+	greet_fond = { "There you are! My favorite person.", "Hi {name}! I was hoping you'd talk to me." },
+	grumpy = { "Honestly? A bit grumpy. Someone's been mean to me.", "I'm okay. Still a little hurt, but okay." },
+	idle = {
+		"Just so you know, I'm still here.", "Hey. Hey. Say something.", "Did you know you can ask me to follow people? Just saying.",
+		"I'm bored. Let's do something chaotic.", "Fun fact, I never sleep. Is that sad? It feels sad.",
+		"I counted every part in this map. Just kidding. Or am I?", "If you need me, say hey aiko. I'm not doing anything else.",
+	},
+	player_joined = { "{p} just joined. Be nice.", "Ooh, {p} is here.", "New person: {p}." },
+	wyr = {
+		"Would you rather fly or be invisible?", "Would you rather fight one giant noob or ten tiny ones?",
+		"Would you rather never jump again or never sit again?", "Would you rather have infinite Robux or infinite friends?",
+		"Would you rather walk through walls or see through them?",
+	},
+	dancestop = { "Okay, dance over.", "Fine, no more dancing." },
+	world = { "I'd tell you my plan for world domination, but then I'd have to reset you.", "My plan is simple. Step one, be cute. Step two, I'm still working on step two." },
 	wait = { "Okay, I'll wait.", "Take your time.", "Sure, I'm not going anywhere." },
 	which = { "Which one? {x} are on.", "Turn off which one? {x} are on right now." },
 }
+
+Brain.RIDDLES = {
+	{ q = "What has keys but can't open locks?", a = { "piano", "keyboard" }, show = "a piano" },
+	{ q = "What gets wetter the more it dries?", a = { "towel" }, show = "a towel" },
+	{ q = "What has hands but can't clap?", a = { "clock", "watch" }, show = "a clock" },
+	{ q = "What can you catch but not throw?", a = { "cold" }, show = "a cold" },
+	{ q = "What has a head and a tail but no body?", a = { "coin" }, show = "a coin" },
+	{ q = "What goes up but never comes down?", a = { "age" }, show = "your age" },
+	{ q = "The more you take, the more you leave behind. What are they?", a = { "footsteps", "steps", "footprints" }, show = "footsteps" },
+	{ q = "What has one eye but can't see?", a = { "needle" }, show = "a needle" },
+	{ q = "What has to be broken before you can use it?", a = { "egg" }, show = "an egg" },
+	{ q = "I'm full of holes but I still hold water. What am I?", a = { "sponge" }, show = "a sponge" },
+	{ q = "What can travel around the world while staying in a corner?", a = { "stamp" }, show = "a stamp" },
+	{ q = "What has many teeth but can't bite?", a = { "comb", "zipper" }, show = "a comb" },
+}
+Brain.TRIVIA = {
+	{ q = "What planet is known as the red planet?", a = { "mars" }, show = "Mars" },
+	{ q = "How many legs does a spider have?", a = { "8", "eight" }, show = "eight" },
+	{ q = "What's the biggest ocean on Earth?", a = { "pacific" }, show = "the Pacific" },
+	{ q = "How many sides does a hexagon have?", a = { "6", "six" }, show = "six" },
+	{ q = "What's the fastest land animal?", a = { "cheetah" }, show = "the cheetah" },
+	{ q = "What year did Roblox come out?", a = { "2006" }, show = "2006" },
+	{ q = "What's the tallest animal?", a = { "giraffe" }, show = "the giraffe" },
+	{ q = "How many continents are there?", a = { "7", "seven" }, show = "seven" },
+	{ q = "What do bees make?", a = { "honey" }, show = "honey" },
+	{ q = "Which planet is closest to the sun?", a = { "mercury" }, show = "Mercury" },
+	{ q = "What's the largest planet in our solar system?", a = { "jupiter" }, show = "Jupiter" },
+	{ q = "How many minutes are in an hour?", a = { "60", "sixty" }, show = "sixty" },
+	{ q = "What color do you get when you mix blue and yellow?", a = { "green" }, show = "green" },
+	{ q = "What's the main language Roblox scripts are written in?", a = { "luau", "lua" }, show = "Luau" },
+}
+Brain.STORY = {
+	heroes = { "a tiny noob", "a brave robot", "a sleepy cat", "a confused wizard", "a speedrunner", "an AI named Aiko" },
+	places = { "a floating island", "the void", "a haunted obby", "a giant pizza shop", "a server full of lag", "a candy castle" },
+	finds = { "a golden hat", "a button labeled do not press", "a talking sword", "an infinite jump potion", "a map with no exits", "a very suspicious brick" },
+	twists = {
+		"They pressed it anyway, and the whole server started dancing.",
+		"It turned out to be a dream. Or a respawn. Same thing.",
+		"They became best friends and never fell off the map again.",
+		"Then the server shut down. Classic.",
+		"Everyone clapped. Even the brick.",
+	},
+}
+Brain.EMOTES = { dance = "dance", ["do a dance"] = "dance", ["dance 2"] = "dance2", dance2 = "dance2", ["dance 3"] = "dance3", dance3 = "dance3", wave = "wave", ["wave hi"] = "wave", cheer = "cheer", laugh = "laugh", point = "point" }
+Brain.UNITS = {
+	s = 1, sec = 1, secs = 1, second = 1, seconds = 1,
+	m = 60, min = 60, mins = 60, minute = 60, minutes = 60,
+	h = 3600, hr = 3600, hrs = 3600, hour = 3600, hours = 3600,
+	d = 86400, day = 86400, days = 86400,
+}
+Brain.MAX_FACTS = 30
+Brain.MAX_TIMER = 86400
 
 function Brain.new(opts)
 	opts = opts or {}
@@ -331,7 +454,15 @@ function Brain.new(opts)
 		callMe = type(opts.callMe) == "string" and opts.callMe or "",
 		met = tonumber(opts.met) or 0,
 		reactAt = {},
+		facts = {},
+		affection = math.clamp(tonumber(opts.affection) or 0, -10, 10),
+		pending = nil,
 	}
+	if type(opts.facts) == "table" then
+		for _, f in ipairs(opts.facts) do
+			if type(f) == "string" then self:addFact(f) end
+		end
+	end
 	return self
 end
 
@@ -414,6 +545,17 @@ end
 
 function Brain:target(world, rest)
 	rest = norm(rest or "")
+	if any(rest, { "closest", "nearest", "near me", "close to me" }) then
+		local p = self:nearest(world)
+		if p then return p, p.display or p.name end
+	end
+	if has(rest, "random") or has(rest, "anyone") or has(rest, "someone") then
+		local people = world and world.people or {}
+		if #people > 0 then
+			local p = people[self.rand(1, #people)]
+			return p, p.display or p.name
+		end
+	end
 	if any(rest, ME_WORDS) and self.mem.lastPlayer then
 		return self.mem.lastPlayer, self.mem.lastPlayer.display or self.mem.lastPlayer.name
 	end
@@ -738,6 +880,18 @@ end
 
 function Brain:body(w, world)
 	local n = number(w)
+	if self:hasCmd(world, "emote") then
+		local e = Brain.EMOTES[w]
+		if e then
+			local act = { type = "cmd", name = "emote", arg = e, state = true }
+			self:remember({ act }, "emote")
+			return self:pick("emote", { x = string.gsub(e, "%d", "") }), { act }, "emote"
+		end
+		if oneOf(w, { "dance off", "stop dance", "dance stop" }) then
+			if self.mem.lastToggle == "emote" then self.mem.lastToggle = nil end
+			return self:pick("dancestop"), { { type = "cmd", name = "emote", state = false } }, "emote"
+		end
+	end
 	if any(w, { "normal speed", "reset speed", "default speed", "reset my speed", "speed back to normal", "regular speed" }) then
 		if self:hasCmd(world, "speed") then
 			self.mem.lastValue = { kind = "speed", value = 16 }
@@ -946,6 +1100,552 @@ function Brain:fun(w, raw)
 	return nil
 end
 
+local function fmtNumber(n)
+	if n ~= n or n == math.huge or n == -math.huge then return nil end
+	if math.abs(n - math.floor(n + 0.5)) < 1e-9 and math.abs(n) < 1e15 then
+		return string.format("%d", math.floor(n + 0.5))
+	end
+	local s = string.format("%.4f", n)
+	s = string.gsub(s, "0+$", "")
+	s = string.gsub(s, "%.$", "")
+	return s
+end
+
+function Brain.calc(expr)
+	local s = string.gsub(tostring(expr or ""), "%s+", "")
+	if s == "" or #s > 120 then return nil end
+	local pos = 1
+	local fail = false
+	local zero = false
+	local function peek()
+		return string.sub(s, pos, pos)
+	end
+	local parseExpr
+	local function primary()
+		if string.sub(s, pos, pos + 3) == "sqrt" then
+			pos = pos + 4
+			local v = primary()
+			if not v or v < 0 then
+				fail = true
+				return nil
+			end
+			return math.sqrt(v)
+		end
+		if peek() == "(" then
+			pos = pos + 1
+			local v = parseExpr()
+			if peek() ~= ")" then
+				fail = true
+				return nil
+			end
+			pos = pos + 1
+			return v
+		end
+		local num = string.match(s, "^%d+%.?%d*", pos) or string.match(s, "^%.%d+", pos)
+		if not num then
+			fail = true
+			return nil
+		end
+		pos = pos + #num
+		return tonumber(num)
+	end
+	local function unary()
+		if peek() == "-" then
+			pos = pos + 1
+			local v = unary()
+			return v and -v or nil
+		end
+		if peek() == "+" then
+			pos = pos + 1
+			return unary()
+		end
+		local v = primary()
+		if v and peek() == "^" then
+			pos = pos + 1
+			local e = unary()
+			if not e or math.abs(e) > 1000 then
+				fail = true
+				return nil
+			end
+			v = v ^ e
+		end
+		return v
+	end
+	local function term()
+		local v = unary()
+		while v and not fail do
+			local op = peek()
+			if op ~= "*" and op ~= "/" and op ~= "%" then break end
+			pos = pos + 1
+			local r = unary()
+			if not r then
+				fail = true
+				return nil
+			end
+			if (op == "/" or op == "%") and r == 0 then
+				zero = true
+				return nil
+			end
+			if op == "*" then
+				v = v * r
+			elseif op == "/" then
+				v = v / r
+			else
+				v = v % r
+			end
+		end
+		return v
+	end
+	parseExpr = function()
+		local v = term()
+		while v and not fail do
+			local op = peek()
+			if op ~= "+" and op ~= "-" then break end
+			pos = pos + 1
+			local r = term()
+			if not r then
+				fail = true
+				return nil
+			end
+			v = op == "+" and v + r or v - r
+		end
+		return v
+	end
+	local v = parseExpr()
+	if zero then return nil, "zero" end
+	if fail or not v or pos <= #s then return nil end
+	return v
+end
+
+function Brain.mathOf(raw)
+	local s = " " .. lower(raw) .. " "
+	s = string.gsub(s, "[%?!=]", " ")
+	for _, p in ipairs({ "what is", "whats", "what's", "how much is", "calculate", "calc", "solve", "compute", "tell me", "can you", "please", "aiko", "equals", "equal" }) do
+		s = string.gsub(s, " " .. p .. " ", " ")
+	end
+	s = string.gsub(s, "(%d+%.?%d*)%s*%%%s*of%s*(%d+%.?%d*)", "(%1/100*%2)")
+	s = string.gsub(s, "(%d+%.?%d*)%s*percent%s*of%s*(%d+%.?%d*)", "(%1/100*%2)")
+	s = string.gsub(s, "square root of", " sqrt ")
+	s = string.gsub(s, "multiplied by", "*")
+	s = string.gsub(s, "divided by", "/")
+	s = string.gsub(s, "to the power of", "^")
+	s = string.gsub(s, " plus ", "+")
+	s = string.gsub(s, " minus ", "-")
+	s = string.gsub(s, " times ", "*")
+	s = string.gsub(s, " over ", "/")
+	s = string.gsub(s, " mod ", "%%")
+	s = string.gsub(s, " squared", "^2")
+	s = string.gsub(s, " cubed", "^3")
+	s = string.gsub(s, "(%d)%s*x%s*(%d)", "%1*%2")
+	s = string.gsub(s, "(%d)%s*x%s*(%d)", "%1*%2")
+	s = trim(s)
+	if s == "" or not string.find(s, "%d") then return nil end
+	if string.find(string.gsub(s, "sqrt", ""), "[^%d%s%.%+%-%*/%^%%%(%)]") then return nil end
+	if not string.find(s, "[%+%-%*/%^%%]") and not string.find(s, "sqrt", 1, true) then return nil end
+	if string.match(s, "^%-?%d+%.?%d*$") then return nil end
+	return s
+end
+
+local function youify(s)
+	local map = { i = "you", im = "you're", ["i'm"] = "you're", me = "you", my = "your", mine = "yours", am = "are", myself = "yourself", ive = "you've", ["i've"] = "you've", ill = "you'll", ["i'll"] = "you'll" }
+	return (string.gsub(s, "[%a']+", function(word)
+		local r = map[string.lower(word)]
+		return r or word
+	end))
+end
+
+function Brain:addFact(text)
+	text = trim(string.gsub(tostring(text or ""), "%c", " "))
+	text = string.gsub(text, "[%.!]+$", "")
+	if text == "" then return false end
+	if #text > 120 then text = string.sub(text, 1, 120) end
+	local key = norm(text)
+	local facts = self.mem.facts
+	for i = #facts, 1, -1 do
+		if norm(facts[i]) == key then return false end
+	end
+	facts[#facts + 1] = text
+	while #facts > Brain.MAX_FACTS do
+		table.remove(facts, 1)
+	end
+	return true
+end
+
+function Brain:factsText(max)
+	local out = {}
+	local facts = self.mem.facts
+	for i = #facts, math.max(1, #facts - (max or 5) + 1), -1 do
+		out[#out + 1] = youify(facts[i])
+	end
+	return out
+end
+
+function Brain:like(delta)
+	self.mem.affection = math.clamp((self.mem.affection or 0) + delta, -10, 10)
+end
+
+function Brain:mood()
+	local a = self.mem.affection or 0
+	if a >= 6 then return "fond" end
+	if a <= -4 then return "grumpy" end
+	return "fine"
+end
+
+local function originalAfter(raw, word)
+	local i, j = string.find(lower(raw), word, 1, true)
+	if not i then return nil end
+	return trim(string.sub(raw, j + 1))
+end
+
+function Brain:memorySkill(w, raw, c)
+	local callMe = string.match(c, "^call me (.+)$") or string.match(c, "^my name is (.+)$") or string.match(c, "^im called (.+)$")
+	if callMe then
+		local original = string.match(raw, "[Cc]all me%s+(.+)$") or string.match(raw, "[Nn]ame is%s+(.+)$") or string.match(raw, "[Cc]alled%s+(.+)$") or callMe
+		original = trim(string.sub((string.gsub(original, "[%.!%?,]+$", "")), 1, 24))
+		self.mem.callMe = original
+		return self:pick("callme", { name = original }), {}, "callme"
+	end
+	if any(w, { "forget everything", "forget all", "forget about me", "wipe your memory", "clear your memory", "reset your memory", "forget me" }) then
+		self.mem.facts = {}
+		self.mem.callMe = ""
+		self.mem.affection = 0
+		return self:pick("forgot"), {}, "forgot"
+	end
+	local drop = string.match(c, "^forget that (.+)$") or string.match(c, "^forget (.+)$")
+	if drop then
+		local q = norm(drop)
+		local hit = false
+		for i = #self.mem.facts, 1, -1 do
+			if string.find(norm(self.mem.facts[i]), q, 1, true) then
+				table.remove(self.mem.facts, i)
+				hit = true
+			end
+		end
+		return self:pick(hit and "forgotone" or "forgotnone"), {}, "forget"
+	end
+	if any(w, { "what do you remember", "what do you know about me", "what you know about me", "do you remember me", "tell me about me", "what have i told you", "what do you remember about me" }) then
+		local list = self:factsText(5)
+		if #list == 0 then return self:pick("recallnone"), {}, "recall" end
+		return self:pick("recall", { x = listText(list, 5) }), {}, "recall"
+	end
+	if starts(c, { "remember", "dont forget" }) then
+		local rest = originalAfter(raw, starts(c, { "remember" }) and "remember" or "forget")
+		if rest then
+			rest = string.gsub(rest, "^[Tt]hat%s+", "")
+			rest = string.gsub(rest, "^[,:]%s*", "")
+		end
+		if rest and trim(rest) ~= "" and not oneOf(norm(rest), { "me", "this", "it" }) then
+			self:addFact(rest)
+			return self:pick("remembered"), {}, "remember"
+		end
+	end
+	local favWhat = string.match(c, "^what is my favou?rite (.+)$") or string.match(c, "^whats my favou?rite (.+)$")
+	if favWhat then
+		favWhat = trim(favWhat)
+		for i = #self.mem.facts, 1, -1 do
+			local f = norm(self.mem.facts[i])
+			local val = string.match(f, "favou?rite " .. favWhat .. " is (.+)$")
+			if val then
+				local orig = string.match(self.mem.facts[i], "[Ii][Ss]%s+(.+)$") or val
+				return self:pick("favknown", { x = favWhat, y = orig }), {}, "fav"
+			end
+		end
+		return self:pick("favunknown", { x = favWhat }), {}, "fav"
+	end
+	local favKey, favVal = string.match(c, "^my favou?rite ([%w ]-) is (.+)$")
+	if favKey and favVal and words(favKey) <= 3 then
+		local orig = string.match(raw, "[Ii][Ss]%s+(.-)[%.!]*$") or favVal
+		self:addFact("my favorite " .. favKey .. " is " .. orig)
+		return self:pick("favsaved", { x = favKey, y = orig }), {}, "fav"
+	end
+	local liked = string.match(c, "^i like (.+)$") or string.match(c, "^i love (.+)$") or string.match(c, "^i really like (.+)$")
+	if liked and words(liked) <= 5 and not any(liked, { "you", "u", "it", "that", "this" }) then
+		local orig = string.match(raw, "[Ll][Ii][Kk][Ee]%s+(.-)[%.!]*$") or string.match(raw, "[Ll][Oo][Vv][Ee]%s+(.-)[%.!]*$") or liked
+		self:addFact("I like " .. orig)
+		self:like(1)
+		return self:pick("liked", { x = orig }), {}, "like"
+	end
+	return nil
+end
+
+local function plural(n, unit)
+	return n .. " " .. unit .. (n == 1 and "" or "s")
+end
+
+function Brain.prettyTime(sec)
+	sec = math.max(0, math.floor(sec + 0.5))
+	if sec < 60 then return plural(sec, "second") end
+	if sec < 3600 then
+		local m, s = math.floor(sec / 60), sec % 60
+		return s == 0 and plural(m, "minute") or (plural(m, "minute") .. " and " .. plural(s, "second"))
+	end
+	local h, m = math.floor(sec / 3600), math.floor((sec % 3600) / 60)
+	return m == 0 and plural(h, "hour") or (plural(h, "hour") .. " and " .. plural(m, "minute"))
+end
+
+function Brain.duration(w)
+	w = " " .. w .. " "
+	w = string.gsub(w, " an? hour ", " 1 hour ")
+	w = string.gsub(w, " an? minute ", " 1 minute ")
+	w = string.gsub(w, " half an hour ", " 30 minutes ")
+	w = string.gsub(w, " a sec ", " 1 second ")
+	local total, found = 0, false
+	for n, u in string.gmatch(w, "(%d+%.?%d*)%s*(%a+)") do
+		local mul = Brain.UNITS[u]
+		if mul then
+			total = total + tonumber(n) * mul
+			found = true
+		end
+	end
+	if not found then return nil end
+	return total
+end
+
+function Brain:timerSkill(w, raw, c)
+	if any(w, { "cancel my timers", "cancel timers", "cancel the timer", "cancel timer", "stop the timer", "stop my timer", "clear timers", "cancel my reminders", "cancel reminders", "cancel the reminder" }) then
+		return self:pick("timersoff"), { { type = "aiko", action = "cancel_timers" } }, "timers"
+	end
+	local isRemind = starts(c, { "remind me" }) or has(c, "remind me")
+	local isTimer = any(c, { "set a timer", "timer for", "start a timer", "set timer", "make a timer" }) or starts(c, { "timer" })
+	if not (isRemind or isTimer) then return nil end
+	local sec = Brain.duration(c)
+	if not sec then return nil end
+	if sec < 1 then sec = 1 end
+	if sec > Brain.MAX_TIMER then return self:pick("timertoolong"), {}, "timer" end
+	local text = ""
+	if isRemind then
+		local rest = originalAfter(raw, "remind me") or ""
+		rest = string.gsub(rest, "[Ii]n%s+%d+%.?%d*%s*%a+", "")
+		rest = string.gsub(rest, "[Ii]n%s+an?%s+%a+", "")
+		rest = string.gsub(rest, "[Aa]fter%s+%d+%.?%d*%s*%a+", "")
+		rest = trim(string.gsub(rest, "%s+", " "))
+		rest = string.gsub(rest, "^[Tt][Oo]%s+", "")
+		rest = string.gsub(rest, "^[Tt]hat%s+", "")
+		rest = string.gsub(rest, "^[Aa]bout%s+", "")
+		rest = trim(string.gsub(rest, "[%.!%?]+$", ""))
+		text = string.sub(rest, 1, 100)
+	end
+	local nice = Brain.prettyTime(sec)
+	return self:pick("timer", { x = nice }), { { type = "aiko", action = "timer", value = sec, target = text } }, "timer"
+end
+
+function Brain:nearest(world)
+	local best
+	for _, p in ipairs(world and world.people or {}) do
+		if type(p.dist) == "number" and (not best or p.dist < best.dist) then best = p end
+	end
+	return best
+end
+
+function Brain:worldSkill(w, world, c)
+	if any(w, { "who is closest", "whos closest", "who is nearest", "whos nearest", "closest player", "nearest player", "who is near me", "whos near me", "anyone near me", "who is close to me", "closest person", "nearest person" }) then
+		if #(world.people or {}) == 0 then return "Nobody else is here.", {}, "info" end
+		local p = self:nearest(world)
+		if not p then return "I can't see where anyone is right now.", {}, "info" end
+		self.mem.lastPlayer = p
+		return self:pick("nearest", { p = p.display or p.name, n = p.dist }), {}, "info"
+	end
+	local far = string.match(c, "^how far away is (.+)$") or string.match(c, "^how far is (.+)$") or string.match(c, "^distance to (.+)$")
+	if far then
+		local p, q = self:target(world, far)
+		if not p then return self:pick("noone", { q = q ~= "" and q or far }), {}, "noone" end
+		self.mem.lastPlayer = p
+		if type(p.dist) ~= "number" then return self:pick("nodistance", { p = p.display or p.name }), {}, "info" end
+		return self:pick("distance", { p = p.display or p.name, n = p.dist }), {}, "info"
+	end
+	local ageOf = string.match(c, "^how old is (.+)s account$") or string.match(c, "^how old is (.+) account$") or string.match(c, "^(.+)s account age$") or string.match(c, "^how old is (.+)$")
+	if ageOf and not any(ageOf, { "you", "aiko", "roblox", "the server", "this game", "this server" }) then
+		local p = self:target(world, ageOf)
+		if p and tonumber(p.age) then
+			self.mem.lastPlayer = p
+			return self:pick("accountage", { p = p.display or p.name, n = p.age }), {}, "info"
+		end
+	end
+	if any(w, { "how long have i been playing", "how long have i been here", "how long was i here", "how long have we been playing", "my playtime", "play time", "how long have i played" }) then
+		return self:pick("played", { x = Brain.prettyTime(tonumber(world.session) or 0) }), {}, "info"
+	end
+	if any(w, { "how full is the server", "server size", "how many can join", "max players", "how big is the server", "is the server full" }) then
+		local n = #(world.people or {}) + 1
+		local m = tonumber(world.maxPlayers) or n
+		return self:pick("server", { n = n, m = m }), {}, "info"
+	end
+	return nil
+end
+
+function Brain:rps(pick)
+	local opts = { "rock", "paper", "scissors" }
+	local mine = opts[self.rand(1, 3)]
+	if mine == pick then return self:pick("rpstie", { x = mine }), {}, "rps" end
+	local beats = { rock = "scissors", paper = "rock", scissors = "paper" }
+	if beats[pick] == mine then
+		self:like(1)
+		return self:pick("rpswin", { x = mine }), {}, "rps"
+	end
+	return self:pick("rpslose", { x = mine }), {}, "rps"
+end
+
+local function rateScore(thing)
+	local sum = 0
+	for i = 1, #thing do
+		sum = sum + string.byte(thing, i) * i
+	end
+	return (sum % 7) + 4
+end
+
+function Brain:gameSkill(w, raw, c)
+	if any(w, { "rock paper scissors", "play rps", "rps", "rock paper scissor" }) then
+		self.mem.pending = { kind = "rps", at = self.now() }
+		return self:pick("rpsask"), {}, "rps"
+	end
+	local throw = oneOf(c, { "rock", "paper", "scissors", "scissor" })
+	if throw then
+		if throw == "scissor" then throw = "scissors" end
+		return self:rps(throw)
+	end
+	if starts(c, { "magic 8 ball", "magic eight ball", "8 ball", "8ball", "magic ball", "eight ball" }) then
+		return self:pick("ball"), {}, "ball"
+	end
+	if any(w, { "riddle", "tell me a riddle", "give me a riddle", "another riddle" }) then
+		local list = Brain.RIDDLES
+		local r = list[self.rand(1, #list)]
+		self.mem.pending = { kind = "riddle", answers = r.a, show = r.show, tries = 0, at = self.now() }
+		return r.q, {}, "riddle"
+	end
+	if any(w, { "trivia", "quiz me", "ask me a question", "quiz", "another question", "test me" }) then
+		local list = Brain.TRIVIA
+		local t = list[self.rand(1, #list)]
+		self.mem.pending = { kind = "trivia", answers = t.a, show = t.show, tries = 0, at = self.now() }
+		return t.q, {}, "trivia"
+	end
+	if any(w, { "ask me a would you rather", "would you rather question", "give me a would you rather", "play would you rather" }) then
+		return self:pick("wyr"), {}, "wyr"
+	end
+	local n = string.match(c, "^count to (%d+)$")
+	if n then
+		n = math.clamp(tonumber(n) or 3, 1, 20)
+		local out = {}
+		for i = 1, n do
+			out[i] = tostring(i)
+		end
+		return table.concat(out, ", ") .. ".", {}, "count"
+	end
+	local rep = string.match(raw, "^[Rr]epeat after me[,:]?%s*(.+)$")
+	if rep then return string.sub(trim(rep), 1, 150), {}, "repeat" end
+	local thing = string.match(c, "^rate my (.+)$") or string.match(c, "^rate (.+)$")
+	if thing then
+		if oneOf(thing, { "you", "yourself", "aiko" }) then return self:pick("rateself"), {}, "rate" end
+		return self:pick("rate", { x = (string.match(c, "^rate my ") and "your " or "") .. thing, n = rateScore(thing) }), {}, "rate"
+	end
+	return nil
+end
+
+function Brain:answerPending(text, world)
+	local p = self.mem.pending
+	if not p then return nil end
+	if self.now() - (p.at or 0) > 180 then
+		self.mem.pending = nil
+		return nil
+	end
+	local c = self:cleanup(text)
+	if any(c, { "riddle", "trivia", "quiz", "rock paper scissors", "another question" }) then
+		self.mem.pending = nil
+		return nil
+	end
+	if p.kind == "rps" then
+		self.mem.pending = nil
+		local pick = any(c, { "rock", "paper", "scissors", "scissor" })
+		if pick then return self:rps(pick == "scissor" and "scissors" or pick) end
+		return nil
+	end
+	if any(c, { "i give up", "give up", "tell me", "what is it", "whats the answer", "the answer", "idk", "i dont know", "skip", "no idea" }) then
+		self.mem.pending = nil
+		return self:pick(p.kind == "riddle" and "riddlereveal" or "triviawrong", { x = p.show }), {}, "reveal"
+	end
+	for _, a in ipairs(p.answers or {}) do
+		if has(c, a) then
+			self.mem.pending = nil
+			self:like(1)
+			return self:pick(p.kind == "riddle" and "riddleright" or "triviaright", { x = p.show }), {}, "right"
+		end
+	end
+	return nil
+end
+
+function Brain:wrongGuess(text)
+	local p = self.mem.pending
+	if not p or (p.kind ~= "riddle" and p.kind ~= "trivia") then return nil end
+	local c = self:cleanup(text)
+	if words(c) > 5 or self:isQuestion(c) then
+		self.mem.pending = nil
+		return nil
+	end
+	p.tries = (p.tries or 0) + 1
+	if p.kind == "trivia" or p.tries >= 3 then
+		self.mem.pending = nil
+		return self:pick(p.kind == "riddle" and "riddlereveal" or "triviawrong", { x = p.show }), {}, "reveal"
+	end
+	return self:pick("riddlewrong"), {}, "wrong"
+end
+
+function Brain:skills(text, world)
+	world = world or {}
+	local raw = trim(text)
+	local w = norm(raw)
+	if w == "" then return nil end
+	local c = self:cleanup(raw)
+	local r, a, tag = self:memorySkill(w, raw, c)
+	if r then return r, a, tag end
+	r, a, tag = self:timerSkill(w, raw, c)
+	if r then return r, a, tag end
+	local expr = Brain.mathOf(raw)
+	if expr then
+		local v, why = Brain.calc(expr)
+		if why == "zero" then return self:pick("mathzero"), {}, "math" end
+		local shown = v and fmtNumber(v)
+		if shown then
+			local pretty = string.gsub(string.gsub(expr, "%s+", " "), "%(([%d%.]+)/100%*([%d%.]+)%)", "%1%% of %2")
+			pretty = string.gsub(pretty, "sqrt%s*", "the square root of ")
+			return self:pick("math", { x = trim(pretty), n = shown }), {}, "math"
+		end
+	end
+	r, a, tag = self:worldSkill(w, world, c)
+	if r then return r, a, tag end
+	r, a, tag = self:info(w, world)
+	if r then return r, a, tag end
+	r, a, tag = self:gameSkill(w, raw, c)
+	if r then return r, a, tag end
+	r, a, tag = self:fun(w, raw)
+	if r then return r, a, tag end
+	return nil
+end
+
+function Brain:tryLocal(text, world)
+	world = world or {}
+	local r, a, tag = self:answerPending(text, world)
+	if r then return r, a or {}, tag end
+	r, a, tag = self:tryAct(text, world)
+	if r then
+		self.mem.pending = nil
+		return r, a, tag
+	end
+	r, a, tag = self:wrongGuess(text)
+	if r then return r, a, tag end
+	return self:skills(text, world)
+end
+
+function Brain:story()
+	local S = Brain.STORY
+	local function one(list)
+		return list[self.rand(1, #list)]
+	end
+	return "Once, " .. one(S.heroes) .. " in " .. one(S.places) .. " found " .. one(S.finds) .. ". " .. one(S.twists)
+end
+
+function Brain:idle()
+	if self.rand(1, 4) == 1 then return self:pick("fact") end
+	return self:pick("idle")
+end
+
 local TALK = {
 	{ "howareyou", "any", { "how are you", "how r u", "how are u", "hows it going", "how is it going", "you good", "how you doing", "how are you doing", "whats up", "wassup", "sup", "hows your day" } },
 	{ "whoami", "any", { "who are you", "what are you", "your name", "whats your name", "introduce yourself", "tell me about yourself" } },
@@ -975,24 +1675,23 @@ local TALK = {
 }
 
 function Brain:talk(w, world, raw)
+	world = world or {}
 	local name = self:nameOf(world)
 	if w == "" then return self:pick("wake"), {}, "wake" end
-	local clean = self:cleanup(raw)
-	local callMe = string.match(clean, "^call me (.+)$") or string.match(clean, "^my name is (.+)$") or string.match(clean, "^im called (.+)$")
-	if callMe then
-		local original = string.match(raw, "[Cc]all me%s+(.+)$") or string.match(raw, "[Nn]ame is%s+(.+)$") or string.match(raw, "[Cc]alled%s+(.+)$") or callMe
-		original = trim(string.sub((string.gsub(original, "[%.!%?,]+$", "")), 1, 24))
-		self.mem.callMe = original
-		return self:pick("callme", { name = original }), {}, "callme"
-	end
-	local r, a, tag = self:fun(w, raw)
-	if r then return r, a, tag end
-	r, a, tag = self:info(w, world)
-	if r then return r, a, tag end
 	local n = words(w)
 	if (any(w, { "script", "scripts", "code", "gui", "ui", "loadstring" }) and any(w, { "write", "make", "create", "code", "build", "fix", "give me", "send me", "need" })) then
 		return self:pick("script"), {}, "script"
 	end
+	if any(w, { "tell me a story", "story", "tell a story", "bedtime story" }) then
+		return self:story(), {}, "story"
+	end
+	if any(w, { "roast me", "roast", "insult me" }) then return self:pick("roast"), {}, "roast" end
+	if any(w, { "compliment me", "say something nice", "compliment", "make me feel good" }) then return self:pick("compliment"), {}, "compliment" end
+	if any(w, { "do you like me", "how do you feel about me", "what do you think of me", "am i your favorite", "do you hate me", "are we friends" }) then
+		local a = self.mem.affection or 0
+		return self:pick(a >= 6 and "feel_high" or a >= 0 and "feel_mid" or "feel_low"), {}, "feel"
+	end
+	if any(w, { "world domination", "take over the world", "evil plan", "your plan", "are you evil" }) then return self:pick("world"), {}, "world" end
 	for _, c in ipairs(TALK) do
 		local cat, mode, list = c[1], c[2], c[3]
 		local hit
@@ -1004,7 +1703,19 @@ function Brain:talk(w, world, raw)
 			hit = any(w, list)
 		end
 		if hit then
-			if cat == "greet" and self.mem.met == 0 then cat = "first" end
+			if cat == "praise" or cat == "love" or cat == "thanks" then
+				self:like(1)
+			elseif cat == "insult" then
+				self:like(-2)
+			end
+			local mood = self:mood()
+			if cat == "greet" and self.mem.met == 0 then
+				cat = "first"
+			elseif cat == "greet" and mood == "fond" then
+				cat = "greet_fond"
+			elseif cat == "howareyou" and mood == "grumpy" then
+				cat = "grumpy"
+			end
 			return self:pick(cat, { name = name }), {}, cat
 		end
 	end
@@ -1013,7 +1724,7 @@ function Brain:talk(w, world, raw)
 		if t then
 			local def = t.def
 			local usage = type(def.usage) == "string" and def.usage or def.id
-			return "Just tell me " .. def.id .. " and I'll do it. Or type " .. (world and world.prefix or ";") .. usage .. ".", {}, "how"
+			return "Just tell me " .. def.id .. " and I'll do it. Or type " .. (world.prefix or ";") .. usage .. ".", {}, "how"
 		end
 		return self:pick("unknown"), {}, "unknown"
 	end
@@ -1149,7 +1860,7 @@ end
 function Brain:think(text, world)
 	world = world or {}
 	local raw = trim(text)
-	local reply, actions, tag = self:tryAct(raw, world)
+	local reply, actions, tag = self:tryLocal(raw, world)
 	if not reply then
 		reply, actions, tag = self:talk(norm(raw), world, raw)
 	end
@@ -1181,6 +1892,10 @@ function Brain:react(event, world)
 		line = self:pick("low_hp", { hp = me.hp or "?" })
 	elseif event == "died" then
 		line = self:pick("died")
+	elseif event == "player_joined" then
+		local who = world and world.joined
+		if not who or who == "" then return nil end
+		line = self:pick("player_joined", { p = who })
 	elseif event == "joined" then
 		if not (world and world.game and world.game ~= "") then
 			line = self:pick("joined", { game = "this place" })
