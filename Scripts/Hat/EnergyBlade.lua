@@ -8741,6 +8741,11 @@ U.add(function()
 			EBSkills.start()
 		end
 		U.Blade, U.Skills, U.Move = Blade, EBSkills, Move
+		if U.fromModel then
+			U.K.say("Using the real Energy Blade model", "ok", 3)
+		else
+			U.K.say("Your executor can't load models, so the blade uses its backup effects", "warn", 5)
+		end
 		Blade.equip()
 		Blade.place()
 		local conn = RunService.RenderStepped:Connect(function()
