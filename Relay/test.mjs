@@ -161,6 +161,41 @@ ok(asked === "123-a-b-c", "each Roblox server gets its own room");
 await worker.fetch(req("https://relay.test/room/../x", true), env);
 ok(asked === "123-a-b-c", "odd room names are refused");
 
+await worker.fetch(req("https://relay.test/voice-room/aiko-99?u=1", true), env);
+ok(asked === "voice-aiko-99", "voice bridge uses its own room namespace");
+
+const voicePage = await worker.fetch(req("https://relay.test/voice", false), env);
+ok(voicePage.status === 200 && (await voicePage.text()).includes("Aiko Voice Bridge"), "voice bridge HTML is served");
+
+const aiMissing = await worker.fetch({ url: "https://relay.test/aiko/chat", method: "POST", headers: { get: () => null }, async json() { return { message: "hi" }; } }, env);
+ok(aiMissing.status === 503, "chat reports 503 if AI binding is absent");
+
+const aiEnv = {
+	...env,
+	AI: {
+		async run(model, input) {
+			if (model.includes("aura")) return new Uint8Array([73, 68, 51]);
+			return { response: '```json\n{"reply":"Sure! Turning on fly now.","actions":[{"type":"cmd","name":"fly","state":true}]}\n```' };
+		},
+	},
+};
+const aiRes = await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: () => null },
+	async json() { return { message: "make me fly", botName: "Aiko", context: { commands: ["fly"] } }; },
+}, aiEnv);
+const aiBody = JSON.parse(await aiRes.text());
+ok(aiRes.status === 200 && aiBody.ok === true && aiBody.reply.includes("fly") && aiBody.actions[0]?.name === "fly", "aiko chat returns parsed reply and actions");
+
+const ttsRes = await worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: () => null },
+	async json() { return { text: "Hello there!" }; },
+}, aiEnv);
+ok(ttsRes.status === 200, "aiko tts returns 200 audio");
+
 globalThis.Response = RealResponse;
 console.log(passes + " passed, " + fails + " failed");
 process.exit(fails === 0 ? 0 : 1);
