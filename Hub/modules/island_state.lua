@@ -1,12 +1,12 @@
 local IslandState = {}
 IslandState.__index = IslandState
 
-IslandState.BASE_W = 310
-IslandState.HEAD_H = 128
-IslandState.PAD_BOTTOM = 10
-IslandState.MIN_LYRIC_H = 32
-IslandState.LINE_CUR = 14
-IslandState.LINE_NEXT = 14
+IslandState.BASE_W = 360
+IslandState.HEAD_H = 152
+IslandState.PAD_BOTTOM = 12
+IslandState.MIN_LYRIC_H = 40
+IslandState.LINE_CUR = 18
+IslandState.LINE_NEXT = 16
 IslandState.MAX_CUR_LINES = 2
 
 IslandState.STAGES = {

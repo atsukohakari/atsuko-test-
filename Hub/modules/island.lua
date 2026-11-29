@@ -22,7 +22,7 @@ function Module.init(ctx)
 	local state = IS.new()
 	local V = { lyricH = IS.MIN_LYRIC_H, W = IS.BASE_W, key = nil, curText = nil, nextText = nil, slotsReset = true, shimmerTk = 0 }
 	V.H = IS.height(V.lyricH)
-	V.textW = V.W - 96
+	V.textW = V.W - 100
 	local NPV = { lyOn = true, shown = function()
 		return state:isVisible()
 	end }
@@ -45,7 +45,7 @@ function Module.init(ctx)
 		ZIndex = 4001,
 		Active = true,
 	}, Root)
-	local corner = UI.corner(f, 22)
+	local corner = UI.corner(f, 26)
 	local stroke = UI.stroke(f, T.stroke, 1, 1)
 	local inner = UI.new("Frame", {
 		Name = "Inner",
@@ -75,17 +75,17 @@ function Module.init(ctx)
 		return s
 	end
 
-	local artSlot = makeSlot("art", UDim2.fromOffset(43, 43), UDim2.fromOffset(62, 62), Vector2.new(0.5, 0.5))
+	local artSlot = makeSlot("art", UDim2.fromOffset(44, 44), UDim2.fromOffset(60, 60), Vector2.new(0.5, 0.5))
 	local artScale = UI.new("UIScale", { Scale = 0.7 }, artSlot)
-	local textSlot = makeSlot("text", UDim2.fromOffset(84, 12), UDim2.new(1, -96, 0, 48))
-	local ctlSlot = makeSlot("controls", UDim2.fromOffset(84, 62), UDim2.new(1, -96, 0, 34))
-	local progSlot = makeSlot("progress", UDim2.fromOffset(12, 98), UDim2.new(1, -24, 0, 30))
+	local textSlot = makeSlot("text", UDim2.fromOffset(86, 16), UDim2.new(1, -100, 0, 48))
+	local ctlSlot = makeSlot("controls", UDim2.fromOffset(12, 106), UDim2.new(1, -24, 0, 44))
+	local progSlot = makeSlot("progress", UDim2.fromOffset(16, 78), UDim2.new(1, -32, 0, 28))
 	local lyrSlot = makeSlot("lyrics", UDim2.fromOffset(12, IS.HEAD_H), UDim2.new(1, -24, 0, V.lyricH))
 
 	NPV.root = inner
-	NPV.art = NP.art(artSlot, 62, 14, UDim2.fromOffset(0, 0), 22, 5)
+	NPV.art = NP.art(artSlot, 60, 10, UDim2.fromOffset(0, 0), 22, 5)
 
-	local head = UI.new("Frame", { Name = "Head", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 14) }, textSlot)
+	local head = UI.new("Frame", { Name = "Head", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 14), Visible = false }, textSlot)
 	NPV.live = UI.new("Frame", { Name = "Live", BackgroundColor3 = T.dim, Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(0, 4) }, head)
 	UI.corner(NPV.live, 3)
 	NPV.srcText = UI.label(head, {
@@ -96,17 +96,17 @@ function Module.init(ctx)
 		Size = UDim2.new(1, -12, 1, 0),
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	local titleWin = UI.new("Frame", { Name = "TitleWin", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 18), ClipsDescendants = true }, textSlot)
-	NPV.title = UI.label(titleWin, { Font = FONT_B, TextSize = 13, Size = UDim2.fromScale(1, 1), TextTruncate = Enum.TextTruncate.AtEnd })
-	local artistWin = UI.new("Frame", { Name = "ArtistWin", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 14), ClipsDescendants = true }, textSlot)
-	NPV.artist = UI.label(artistWin, { TextSize = 10, TextColor3 = T.sub, Size = UDim2.fromScale(1, 1), TextTruncate = Enum.TextTruncate.AtEnd })
+	local titleWin = UI.new("Frame", { Name = "TitleWin", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 20), ClipsDescendants = true }, textSlot)
+	NPV.title = UI.label(titleWin, { Font = FONT_B, TextSize = 15, Size = UDim2.fromScale(1, 1), TextTruncate = Enum.TextTruncate.AtEnd })
+	local artistWin = UI.new("Frame", { Name = "ArtistWin", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 16), ClipsDescendants = true }, textSlot)
+	NPV.artist = UI.label(artistWin, { TextSize = 12, TextColor3 = T.sub, Size = UDim2.fromScale(1, 1), TextTruncate = Enum.TextTruncate.AtEnd })
 
-	local prev = NP.button(ctlSlot, "skip-back", 30, 13, UDim2.new(0, 16, 0.5, 0))
+	local prev = NP.button(ctlSlot, "skip-back", 38, 17, UDim2.new(0.5, -58, 0.5, 0))
 	local play
-	play, NPV.playIcon = NP.button(ctlSlot, "play-fill", 34, 14, UDim2.new(0, 56, 0.5, 0), true)
-	local nxt = NP.button(ctlSlot, "skip-forward", 30, 13, UDim2.new(0, 96, 0.5, 0))
-	local openB = NP.button(ctlSlot, "maximize-2", 30, 13, UDim2.new(1, -16, 0.5, 0))
-	local miniB = NP.button(ctlSlot, "picture-in-picture-2", 30, 13, UDim2.new(1, -52, 0.5, 0))
+	play, NPV.playIcon = NP.button(ctlSlot, "play-fill", 44, 18, UDim2.new(0.5, 0, 0.5, 0), true)
+	local nxt = NP.button(ctlSlot, "skip-forward", 38, 17, UDim2.new(0.5, 58, 0.5, 0))
+	local openB = NP.button(ctlSlot, "maximize-2", 34, 14, UDim2.new(1, -17, 0.5, 0))
+	local miniB = NP.button(ctlSlot, "picture-in-picture-2", 34, 14, UDim2.new(0, 17, 0.5, 0))
 
 	NP.bar(progSlot, NPV, { Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 4) }, true)
 	NPV.tcur = UI.label(progSlot, { TextSize = 9, TextColor3 = T.sub, Text = "0:00", Position = UDim2.fromOffset(0, 14), Size = UDim2.new(0.5, 0, 0, 12) })
@@ -123,7 +123,7 @@ function Module.init(ctx)
 	local words = UI.button(lyrSlot, {
 		Name = "Words",
 		BackgroundColor3 = T.card,
-		BackgroundTransparency = 0.3,
+		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		ClipsDescendants = true,
 	})
@@ -137,15 +137,15 @@ function Module.init(ctx)
 			TextTruncate = Enum.TextTruncate.None,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.fromOffset(10, 5),
-			Size = UDim2.new(1, -20, 0, 28),
+			Size = UDim2.new(1, -20, 0, 36),
 			Text = "",
 			TextTransparency = 1,
 		})
 	end
-	V.curLabel = lyricLabel(11, FONT_B, T.text)
-	V.curOther = lyricLabel(11, FONT_B, T.text)
-	V.nextLabel = lyricLabel(9, FONT_M, T.sub)
-	V.nextLabel.Size = UDim2.new(1, -20, 0, 14)
+	V.curLabel = lyricLabel(14, FONT_B, T.text)
+	V.curOther = lyricLabel(14, FONT_B, T.text)
+	V.nextLabel = lyricLabel(11, FONT_M, T.sub)
+	V.nextLabel.Size = UDim2.new(1, -20, 0, 16)
 	NPV.lyCur = V.curLabel
 	NPV.lyNext = V.nextLabel
 
@@ -184,8 +184,8 @@ function Module.init(ctx)
 
 	local function countLines(text)
 		local avail = math.max(60, V.W - 24 - 20)
-		local ok, one = pcall(TextService.GetTextSize, TextService, "Ag", 11, FONT_B, Vector2.new(10000, 10000))
-		local ok2, all = pcall(TextService.GetTextSize, TextService, text, 11, FONT_B, Vector2.new(avail, 10000))
+		local ok, one = pcall(TextService.GetTextSize, TextService, "Ag", 14, FONT_B, Vector2.new(10000, 10000))
+		local ok2, all = pcall(TextService.GetTextSize, TextService, text, 14, FONT_B, Vector2.new(avail, 10000))
 		if not (ok and ok2) or one.Y <= 0 then
 			return 1
 		end
@@ -461,7 +461,7 @@ function Module.init(ctx)
 	local function doOpen(tk)
 		local cx, edgeY, down, w, pw, ph, pillCx, pillEdge = target()
 		V.W = w
-		V.textW = w - 96
+		V.textW = w - 100
 		local fromPill = not f.Visible
 		if fromPill then
 			NP.render(NPV)
@@ -489,7 +489,7 @@ function Module.init(ctx)
 		local grow = S.animations and 0.45 or 0
 		UI.tween(f, math.min(grow, 0.12), { BackgroundTransparency = 0.04 }, Enum.EasingStyle.Quad)
 		local sizeTween = UI.tween(f, grow, { Position = UDim2.fromOffset(cx, edgeY), Size = UDim2.fromOffset(w, V.H) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-		UI.tween(corner, grow, { CornerRadius = UDim.new(0, 22) }, Enum.EasingStyle.Quint)
+		UI.tween(corner, grow, { CornerRadius = UDim.new(0, 26) }, Enum.EasingStyle.Quint)
 		UI.tween(stroke, grow, { Transparency = 0.4 })
 		inner.Visible = true
 		if not S.animations then
@@ -642,7 +642,7 @@ function Module.init(ctx)
 		end
 		local cx, edgeY, down, w = target()
 		V.W = w
-		V.textW = w - 96
+		V.textW = w - 100
 		if state.state == "open" then
 			setShape(cx, edgeY, w, V.H, down)
 			refreshMarquees(true)

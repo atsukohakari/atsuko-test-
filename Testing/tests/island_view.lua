@@ -198,13 +198,13 @@ for _, v in ipairs(ctx.NP.views) do
 	ctx.NP.render(v)
 end
 env.advance(0.5)
-T.eq(Island.frame.Size.Y.Offset, 170)
+T.eq(Island.frame.Size.Y.Offset, 204)
 ctx.NP.lyric = { cur = "Looking for the words...", nxt = "", status = "loading", res = { status = "loading" } }
 for _, v in ipairs(ctx.NP.views) do
 	ctx.NP.render(v)
 end
 env.advance(0.5)
-T.eq(Island.frame.Size.Y.Offset, 170)
+T.eq(Island.frame.Size.Y.Offset, 204)
 ctx.NP.lyric = { cur = "x", nxt = "y", status = "plain", res = { status = "plain", lines = { { text = "first" }, { text = "" }, { text = "third" } } } }
 for _, v in ipairs(ctx.NP.views) do
 	ctx.NP.render(v)
