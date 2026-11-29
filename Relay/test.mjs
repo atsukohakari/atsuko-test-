@@ -355,6 +355,36 @@ const thalia = await worker.fetch({
 }, aiEnv);
 ok(thalia.headers.get("X-Aiko-Voice") === "thalia", "another voice can be picked");
 
+let sawSystem = null;
+const sysEnv = { ...env, AI: { async run(model, input) { sawSystem = input.messages[0].content; return { response: '{"thought":"easy","reply":"Hi!","actions":[{"type":"aiko","action":"setting","target":"voiceName","value":"luna"}]}' }; } } };
+const sysRes = JSON.parse(await (await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.3.1" : null) },
+	async json() { return { message: "hi", system: "You are Aiko from the AikoAI folder." }; },
+}, sysEnv)).text());
+ok(sawSystem && sawSystem.includes("You are Aiko from the AikoAI folder.") && sawSystem.startsWith("Rules that always win"), "the hub's own prompt is used, with the safety rules first");
+ok(sysRes.actions[0].value === "luna", "actions can carry words, like a voice name");
+const slowModels = [];
+const slowEnv = {
+	...env,
+	AIKO_TIMEOUT_MS: 30,
+	AI: {
+		async run(model) {
+			slowModels.push(model);
+			if (model.includes("70b")) return new Promise(() => {});
+			return { response: '{"reply":"Quick answer.","actions":[]}' };
+		},
+	},
+};
+const slow = JSON.parse(await (await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.3.2" : null) },
+	async json() { return { message: "hi" }; },
+}, slowEnv)).text());
+ok(slow.reply === "Quick answer." && slowModels.length === 2, "a model that hangs is skipped for the next one");
+
 const meloAsked = [];
 const meloEnv = {
 	...env,

@@ -1,3 +1,4 @@
+local HUB_VERSION_TXT = (string.gsub(readsource("Hub/version.txt"), "%s+", ""))
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 
 local function uis()
@@ -604,7 +605,7 @@ do
 		seconds = 8,
 		files = {
 			["Atsuko Hub/settings.json"] = jsonencode({ rainbowBg = true }),
-			["Atsuko Hub/boot.json"] = '{"v":1,"ver":"1.6.2.5","stage":"commands","ok":false,"n":0}',
+			["Atsuko Hub/boot.json"] = '{"v":1,"ver":"' .. HUB_VERSION_TXT .. '","stage":"commands","ok":false,"n":0}',
 		},
 	})
 	T.eq(e3.core.mods.settings_colors, nil, "in safe mode the module is not even loaded at the start")

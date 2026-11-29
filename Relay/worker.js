@@ -7,6 +7,9 @@ const ROOM = /^\/room\/([0-9A-Za-z-]{1,90})$/;
 const VOICE_ROOM = /^\/voice-room\/([0-9A-Za-z-]{12,64})$/;
 const AI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.2-3b-instruct"];
 const AZURE_VOICE = "en-US-AshleyNeural";
+const MAX_SYSTEM = 14000;
+const MODEL_TIMEOUT = 9000;
+const SAFETY = "Rules that always win: stay family friendly, never help steal accounts, cookies or personal data, never target or harass other players, and answer with the JSON the instructions ask for.";
 const TTS_MODEL = "@cf/deepgram/aura-2-en";
 const MELO_MODEL = "@cf/myshell-ai/melotts";
 const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 } };
@@ -73,7 +76,9 @@ function cleanActions(list) {
 		for (const k of ["name", "action", "target", "arg"]) {
 			if (a[k] !== undefined && a[k] !== null) c[k] = String(a[k]).slice(0, 200);
 		}
-		if (Number.isFinite(Number(a.value)) && a.value !== null && a.value !== "") c.value = Number(a.value);
+		if (typeof a.value === "boolean") c.value = a.value;
+		else if (Number.isFinite(Number(a.value)) && a.value !== null && a.value !== "") c.value = Number(a.value);
+		else if (typeof a.value === "string" && a.value) c.value = a.value.slice(0, 60);
 		if (a.state === true || a.state === false) c.state = a.state;
 		out.push(c);
 	}
@@ -268,13 +273,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div class="wrap">
   <div class="card">
     <h1>Aiko Voice Bridge</h1>
-    <p>Speak into your phone or PC mic to talk with Aiko inside Roblox.</p>
+    <p>Talk to Aiko with your phone or PC mic. Roblox doesn't let scripts hear voice chat, so keep this page open next to the game: she listens here and only answers when you say Aiko.</p>
     <div class="row">
       <input id="code" placeholder="Room code from the hub (Settings, AI)" maxlength="64">
       <button id="connBtn" class="sec">Connect</button>
     </div>
     <div id="st" class="status">Not connected</div>
-    <label class="chk"><input id="wake" type="checkbox" checked> Require wake word ("Hey Aiko" or "Hey AI")</label>
+    <label class="chk"><input id="wake" type="checkbox" checked> Only when I say Aiko (for voice chat)</label>
     <button id="micBtn" class="mic" disabled>Start Listening</button>
     <div class="row">
       <input id="txt" placeholder="Or type to Aiko..." maxlength="300">
@@ -298,7 +303,9 @@ const stEl = document.getElementById("st");
 const logEl = document.getElementById("log");
 
 codeEl.value = qs.get("code") || localStorage.getItem("aiko_code") || "";
-let ws = null, listening = false, rec = null;
+let ws = null, listening = false, rec = null, pinged = false, lock = null;
+const WAKE = /(?:^|\\s)(?:hey\\s+|ok\\s+|okay\\s+|hi\\s+)?(?:aiko|eiko|aico|ayko|haiko|aikko)[,.!?\\s]+(.+)$/i;
+const WAKE_ANY = /(?:^|\\s)(?:aiko|eiko|aico|ayko|haiko|aikko)(?:[,.!?\\s]|$)/i;
 
 function setStatus(text, cls) {
   stEl.textContent = text;
@@ -318,7 +325,7 @@ function sendText(text, force) {
   if (!raw || !ws || ws.readyState !== 1) return;
   let final = raw;
   if (!force && wakeEl.checked) {
-    const m = raw.match(/^(?:hey\\s+|ok\\s+|hi\\s+)?(?:aiko|ai)[,\\s]+(.+)$/i);
+    const m = raw.match(WAKE);
     if (!m) {
       setStatus("Heard (no wake word): " + raw, "");
       return;
@@ -362,18 +369,24 @@ function toggleMic() {
   if (listening) {
     listening = false;
     try { rec && rec.stop(); } catch (e) {}
+    if (lock) { try { lock.release(); } catch (e) {} lock = null; }
     micBtn.textContent = "Start Listening";
     micBtn.classList.remove("on");
     return;
   }
   rec = new SR();
   rec.lang = "en-US";
-  rec.interimResults = false;
+  rec.interimResults = true;
   rec.continuous = true;
   rec.onresult = (ev) => {
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const said = ev.results[i][0].transcript;
       if (ev.results[i].isFinal) {
-        sendText(ev.results[i][0].transcript, false);
+        pinged = false;
+        sendText(said, false);
+      } else if (!pinged && ws && ws.readyState === 1 && (!wakeEl.checked || WAKE_ANY.test(said))) {
+        pinged = true;
+        ws.send(JSON.stringify({ k: "listen" }));
       }
     }
   };
@@ -389,6 +402,7 @@ function toggleMic() {
     if (listening) { try { rec.start(); } catch (e) {} }
   };
   listening = true;
+  if (navigator.wakeLock && !lock) { navigator.wakeLock.request("screen").then((l) => { lock = l; }).catch(() => {}); }
   micBtn.textContent = "Listening... (Tap to Stop)";
   micBtn.classList.add("on");
   try { rec.start(); } catch (e) { setStatus("Could not start mic", "err"); }
@@ -521,7 +535,8 @@ async function handleAikoChat(request, env) {
 	if (!message) {
 		return jsonRes({ ok: false, error: "Missing message" }, 400);
 	}
-	const messages = [{ role: "system", content: buildAikoSystemPrompt(body.botName, body.context) }];
+	const own = typeof body?.system === "string" && body.system.trim() ? body.system.slice(0, MAX_SYSTEM) : null;
+	const messages = [{ role: "system", content: own ? SAFETY + "\n" + own : buildAikoSystemPrompt(body.botName, body.context) }];
 	if (Array.isArray(body.history)) {
 		for (const m of body.history.slice(-10)) {
 			if (m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string") {
@@ -535,11 +550,11 @@ async function handleAikoChat(request, env) {
 	let lastErr = null;
 	for (const model of aikoModels(env)) {
 		try {
-			const res = await env.AI.run(model, {
+			const res = await withTimeout(env.AI.run(model, {
 				messages,
-				max_tokens: 300,
+				max_tokens: 400,
 				temperature: 0.8,
-			});
+			}), Number(env.AIKO_TIMEOUT_MS) || MODEL_TIMEOUT);
 			got = modelText(res);
 			if (got) break;
 		} catch (err) {
@@ -562,6 +577,14 @@ async function handleAikoChat(request, env) {
 		return jsonRes({ ok: false, error: "AI returned empty response" }, 502);
 	}
 	return jsonRes({ ok: true, reply: plain, actions: [] });
+}
+
+function withTimeout(promise, ms) {
+	let timer;
+	const late = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new Error("the model took too long")), ms);
+	});
+	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 function modelText(res) {

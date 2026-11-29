@@ -3,7 +3,10 @@ local Relay = {}
 Relay.VERSION = 1
 Relay.RATE = 15
 Relay.SCAN = 0.5
-Relay.FULL = 6
+Relay.FULL = 15
+Relay.TURN = 25
+Relay.BUSY = 80
+Relay.BUSY_RATE = 10
 Relay.KEY = 15
 Relay.MAX_OBJ = 220
 Relay.MAX_DECO = 16
@@ -552,6 +555,9 @@ function Relay.new(ctx)
 		conns = {},
 		alive = true,
 		heard = 0,
+		seen = {},
+		room = nil,
+		turn = 0,
 	}
 	local now = ctx.now or os.clock
 
@@ -645,8 +651,18 @@ function Relay.new(ctx)
 		return list
 	end
 
+	function self.others()
+		if next(self.seen) ~= nil or next(self.peers) ~= nil then
+			return true
+		end
+		return (tonumber(self.room) or 0) > 1
+	end
+
 	function self.shareWanted()
 		if S().relayShare == false then
+			return false
+		end
+		if not self.others() then
 			return false
 		end
 		local okR, on = pcall(ctx.reanimated)
@@ -690,14 +706,20 @@ function Relay.new(ctx)
 			it.id = id
 			live[id] = it
 		end
-		for _, it in ipairs(list) do
-			if it.part then
+		local full = t - self.fullAt >= Relay.FULL
+		local n = #list
+		local from = n > 0 and (self.turn % n) + 1 or 1
+		local upto = from + Relay.TURN - 1
+		self.turn = n > 0 and (upto % n) or 0
+		for i, it in ipairs(list) do
+			local inTurn = (i >= from and i <= upto) or (upto > n and i <= upto - n)
+			if it.part and (full or inTurn or self.sentLook[it.id] == nil) then
 				local look = Relay.look(it.part, partRef)
 				if look then
 					look.i = it.id
 					look.b = it.body and 1 or nil
 					local okE, key = pcall(ctx.encode, look)
-					if okE and (self.sentLook[it.id] ~= key or t - self.fullAt >= Relay.FULL) then
+					if okE and (self.sentLook[it.id] ~= key or full) then
 						self.sentLook[it.id] = key
 						looks[#looks + 1] = look
 					end
@@ -778,8 +800,13 @@ function Relay.new(ctx)
 		if not self.alive then
 			return
 		end
-		self.refreshBody()
 		local t = now()
+		if self.ws == nil and not self.sharing and next(self.peers) == nil then
+			return
+		end
+		if self.sharing then
+			self.refreshBody()
+		end
 		local want = self.ws ~= nil and self.shareWanted()
 		if want ~= self.sharing then
 			self.sharing = want
@@ -789,16 +816,19 @@ function Relay.new(ctx)
 				table.clear(self.sentCF)
 				self.scan(t)
 			else
-				self.send({ k = "bye" })
+				self.send({ k = "bye", s = 1 })
 				table.clear(self.sentLook)
 				table.clear(self.sentCF)
 			end
 		end
-		if t - self.scanAt >= Relay.SCAN then
+		if self.sharing and t - self.scanAt >= Relay.SCAN then
+			self.scan(t)
+		elseif not self.sharing and self.others() and t - self.scanAt >= Relay.SCAN * 6 then
 			self.scan(t)
 		end
 		self.acc += dt
-		if self.sharing and self.acc >= 1 / Relay.RATE then
+		local rate = #self.objects > Relay.BUSY and Relay.BUSY_RATE or Relay.RATE
+		if self.sharing and self.acc >= 1 / rate then
 			self.acc = 0
 			self.frame += 1
 			local key = self.frame % Relay.KEY == 0
@@ -830,7 +860,9 @@ function Relay.new(ctx)
 				self.send({ k = "f", t = r3(t), o = rows })
 			end
 		end
-		self.render(t)
+		if next(self.peers) ~= nil then
+			self.render(t)
+		end
 	end
 
 	function self.refreshBody()
@@ -1202,6 +1234,9 @@ function Relay.new(ctx)
 		local u = tonumber(msg.u)
 		if msg.k == "pong" then
 			self.room = tonumber(msg.n) or self.room
+			if self.room and self.room <= 1 then
+				table.clear(self.seen)
+			end
 			return
 		end
 		if not u or u == ctx.me then
@@ -1209,12 +1244,21 @@ function Relay.new(ctx)
 		end
 		if msg.k == "join" then
 			self.fullAt = -1e9
+			self.seen[u] = true
+			self.room = math.max(tonumber(self.room) or 1, 1) + 1
 			return
 		end
 		if msg.k == "bye" then
+			if msg.s ~= 1 then
+				self.seen[u] = nil
+				if self.room then
+					self.room = math.max(1, self.room - 1)
+				end
+			end
 			self.remove(u)
 			return
 		end
+		self.seen[u] = true
 		if S().relaySee == false then
 			return
 		end
@@ -1340,6 +1384,8 @@ function Relay.new(ctx)
 		end
 		self.ws = nil
 		self.sharing = false
+		table.clear(self.seen)
+		self.room = nil
 		for _, c in ipairs(self.conns) do
 			pcall(function()
 				c:Disconnect()
@@ -1488,7 +1534,7 @@ function Relay.start()
 		while Relay.running and Relay.gen == gen and ctx.HUB.alive do
 			local S = ctx.S
 			local url = Relay.url()
-			local want = S.relayShare ~= false or S.relaySee ~= false
+			local want = S.relayLive ~= false and (S.relayShare ~= false or S.relaySee ~= false)
 			if not want then
 				Relay.state = "off"
 				live.detach()
@@ -1552,6 +1598,9 @@ function Relay.status()
 	local st = Relay.state or "off"
 	local others = live and live.peerCount() or 0
 	if st == "live" then
+		if others == 0 and not live.others() then
+			return "Connected. Nobody else here has the hub, so nothing is sent", true
+		end
 		return "Connected" .. (others > 0 and (", showing " .. others .. (others == 1 and " hub user" or " hub users")) or ""), true
 	elseif st == "no link" then
 		return "No relay yet: put its link in Hub/relay.txt or below", false
@@ -1561,6 +1610,9 @@ function Relay.status()
 		return "Connecting...", false
 	elseif st == "retrying" then
 		return "Couldn't reach the relay, trying again", false
+	end
+	if ctx and ctx.S and ctx.S.relayLive == false then
+		return "Off. Turn on Live view to see other hub users", false
 	end
 	return "Off", false
 end

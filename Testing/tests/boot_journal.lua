@@ -1,3 +1,4 @@
+local HUB_VERSION_TXT = (string.gsub(readsource("Hub/version.txt"), "%s+", ""))
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local boot, journal, logHas = Runner.boot, Runner.journal, Runner.logHas
 
@@ -35,7 +36,7 @@ do
 	T.ok(j ~= nil, "the hub wrote Atsuko Hub/boot.json")
 	T.eq(j and j.ok, true, "the note says the start finished")
 	T.eq(j and j.stage, "ok", "the last stage is ok")
-	T.eq(j and j.ver, "1.6.2.5", "the note names the version")
+	T.eq(j and j.ver, HUB_VERSION_TXT, "the note names the version")
 	T.eq(j and j.n, 0, "no failed starts in a row")
 	T.eq(j and j.doing, nil, "nothing is marked as in progress")
 	T.eq(env.hub.S.hookChat, false, "hiding commands from chat starts off")
@@ -69,7 +70,7 @@ end
 
 T.section("journal: a start that never finished comes back in safe mode")
 do
-	local files = merge(settings({ hookChat = true, hookNotices = true }), { ["Atsuko Hub/boot.json"] = '{"v":1,"ver":"1.6.2.5","stage":"commands","ok":false,"n":0}' })
+	local files = merge(settings({ hookChat = true, hookNotices = true }), { ["Atsuko Hub/boot.json"] = '{"v":1,"ver":"' .. HUB_VERSION_TXT .. '","stage":"commands","ok":false,"n":0}' })
 	local env = boot({ seconds = 12, files = files })
 	okBoot("died", env)
 	local Boot = env.core.Boot

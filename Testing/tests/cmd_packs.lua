@@ -1,3 +1,4 @@
+local HUB_VERSION_TXT = (string.gsub(readsource("Hub/version.txt"), "%s+", ""))
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local Kit = loadmodule("Hub/modules/cmds/_kit.lua")
 local Meta = loadmodule("Hub/modules/cmds/_meta.lua")
@@ -556,7 +557,7 @@ end
 T.section("packs: a pack that closed the game is switched off")
 do
 	local files = {
-		["Atsuko Hub/settings.json"] = '{"lastVersion":"1.6.2.5"}',
+		["Atsuko Hub/settings.json"] = '{"lastVersion":"' .. HUB_VERSION_TXT .. '"}',
 		["Atsuko Hub/boot.json"] = '{"v":1,"stage":"ready","ok":false,"doing":"pack:extras","n":0}',
 	}
 	local e1 = Runner.boot({ seconds = 8, files = files })

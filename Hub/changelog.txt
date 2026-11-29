@@ -1,3 +1,17 @@
+v1.6.3
+- the dynamic bar is new. resting it shows the hub's name and the time, with a song its cover, the title and bars that move with the music, with a script running its name, the reanimation, how long it's been on and a stop button, and it shows when aiko is listening, thinking or speaking
+- live view doesn't lag anymore: it only sends anything when someone else with the hub is in your server, looks at far fewer parts each time, and has its own on and off switch in settings > main scripts > live view
+- aiko stays quiet when you reanimate or the hub respawns you, no more respawning spam
+- aiko's own model lives in the AikoAI folder now: who she is, how she thinks before she answers, and what she knows about the hub and roblox luau. the old studio files there couldn't run in an executor, so they were replaced
+- she answers hub and luau questions from what she knows even without the internet, and gives the bigger brain the right notes for each question
+- she thinks before she acts and can do several things in order, like use fdless and do a dance
+- new things she can do: press keys for you (press m, hold space for 2 seconds, press q and e), click, use a reanimation by name (use fdless), dance a random or named dance while you're reanimated, respawn you where you stand, change your personal preferences, and change her own voice, style, pitch and volume
+- say something makes her come up with something real, and sends it to chat when you ask for chat
+- her voice waits until each line is loaded and plays it to the end, long replies are spoken in pieces, there are voice styles (clean, robot, echo, radio, room, chipmunk) and her own volume, and test voice tells you what's missing
+- the mic page keeps listening while you use voice chat and only answers when you say aiko, anywhere in what you say
+- the relay waits a few seconds at most for the big model before a faster one answers, so aiko doesn't hang
+- aiko's code is split into clear parts: brain, actions, voice, cloud and knowledge
+
 v1.6.2.5
 - melo is a new free voice for aiko from cloudflare, no card or sign up needed. without an azure key, ashley uses melo now instead of luna, pitched up in game. pick it in settings > ai > voice
 - aiko's voice file is never empty or broken if the voice service sends its audio in a different shape

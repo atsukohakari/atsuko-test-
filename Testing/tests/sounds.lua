@@ -1,3 +1,4 @@
+local HUB_VERSION_TXT = (string.gsub(readsource("Hub/version.txt"), "%s+", ""))
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local Pure = loadmodule("Hub/modules/sounds.lua")
 local SETTINGS = "Atsuko Hub/settings.json"
@@ -160,7 +161,7 @@ local function boot(extra)
 		viewW = extra.viewW,
 		viewH = extra.viewH,
 		touch = extra.touch,
-		files = { [SETTINGS] = extra.settings or "{\"lastVersion\":\"1.6.2.5\"}" },
+		files = { [SETTINGS] = extra.settings or "{\"lastVersion\":\"" .. HUB_VERSION_TXT .. "\"}" },
 		before = extra.before,
 	})
 end

@@ -816,7 +816,7 @@ t), PaddingBottom = UDim.new(0, b) }, o)
 		},
 		SHARED = { hooked = true },
 		HAS_FS = false,
-		HUB_VERSION = "1.6.2.5",
+		HUB_VERSION = (string.gsub(readsource("Hub/version.txt"), "%s+", "")),
 		FONT_B = "FONT_B",
 		iconText = iconText,
 		section = function(parent, text, order)

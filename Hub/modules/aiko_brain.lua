@@ -1587,6 +1587,268 @@ function Brain:wrongGuess(text)
 	return self:pick("riddlewrong"), {}, "wrong"
 end
 
+local KEY_WORDS = {
+	space = true, spacebar = true, enter = true, ["return"] = true, tab = true, backspace = true, shift = true, ctrl = true,
+	control = true, alt = true, up = true, down = true, left = true, right = true, capslock = true,
+}
+local VAGUE_SAY = {
+	something = "any", anything = "any", whatever = "any", ["something random"] = "any", ["something cool"] = "any",
+	["something funny"] = "joke", ["a joke"] = "joke", ["something nice"] = "nice", ["something sweet"] = "nice",
+	["something smart"] = "fact", ["a fact"] = "fact", ["something interesting"] = "fact",
+}
+local IN_PLACE = {
+	"where i am", "where im at", "where i was", "my location", "same spot", "same place", "right here", "this spot",
+	"my spot", "in place", "keep my spot", "at my location", "where my location", "where i stand", "here",
+}
+local REANIM_NAMES = {
+	{ "fdless", { "fdless", "fd less", "fd" } },
+	{ "atsuko", { "script reanimate", "atsuko reanimate", "atsuko" } },
+	{ "gelatek", { "gelatek" } },
+	{ "uhhhhhh", { "uhhhhhh", "uhhh", "uhh" } },
+}
+local VOICE_NAMES = { ashley = true, melo = true, luna = true, thalia = true, phoebe = true }
+local VOICE_STYLES = { robot = "robot", echo = "echo", radio = "radio", room = "room", chipmunk = "chipmunk", normal = "clean", clean = "clean", regular = "clean" }
+
+local function listText_join(items)
+	if #items == 1 then return items[1] end
+	return table.concat(items, ", ", 1, #items - 1) .. " and " .. items[#items]
+end
+
+function Brain.keyOf(text)
+	local k = string.lower(trim(text or ""))
+	k = string.gsub(k, "^the ", "")
+	k = string.gsub(k, " key$", "")
+	k = string.gsub(k, " button$", "")
+	k = string.gsub(k, " on my keyboard$", "")
+	k = trim(k)
+	if KEY_WORDS[k] then return k end
+	if string.match(k, "^%w$") then return string.upper(k) end
+	if string.match(k, "^f%d%d?$") then return string.upper(k) end
+	return nil
+end
+
+function Brain:generate(kind)
+	if kind == "joke" then return self:pick("joke") end
+	if kind == "nice" then return self:pick("compliment") end
+	if kind == "fact" then return self:pick("fact") end
+	local pool = { "joke", "fact", "idle", "world" }
+	return self:pick(pool[self.rand(1, #pool)])
+end
+
+function Brain:sayIntent(raw)
+	local sayTxt = string.match(raw, "^[Ss]ay%s+(.+)$") or string.match(raw, "^[Tt]ell everyone%s+(.+)$") or string.match(raw, "^[Cc]hat%s+(.+)$")
+	if not sayTxt then return nil end
+	sayTxt = trim(sayTxt)
+	local low = norm(sayTxt)
+	local inChat = any(low, { "in chat", "in the chat", "to everyone", "in chat please", "to the server" }) ~= nil
+	local core = low
+	for _, p in ipairs({ "in the chat", "in chat please", "in chat", "to everyone", "to the server" }) do
+		core = trim(string.gsub(" " .. core .. " ", " " .. p .. " ", " "))
+	end
+	local vague = VAGUE_SAY[core]
+	if vague then
+		local line = self:generate(vague)
+		if inChat then
+			local act = { type = "player", action = "say", target = line }
+			self:remember({ act })
+			return line, { act }, "say"
+		end
+		return line, {}, "saysomething"
+	end
+	local hiTo = string.match(core, "^hi to (.+)$") or string.match(core, "^hello to (.+)$")
+	if hiTo then sayTxt = "Hi " .. cap(hiTo) .. "!" end
+	if inChat then
+		local stripped = string.gsub(sayTxt, "%s+[Ii]n%s+[Tt]he%s+[Cc]hat%s*$", "")
+		stripped = string.gsub(stripped, "%s+[Ii]n%s+[Cc]hat%s*$", "")
+		stripped = string.gsub(stripped, "%s+[Tt]o%s+[Ee]veryone%s*$", "")
+		if trim(stripped) ~= "" then sayTxt = trim(stripped) end
+	end
+	local act = { type = "player", action = "say", target = sayTxt }
+	self:remember({ act })
+	return "Saying that in chat.", { act }, "say"
+end
+
+function Brain:keyIntent(w)
+	local holdKey, holdFor = string.match(w, "^hold (.-) for (%d+%.?%d*)")
+	if holdKey then
+		local key = Brain.keyOf(holdKey)
+		if key then
+			local secs = math.clamp(tonumber(holdFor) or 1, 0.1, 10)
+			local act = { type = "player", action = "press_key", target = key, value = secs }
+			self:remember({ act })
+			return "Holding " .. cap(key) .. " for " .. Brain.prettyTime(secs) .. ".", { act }, "key"
+		end
+	end
+	local k = string.match(w, "^press (.+)$") or string.match(w, "^hit (.+)$") or string.match(w, "^tap (.+)$") or string.match(w, "^push (.+)$")
+	if k then
+		local keys, acts = {}, {}
+		local listText = string.gsub(string.gsub(" " .. k .. " ", " and then ", ","), " then ", ",")
+		listText = string.gsub(listText, " and ", ",")
+		for piece in string.gmatch(listText, "[^,]+") do
+			local key = Brain.keyOf(piece)
+			if not key then
+				keys = nil
+				break
+			end
+			keys[#keys + 1] = cap(key)
+			acts[#acts + 1] = { type = "player", action = "press_key", target = key }
+		end
+		if keys and #keys > 0 and #keys <= 5 then
+			self:remember(acts)
+			return "Pressing " .. listText_join(keys) .. ".", acts, "key"
+		end
+	end
+	if oneOf(w, { "click", "left click", "click the screen", "tap the screen", "click once" }) then
+		local act = { type = "player", action = "click", target = "left" }
+		self:remember({ act })
+		return "Click.", { act }, "click"
+	end
+	if oneOf(w, { "right click", "right click the screen" }) then
+		local act = { type = "player", action = "click", target = "right" }
+		self:remember({ act })
+		return "Right click.", { act }, "click"
+	end
+	return nil
+end
+
+function Brain.inPlace(w)
+	if not any(w, { "reset", "respawn", "refresh", "kill me", "die" }) then return false end
+	return any(w, IN_PLACE) ~= nil
+end
+
+function Brain:refreshIntent(w, world)
+	if not (Brain.inPlace(w) or oneOf(w, { "refresh", "refresh me", "refresh my character" })) then return nil end
+	local act = self:hasCmd(world, "refresh") and { type = "cmd", name = "refresh", state = true } or { type = "player", action = "reset" }
+	self:remember({ act })
+	return act.type == "cmd" and "Refreshing you right where you stand." or "No refresh command here, so a normal reset.", { act }, "refresh"
+end
+
+function Brain.reanimName(w)
+	for _, r in ipairs(REANIM_NAMES) do
+		for _, word in ipairs(r[2]) do
+			if has(w, word) then return r[1] end
+		end
+	end
+	return nil
+end
+
+function Brain:reanimIntent(w)
+	local name = Brain.reanimName(w)
+	if not name then return nil end
+	local wants = has(w, "reanimate") or has(w, "reanimation") or has(w, "reanim") or starts(w, { "use", "switch to", "start", "with" }) ~= nil
+	if not wants then return nil end
+	if any(w, { "deanimate", "stop" }) then return nil end
+	local act = { type = "hub", action = "reanimate", target = name }
+	self:remember({ act })
+	local label = name == "fdless" and "FDless" or name == "atsuko" and "Script Reanimate" or cap(name)
+	return label .. " it is. Reanimating.", { act }, "reanim"
+end
+
+function Brain:danceIntent(w, world)
+	if world.reanimated and oneOf(w, { "dance off", "stop dance", "dance stop", "emote off", "stop the dance" }) then
+		return self:pick("dancestop"), { { type = "hub", action = "emote_stop" } }, "dance"
+	end
+	local random = oneOf(w, { "dance", "do a dance", "random dance", "random emote", "do an emote", "emote", "dance please", "show me a dance", "dance something" })
+	local named = string.match(w, "^do the (.+) dance$") or string.match(w, "^do the (.+) emote$") or string.match(w, "^play the (.+) emote$") or string.match(w, "^play the (.+) dance$") or string.match(w, "^dance (.+)$") or string.match(w, "^emote (.+)$") or string.match(w, "^do the (.+)$")
+	if named and (oneOf(named, { "off", "again", "please" }) or Brain.EMOTES[w]) then named = nil end
+	if not (random or named) then return nil end
+	if not world.reanimated then
+		if named and Brain.EMOTES[w] then return nil end
+		return "I can only dance while you're reanimated. Say use fdless and I'll dance for you.", {}, "needreanim"
+	end
+	local act = { type = "hub", action = "emote", target = named or "" }
+	self:remember({ act })
+	return named and ("Doing the " .. named .. ".") or self:pick("emote", { x = "dance" }), { act }, "dance"
+end
+
+function Brain:prefsSkill(w, raw, c, world)
+	if any(c, { "clear my preferences", "delete my preferences", "reset my preferences", "remove my preferences", "forget my preferences" }) then
+		return "Okay, your preferences are empty now.", { { type = "aiko", action = "prefs", arg = "clear", target = "" } }, "prefs"
+	end
+	if any(c, { "what are my preferences", "show my preferences", "read my preferences", "what do my preferences say" }) then
+		local p = trim(world.prefs or "")
+		if p == "" then return "You don't have any preferences yet. Say add to my preferences and tell me.", {}, "prefs" end
+		return "Your preferences say: " .. (#p > 220 and (string.sub(p, 1, 217) .. "...") or p), {}, "prefs"
+	end
+	local low = lower(raw)
+	local i, j = string.find(low, "preferences", 1, true)
+	if not i then return nil end
+	local after = trim(string.sub(raw, j + 1))
+	after = string.gsub(after, "^[Tt][Oo]%s+", "")
+	after = string.gsub(after, "^[Tt]hat%s+", "")
+	after = string.gsub(after, "^[Aa]re%s+", "")
+	after = string.gsub(after, "^[:,]%s*", "")
+	local before = trim(string.sub(raw, 1, i - 1))
+	local mode
+	if starts(c, { "set my preferences", "change my preferences", "my preferences are", "make my preferences" }) then
+		mode = "set"
+	elseif starts(c, { "add" }) then
+		mode = "add"
+		if after == "" then
+			after = trim(string.gsub(string.gsub(before, "^[Aa]dd%s+", ""), "%s+[Tt]o%s+[Mm]y%s*$", ""))
+		end
+	end
+	if not mode or trim(after) == "" then return nil end
+	return mode == "set" and "Okay, your preferences are set." or "Added to your preferences.", { { type = "aiko", action = "prefs", arg = mode, target = trim(after) } }, "prefs"
+end
+
+local function settingAct(key, value)
+	return { { type = "aiko", action = "setting", target = key, value = value } }
+end
+
+function Brain:settingSkill(w, world)
+	local v = world.voice or {}
+	local name = string.match(w, "voice to (%a+)") or string.match(w, "^use (%a+) voice$") or string.match(w, "^use the (%a+) voice$") or string.match(w, "^switch to (%a+)$") or string.match(w, "^talk with (%a+)$") or string.match(w, "^use (%a+)$")
+	if name and VOICE_NAMES[name] then
+		return "Okay, switching to " .. cap(name) .. ".", settingAct("voiceName", name), "setting"
+	end
+	local style = string.match(w, "(%a+) voice$") or string.match(w, "^talk like a (%a+)$") or string.match(w, "^sound like a (%a+)$")
+	if style and VOICE_STYLES[style] and (has(w, "voice") or has(w, "talk") or has(w, "sound")) then
+		local st = VOICE_STYLES[style]
+		local line = st == "robot" and "Robot voice on. Beep boop." or st == "clean" and "Back to my normal voice." or (cap(st) .. " voice on.")
+		return line, settingAct("voiceStyle", st), "setting"
+	end
+	local pitchTo = string.match(w, "pitch to (%d+%.?%d*)")
+	if pitchTo then return "Pitch set to " .. pitchTo .. ".", settingAct("voicePitch", tonumber(pitchTo)), "setting" end
+	local cur = tonumber(v.pitch) or 1.14
+	if any(w, { "talk higher", "higher voice", "higher pitch", "raise your pitch", "speak higher", "pitch up", "cuter voice", "squeakier" }) then
+		local n = math.min(1.35, cur + 0.06)
+		return "Higher it is.", settingAct("voicePitch", math.floor(n * 100 + 0.5) / 100), "setting"
+	end
+	if any(w, { "talk lower", "lower voice", "lower pitch", "deeper voice", "lower your pitch", "speak lower", "pitch down" }) then
+		local n = math.max(0.9, cur - 0.06)
+		return "Going a bit deeper.", settingAct("voicePitch", math.floor(n * 100 + 0.5) / 100), "setting"
+	end
+	local vol = tonumber(v.volume) or 1
+	local volTo = string.match(w, "volume to (%d+%.?%d*)")
+	if volTo then return "Volume set to " .. volTo .. ".", settingAct("voiceVolume", tonumber(volTo)), "setting" end
+	if any(w, { "talk louder", "speak louder", "be louder", "louder please", "i cant hear you" }) then
+		return "Louder. Can you hear me now?", settingAct("voiceVolume", math.min(2, vol + 0.25)), "setting"
+	end
+	if any(w, { "talk quieter", "speak softer", "be quieter", "talk softer", "too loud", "speak quieter" }) then
+		return "Okay, softer.", settingAct("voiceVolume", math.max(0.1, vol - 0.25)), "setting"
+	end
+	if any(w, { "mute yourself", "stop talking out loud", "dont talk out loud", "stop speaking", "only write", "dont speak" }) then
+		return "Okay, I'll only write.", settingAct("voiceSpeak", false), "setting"
+	end
+	if any(w, { "talk out loud", "unmute yourself", "speak out loud", "use your voice", "speak again", "talk to me out loud" }) then
+		return "I'm back on the mic.", settingAct("voiceSpeak", true), "setting"
+	end
+	if any(w, { "stop talking by yourself", "talk less", "stop chatting by yourself", "dont talk by yourself" }) then
+		return "Okay, I'll stay quiet unless you talk to me.", settingAct("aikoChatty", false), "setting"
+	end
+	if any(w, { "talk by yourself", "keep me company", "talk more", "chat by yourself" }) then
+		return "Okay, I'll chat now and then.", settingAct("aikoChatty", true), "setting"
+	end
+	if any(w, { "stop reacting", "dont react", "stop commenting", "no more comments" }) then
+		return "No more comments from me.", settingAct("aikoReact", false), "setting"
+	end
+	if any(w, { "react again", "start reacting", "you can react", "comment again" }) then
+		return "Okay, I'll react again.", settingAct("aikoReact", true), "setting"
+	end
+	return nil
+end
+
 function Brain:skills(text, world)
 	world = world or {}
 	local raw = trim(text)
@@ -1594,6 +1856,10 @@ function Brain:skills(text, world)
 	if w == "" then return nil end
 	local c = self:cleanup(raw)
 	local r, a, tag = self:memorySkill(w, raw, c)
+	if r then return r, a, tag end
+	r, a, tag = self:prefsSkill(w, raw, c, world)
+	if r then return r, a, tag end
+	r, a, tag = self:settingSkill(c, world)
 	if r then return r, a, tag end
 	r, a, tag = self:timerSkill(w, raw, c)
 	if r then return r, a, tag end
@@ -1742,13 +2008,8 @@ function Brain:act(text, world)
 	local w = self:cleanup(raw)
 	if w == "" then return nil end
 	if self:isQuestion(w) and not starts(w, { "can i" }) then return nil end
-	local sayTxt = string.match(raw, "^[Ss]ay%s+(.+)$") or string.match(raw, "^[Tt]ell everyone%s+(.+)$") or string.match(raw, "^[Cc]hat%s+(.+)$")
-	if sayTxt then
-		sayTxt = trim(sayTxt)
-		local act = { type = "player", action = "say", target = sayTxt }
-		self:remember({ act })
-		return "Saying that in chat.", { act }, "say"
-	end
+	local said, saidActs, saidTag = self:sayIntent(raw)
+	if said then return said, saidActs, saidTag end
 	w = string.gsub(w, "%S+", function(word)
 		return STEM[word] or word
 	end)
@@ -1765,7 +2026,15 @@ function Brain:act(text, world)
 	if string.sub(w, 1, 5) == "stop " and not any(w, KEEP_STOP) then
 		w = string.sub(w, 6) .. " off"
 	end
-	local r, a, tag = self:followUp(w, world)
+	local r, a, tag = self:keyIntent(w)
+	if r then return r, a, tag end
+	r, a, tag = self:refreshIntent(w, world)
+	if r then return r, a, tag end
+	r, a, tag = self:reanimIntent(w)
+	if r then return r, a, tag end
+	r, a, tag = self:danceIntent(w, world)
+	if r then return r, a, tag end
+	r, a, tag = self:followUp(w, world)
 	if r then return r, a, tag end
 	r, a, tag = self:music(w, raw, world)
 	if r then return r, a, tag end
@@ -1819,6 +2088,7 @@ local KEYS = { "lastActions", "lastToggle", "lastValue", "lastPlayer", "followin
 function Brain:tryAct(text, world)
 	world = world or {}
 	local raw = trim(text)
+	if Brain.inPlace(norm(raw)) then return self:act(raw, world) end
 	local parts = self:split(raw)
 	if parts then
 		local saved = {}

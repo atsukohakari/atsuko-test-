@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.2.5"
+local HUB_VERSION = "1.6.3"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -700,6 +700,7 @@ local DEFAULTS = {
 	chatNotify = "server",
 	chatBlocked = {},
 	chatRelay = "https://ntfy.sh",
+	relayLive = true,
 	relayShare = true,
 	relaySee = true,
 	relayHideReal = true,
@@ -758,6 +759,8 @@ local DEFAULTS = {
 	aikoGemini = true,
 	aikoChatty = false,
 	voiceName = "ashley",
+	voiceStyle = "clean",
+	voiceVolume = 1,
 }
 Core.QUICK_DEFAULT = { "fly", "noclip", "infjump", "fullbright" }
 local FONT_SETS = {
@@ -969,6 +972,7 @@ function Core.normalizeSettings()
 	if type(S.loginLast) ~= "string" or #S.loginLast > 160 then S.loginLast = "" end
 	if type(S.loginPick) ~= "string" or #S.loginPick > 160 then S.loginPick = "" end
 	if type(S.relayShare) ~= "boolean" then S.relayShare = true end
+	if type(S.relayLive) ~= "boolean" then S.relayLive = true end
 	if type(S.relaySee) ~= "boolean" then S.relaySee = true end
 	if type(S.relayHideReal) ~= "boolean" then S.relayHideReal = true end
 	S.relayVolume = math.clamp(tonumber(S.relayVolume) or 0.6, 0, 1)
@@ -1008,6 +1012,8 @@ function Core.normalizeSettings()
 	if type(S.aikoGemini) ~= "boolean" then S.aikoGemini = true end
 	if type(S.aikoChatty) ~= "boolean" then S.aikoChatty = false end
 	if S.voiceName ~= "ashley" and S.voiceName ~= "melo" and S.voiceName ~= "luna" and S.voiceName ~= "thalia" and S.voiceName ~= "phoebe" then S.voiceName = "ashley" end
+	if not table.find({ "clean", "robot", "echo", "radio", "room", "chipmunk" }, S.voiceStyle) then S.voiceStyle = "clean" end
+	S.voiceVolume = math.clamp(tonumber(S.voiceVolume) or 1, 0, 2)
 	S.voicePitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
 	if type(S.voiceRoom) ~= "string" then S.voiceRoom = "" end
 	S.voiceRoom = string.sub(string.gsub(S.voiceRoom, "[^%w%-]", ""), 1, 48)
@@ -7402,6 +7408,10 @@ function Pill.setArt(id)
 end
 
 function Pill.update(fps, ping, running, song, playing, clock)
+	if Core.DynBar then
+		if Core.refreshBar then Core.refreshBar() end
+		return
+	end
 	local function col(v, good, ok)
 		if v == nil then return T.sub end
 		if v <= good then return T.green end
@@ -8026,6 +8036,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.3", notes = { "the dynamic bar is new. resting it shows the hub's name and the time, with a song its cover, the title and bars that move with the music, with a script running its name, the reanimation, how long it's been on and a stop button, and it shows when aiko is listening, thinking or speaking", "live view doesn't lag anymore: it only sends anything when someone else with the hub is in your server, looks at far fewer parts each time, and has its own on and off switch in settings > main scripts > live view", "aiko stays quiet when you reanimate or the hub respawns you, no more respawning spam", "aiko's own model lives in the AikoAI folder now: who she is, how she thinks before she answers, and what she knows about the hub and roblox luau. the old studio files there couldn't run in an executor, so they were replaced", "she answers hub and luau questions from what she knows even without the internet, and gives the bigger brain the right notes for each question", "she thinks before she acts and can do several things in order, like use fdless and do a dance", "new things she can do: press keys for you (press m, hold space for 2 seconds, press q and e), click, use a reanimation by name (use fdless), dance a random or named dance while you're reanimated, respawn you where you stand, change your personal preferences, and change her own voice, style, pitch and volume", "say something makes her come up with something real, and sends it to chat when you ask for chat", "her voice waits until each line is loaded and plays it to the end, long replies are spoken in pieces, there are voice styles (clean, robot, echo, radio, room, chipmunk) and her own volume, and test voice tells you what's missing", "the mic page keeps listening while you use voice chat and only answers when you say aiko, anywhere in what you say", "the relay waits a few seconds at most for the big model before a faster one answers, so aiko doesn't hang", "aiko's code is split into clear parts: brain, actions, voice, cloud and knowledge" } },
 	{ version = "1.6.2.5", notes = { "melo is a new free voice for aiko from cloudflare, no card or sign up needed. without an azure key, ashley uses melo now instead of luna, pitched up in game. pick it in settings > ai > voice", "aiko's voice file is never empty or broken if the voice service sends its audio in a different shape" } },
 	{ version = "1.6.2", notes = { "aiko is here, the hub's own ai. say hey aiko in chat or the command bar, talk to her on the ai page, or use your phone as a mic", "she understands commands by herself, no internet needed: make me fly, follow bob, turn it off, faster, again, fly and noclip, open music, skip song, run ban hammer, dance", "she knows what's going on: your health, who's here and who's closest, how far someone is, how old their account is, the game, the song and how long you've played", "she does math, sets reminders and timers, plays riddles, trivia, rock paper scissors and the magic 8 ball, tells little stories, rates things and roasts you (nicely)", "she remembers what you tell her between games (remember that i love cats, call me kai), gets fond of you when you're nice and a bit hurt when you're not. settings > ai > forget what aiko knows about me wipes it", "for real ai answers she thinks with your gemini key from the ai page, or your relay. commands and her own skills stay instant and free", "her voice comes from your relay: ashley when the relay has an azure key, otherwise luna. every line is its own sound file now, so she doesn't keep repeating her first line", "voice feature (beta) in settings > ai: speak out loud, voice, pitch, hey aiko in chat, reacts to the game, talks by herself, bigger brain, use my gemini key, the mic room code and ask aiko", "the mic room code is long and random now so nobody can guess it, and the relay only takes so many messages a minute from each person", "the ai page uses aiko by default, no key needed. gemini is still there for writing whole scripts", "notifications grow out of the top bar like a dynamic island. tap one to read all of it, buttons work inside it, and settings > notifications has the recent ones (or switch back to classic)", "the music page, the players page and main scripts got a calmer look, and the music island was reworked to match", "spotify songs show their cover on the top bar", "your saves live in the Atsuko Hub folder now. the old AtsukoHub folder is copied over and nothing is lost", "the hub loads from github (atsuko-test-)", "new hat script: tory's exotic ban hammer, made by tory. it runs on script reanimate and fdless", "the fdless scripts moved into the hat tab", "main scripts has no descriptions anymore, and script reanimate is off for now" } },
 	{ version = "1.6.1", notes = { "no more beta, this is v1.6.1", "atsuko reanimate is called script reanimate now, and the reanimate cards on the hat tab don't have descriptions anymore", "the limb tab on main scripts is off for now while new ways to do it are tried. tapping it tells you so", "the verified badge shows above heads too: if someone running the hub has theirs on, you see it after their name over their head, and they see yours. the hub hides roblox's own name for that player on your screen only and draws it again with the badge, the health bar stays. if the game has its own name tag, the badge goes after the name on it", "the verified badge switch in settings has no description anymore", "add <id> puts the hat on the hat script you're running, and only that one, so start the script first. it picks the job the script has (its gun, its sword, its book), and the script restarts so it holds the hat. add rightarm <id> and the other body parts still go on the rig", "the page name is back in the top left corner like the old ui, and you can still drag it to move the ui and double tap it to put it back", "home has its old look back: welcome back up top, your executor, the time and customize at the top right, your profile with the version, now playing, quick switches, colored quick actions (stop all, respawn, cmd bar, scripts), recent scripts, the game with its picture, this server and friends online", "the commands page was redesigned: a command line with your prefix in front and a run key that lights up when you typed a command, chips for all, on and every kind of command (movement, world, camera, players, tools and more) with their counts, a colored stripe for each kind, usage in a code font and a glow on what's on", "new main script: reality orb glitcher, on the hat tab. it runs on script reanimate or fdless like the others, and its orb is made of the hats you wear: every hat that isn't a body part floats around the orb and spins. you can move the orb in the alignment window. q e r t y: modes, z: flower, n and m: fly, l: mute", "while you dance, a gun you wear goes on your right wrist and a sword on your back, like uhhhhhh. it works on script reanimate and fdless, and they go back when the dance ends", "switching hat scripts doesn't deanimate you anymore: pick another script while one runs and the reanimate button says switch. the old script stops, the new one takes over the same reanimation and you don't respawn. the script you're on says active in the list. limb scripts and scripts that only run on the other reanimation still need a deanimate first", "new hat scripts from uhhhhhh by STEVETHEREALONE: ak-47, banisher, linked sword and r6 (uhhhhhh's 2015 roblox). they run uhhhhhh's own code, so the animations, the lines they say, the sounds, the effects, the settings and banisher's theme are the real ones. r6 plays the real 2015 roblox animations", "they run on script reanimate or fdless, take their gun, sword and bullet from the hats you wear like uhhhhhh does (add gun <id>, add sword <id> or add bullet <id> works while they run) and have their own alignment tabs", "their settings (sounds, no cooldown, camera fly, gun = sword and the rest) and their keys are hub commands with uhhhhhh's own names. a tap on a phone is M1, there is still no button pad", "the verified badge is roblox's own verified character now (utf8.char(0xE000)), in blue, instead of a picture. it's written right after the name, so it sits as close and as big as the name itself: in roblox chat, the menu's people list and a player's profile, the leaderboard, a game's own leaderboard and name lists, the name above your head and the hub. settings > about > copy diagnostics shows the last name it was added to", "add joins two parts of one gun or sword now, not just the lc gun: add <id> <id> with two parts of the same item (part 1 and part 2, top and bottom, 1/2 and 2/2) saves them as one weapon, and the second part rides on the first where it sits when you wear them, in every script that holds that weapon. two different weapons still stay two hats", "ak-47 has an aiming tab in the alignment window that moves the rifle while you shoot, and linked sword's launcher tab is called bazooka", "ak-47, banisher and linked sword use the golden bullet hat and the other bullet hats from uhhhhhh's hat list: it flies with the shots and rockets and hides under you in between, like in uhhhhhh", "every hat from uhhhhhh's hat map is in the hat list now: its body part hats fdless didn't know go on the rig (a new arm or leg hat can be any arm or leg, like in uhhhhhh), its guns and swords work in every script with a gun or a sword, ported ones too, and its bullets in every script that shoots", "while ak-47, banisher, linked sword or r6 runs, the hats uhhhhhh knows sit where uhhhhhh puts them, like the wings on your back", "the works with list on a script's info is gone", "serverinfo is reworked: it shows how long the server has been up in hours, minutes and seconds, the game's own time when it keeps one, otherwise counted from the first time you were in the server, plus who joined last. home's uptime shows seconds too, with a + when it's counted", "the verified badge goes after every nickname the hub can find: game leaderboards and menus, name tags anywhere in the world, signs, buttons and text with the name in it. never after a username or an @username", "notifications have six spots now: top left, top middle, top right, bottom left, bottom middle and bottom right, and they slide in from their side", "the top bar and dynamic island have the same six spots, the island opens up from the bottom ones", "how long notifications stay counts for every notification now, also the ones other scripts send", "fixed double notifications: serverinfo and partname said copied in a second one, and a chat command could run twice in games with the new chat", "new login voice files in Hub/sounds/login show up by themselves, named from the file name like Mika_Swimsuit_LogIn_1.ogg.mp3", "fixed add: a hat you add as a gun, sword, book or bullet is never a body part anymore, so the gun never uses your rig's head. the reanimation lets go of it right away and the script holds it, and if you add one hat as a body part and later as a weapon, the newest add wins", "live view: hub users in your server see your fake body and every effect your scripts make (bullets, beams, auras, particles, sounds), and you see theirs. it stays smooth while their real body keeps respawning and goes away the moment they deanimate. set the relay up once with Relay/README.md, the switches are in main scripts > setup > live view", "the hats join the rig as soon as they're all there on script reanimate and fdless, so they don't drop for long", "switching hat scripts starts the new one where your fake body is, not back at your real body", "deanimate stops everything now: the script, the reanimation, its parts and sounds, the live view, and the camera zoom, the mouse and gravity go back to how they were", "the verified badge above heads uses roblox's own font" } },
@@ -20467,27 +20478,33 @@ do
 		aikoSet("voiceName", x)
 		voiceRefresh()
 	end))
-	reg(Ctl.slider(v, 15, "Voice pitch", 0.90, 1.35, 0.02, function() return S.voicePitch end, function(x)
+	reg(Ctl.choice(v, 15, "Voice style", { { "clean", "Clean" }, { "robot", "Robot" }, { "echo", "Echo" }, { "radio", "Radio" }, { "room", "Room" }, { "chipmunk", "Chipmunk" } }, function() return S.voiceStyle end, function(x)
+		aikoSet("voiceStyle", x)
+	end))
+	reg(Ctl.slider(v, 16, "Voice volume", 0, 2, 0.05, function() return S.voiceVolume end, function(x)
+		aikoSet("voiceVolume", x)
+	end, function(x) return math.floor(x * 100 + 0.5) .. "%" end))
+	reg(Ctl.slider(v, 17, "Voice pitch", 0.90, 1.35, 0.02, function() return S.voicePitch end, function(x)
 		aikoSet("voicePitch", x)
 	end, function(x) return string.format("%.2fx", x) end))
-	reg(Ctl.toggle(v, 16, "Hey Aiko in chat", "Works in the command bar too. Turn on Hide my commands from chat to keep it out of the room", function() return S.voiceWake end, function(x)
+	reg(Ctl.toggle(v, 18, "Hey Aiko in chat", "Works in the command bar too. Turn on Hide my commands from chat to keep it out of the room", function() return S.voiceWake end, function(x)
 		aikoSet("voiceWake", x)
 	end))
-	reg(Ctl.toggle(v, 17, "Reacts to the game", "Low health, dying, people joining, a new game", function() return S.aikoReact end, function(x)
+	reg(Ctl.toggle(v, 19, "Reacts to the game", "Low health, dying, people joining, a new game", function() return S.aikoReact end, function(x)
 		aikoSet("aikoReact", x)
 	end))
-	reg(Ctl.toggle(v, 18, "Talks by herself", "Says something now and then when it's quiet", function() return S.aikoChatty end, function(x)
+	reg(Ctl.toggle(v, 20, "Talks by herself", "Says something now and then when it's quiet", function() return S.aikoChatty end, function(x)
 		aikoSet("aikoChatty", x)
 	end))
-	reg(Ctl.toggle(v, 19, "Bigger brain", "Real AI answers from Gemini or your Relay", function() return S.aikoCloud end, function(x)
+	reg(Ctl.toggle(v, 21, "Bigger brain", "Real AI answers from Gemini or your Relay", function() return S.aikoCloud end, function(x)
 		aikoSet("aikoCloud", x)
 		voiceRefresh()
 	end))
-	reg(Ctl.toggle(v, 20, "Use my Gemini key", "If you added one on the AI page, she thinks with it first", function() return S.aikoGemini end, function(x)
+	reg(Ctl.toggle(v, 22, "Use my Gemini key", "If you added one on the AI page, she thinks with it first", function() return S.aikoGemini end, function(x)
 		aikoSet("aikoGemini", x)
 		voiceRefresh()
 	end))
-	local roomInput = reg(Ctl.input(v, 21, "Mic room code", "made for you", function() return S.voiceRoom end, function(x)
+	local roomInput = reg(Ctl.input(v, 23, "Mic room code", "made for you", function() return S.voiceRoom end, function(x)
 		x = string.sub(string.gsub(Util.trim(tostring(x or "")), "[^%w%-]", ""), 1, 48)
 		if x == S.voiceRoom then return end
 		if x ~= "" and #x < 12 then
@@ -20500,7 +20517,7 @@ do
 		if A and A.syncVoice then pcall(A.syncVoice) end
 		voiceRefresh()
 	end))
-	Ctl.buttons(v, 22, {
+	Ctl.buttons(v, 24, {
 		{ "mic-vocal", "Copy mic link", function()
 			local A = Core.aiko and Core.aiko()
 			local link = A and A.voiceLink and A.voiceLink()
@@ -20520,14 +20537,19 @@ do
 		end },
 		{ "volume-2", "Test voice", function()
 			local A = Core.aiko and Core.aiko()
-			if not S.voiceBeta then
-				notify(Core.AI_NAME, "Turn on Voice Feature (beta) first", "info", 2.5)
+			if not (A and A.voiceCheck) then
+				notify(Core.AI_NAME, "Aiko didn't load yet, try again in a moment", "info", 2.5)
 				return
 			end
-			if A and A.say then A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3) end
+			local ok, why = A.voiceCheck()
+			if not ok then
+				notify(Core.AI_NAME, why, "info", 3.5)
+				return
+			end
+			A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3)
 		end },
 	})
-	Ctl.input(v, 23, "Ask Aiko", "make me fly", function() return "" end, function(x)
+	Ctl.input(v, 25, "Ask Aiko", "make me fly", function() return "" end, function(x)
 		x = Util.trim(tostring(x or ""))
 		if x == "" then return end
 		local A = Core.aiko and Core.aiko()
@@ -20536,7 +20558,7 @@ do
 			A.ask(q ~= nil and q or x, "settings")
 		end
 	end)
-	Ctl.action(v, 24, "Forget what Aiko knows about me", "trash-2", true, function()
+	Ctl.action(v, 26, "Forget what Aiko knows about me", "trash-2", true, function()
 		local A = Core.aiko and Core.aiko()
 		if A and A.forget and A.forget() then notify(Core.AI_NAME, "Okay, I forgot everything. Who are you again?", "ok", 3) end
 	end, true)
@@ -20626,6 +20648,15 @@ function Core.buildScriptSetup()
 			task.wait(2)
 		end
 	end)
+	keep(Ctl.toggle(v, 15, "Live view", "Shows reanimations to other hub users in your server. Off stops it completely", function() return S.relayLive end, function(x)
+		S.relayLive = x
+		saveSettings()
+		if not x and Core.Relay and Core.Relay.live then
+			pcall(Core.Relay.live.detach)
+			for u in pairs(Core.Relay.live.peers) do Core.Relay.live.remove(u) end
+		end
+		relayRefresh()
+	end))
 	keep(Ctl.toggle(v, 17, "Show mine to hub users", nil, function() return S.relayShare end, function(x)
 		S.relayShare = x
 		saveSettings()
@@ -23731,6 +23762,58 @@ do
 	Core.flushNotices()
 end
 
+function Core.barInfo(song, playing)
+	local scripts = {}
+	for _, rec in ipairs(Runner.list()) do
+		if Runner.isActive(rec) and rec.kind ~= "commands" then
+			scripts[#scripts + 1] = { name = rec.name, path = rec.path, since = rec.startedAt }
+		end
+	end
+	local reanim = nil
+	local R = Core.Reanim
+	if Core.reanimated and Core.reanimated() and R and R.provider then
+		local ok, p = pcall(R.provider)
+		if ok and type(p) == "table" then reanim = p.name end
+	end
+	local aiko = Core.Aiko and Core.Aiko.barState and Core.Aiko.barState() or nil
+	return { song = song, playing = playing, clock = Util.shortTime(S.clock24), scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
+end
+
+function Core.refreshBar()
+	if not (Core.DynBar and Pill.frame.Visible) then return end
+	local song, playing, art = NP.barText()
+	Pill.setArt(song and art or nil)
+	Core.DynBar.update(Core.barInfo(song, playing))
+end
+
+do
+	local barCtx = setmetatable({
+		aikoName = Core.AI_NAME,
+		onStop = function(rec)
+			if rec and rec.path then Runner.stop(rec.path) end
+		end,
+		level = function(mode)
+			local snd
+			if mode == "music" then
+				snd = Player.sound
+			elseif mode == "aiko" and Core.Aiko and Core.Aiko.voice then
+				local v = Core.Aiko.voice()
+				snd = v and v.sound
+			end
+			local ok, loud = pcall(function() return snd and snd.PlaybackLoudness end)
+			return ok and tonumber(loud) and loud / 300 or nil
+		end,
+	}, { __index = Core.ctx })
+	local mod, err = Core.loadModule("dynbar", nil, barCtx)
+	if mod then
+		Core.DynBar = mod
+		Bus.on("aiko", Core.refreshBar)
+		Core.refreshBar()
+	else
+		Log.add("error", "Hub", "dynamic bar: " .. tostring(err))
+	end
+end
+
 function Core.placeIsland()
 	if Island.place then Island.place() end
 end
@@ -24059,9 +24142,13 @@ function Core.frame(dt)
 		Runner.sync()
 		local ping = Core.getPing()
 		if Pill.frame.Visible then
-			local song, playing, art = NP.barText()
-			Pill.update(fps, ping, Runner.count(), song, playing, S.barClock and Util.shortTime(S.clock24) or nil)
-			Pill.setArt(song and art or nil)
+			if Core.DynBar then
+				Core.refreshBar()
+			else
+				local song, playing, art = NP.barText()
+				Pill.update(fps, ping, Runner.count(), song, playing, S.barClock and Util.shortTime(S.clock24) or nil)
+				Pill.setArt(song and art or nil)
+			end
 		end
 		if Panel.open then
 			if Panel.page == "home" then Home.tick(fps, ping) end

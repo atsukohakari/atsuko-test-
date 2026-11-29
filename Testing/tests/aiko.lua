@@ -2,6 +2,15 @@ local World = loadmodule("Testing/mocks/rbx_world.lua")
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local Brain = loadmodule("Hub/modules/aiko_brain.lua")
 local Aiko = loadmodule("Hub/modules/aiko.lua")
+local MODS = {
+	aiko_util = loadmodule("Hub/modules/aiko_util.lua"),
+	aiko_actions = loadmodule("Hub/modules/aiko_actions.lua"),
+	aiko_voice = loadmodule("Hub/modules/aiko_voice.lua"),
+	aiko_cloud = loadmodule("Hub/modules/aiko_cloud.lua"),
+	aiko_knowledge = loadmodule("Hub/modules/aiko_knowledge.lua"),
+}
+local PERSONA = loadmodule("AikoAI/persona.lua")
+local PACKS = { hub = loadmodule("AikoAI/knowledge/hub.lua"), luau = loadmodule("AikoAI/knowledge/luau.lua") }
 
 local function brainWorld()
 	return {
@@ -219,10 +228,19 @@ do
 	T.ok(string.find(r, "12 minutes", 1, true) ~= nil, r)
 	r = b:think("how full is the server", w)
 	T.ok(string.find(r, "3", 1, true) ~= nil and string.find(r, "12", 1, true) ~= nil, r)
-	r, a = b:think("dance", w)
-	T.same(a, { { type = "cmd", name = "emote", arg = "dance", state = true } }, "dance uses the emote command")
+	r, a, tag = b:think("dance", w)
+	T.eq(tag, "needreanim", "dancing needs a reanimation")
+	T.eq(#a, 0, "so nothing happens yet")
+	r, a = b:think("wave", w)
+	T.same(a, { { type = "cmd", name = "emote", arg = "wave", state = true } }, "a wave works without one")
+	w.reanimated = true
+	r, a = b:think("do a dance for me", w)
+	T.same(a, { { type = "hub", action = "emote", target = "" } }, "reanimated, she picks a random dance")
+	r, a = b:think("do the griddy dance", w)
+	T.eq(a[1].target, "griddy", "or the one you name")
 	r, a = b:think("stop dancing", w)
-	T.eq(a[1].state, false)
+	T.eq(a[1].action, "emote_stop")
+	w.reanimated = false
 end
 
 T.section("aiko_brain: games that remember what she asked")
@@ -307,6 +325,9 @@ local function fakeCtx(opts)
 			OWN_SOUNDS = {},
 		},
 		AikoBrain = Brain,
+		AikoModules = MODS,
+		AikoPersona = PERSONA,
+		AikoPacks = PACKS,
 		S = S,
 		LP = LP,
 		Players = game:GetService("Players"),
@@ -520,29 +541,34 @@ do
 	ctx.X = { getcustomasset = function(p)
 		return "rbxasset://" .. p
 	end }
-	local oldReq = ctx.Net.request
-	ctx.Net.request = function(method, url, headers, body)
-		local code, raw, h = oldReq(method, url, headers, body)
-		return code, raw, h
-	end
 	Aiko.init(ctx)
+	local V = Aiko.voice()
+	T.eq(Aiko.voiceCheck(), true, "everything a voice needs is here")
 	T.eq(Aiko.speak("first line"), true)
+	task.wait(3)
 	T.eq(Aiko.speak("second line"), true)
+	task.wait(3)
 	local files = Aiko.voiceFiles()
 	T.eq(#files, 2, "two lines, two files")
 	T.ok(files[1] ~= files[2], "with different names")
 	T.ok(got.files[files[2]] ~= nil, "saved in the hub folder")
 	T.eq(sent[1].speaker, "ashley", "she asks for Ashley")
 	T.near(sent[1].pitch, 1.14, 1e-6, "with your pitch")
-	local snd = game:GetService("SoundService"):FindFirstChild("AikoVoice")
-	T.ok(snd ~= nil, "her voice plays")
-	T.eq(snd and snd.SoundId, "rbxasset://" .. files[2], "the newest line, not the first one")
-	T.near(snd and snd.PlaybackSpeed, 1.14, 1e-6, "Luna is sped up and pitched up in game")
+	T.eq(sent[2].text, "second line", "the second line asks for the second text")
+	T.eq(V.last and V.last.SoundId, "rbxasset://" .. files[2], "and plays its own file, not the first one")
+	T.near(V.last and V.last.PlaybackSpeed, 1.14, 1e-6, "Luna is sped up and pitched up in game")
 	pitched = "yes"
 	Aiko.speak("third line")
-	T.eq(snd and snd.PlaybackSpeed, 1, "Ashley comes pitched from the Relay, so no double pitch")
+	task.wait(3)
+	T.eq(V.last and V.last.PlaybackSpeed, 1, "Ashley comes pitched from the Relay, so no double pitch")
+	ctx.S.voiceStyle = "robot"
 	Aiko.speak("four")
+	task.wait(3)
+	T.ok(V.last and V.last:FindFirstChildOfClass("DistortionSoundEffect") ~= nil, "the robot style adds its effects")
+	ctx.S.voiceStyle = "chipmunk"
 	Aiko.speak("five")
+	task.wait(3)
+	T.near(V.last and V.last.PlaybackSpeed, 1.3, 1e-6, "chipmunk is faster still")
 	files = Aiko.voiceFiles()
 	T.eq(#files, Aiko.KEEP_VOICE_FILES, "only the last few files are kept")
 	local left = 0
@@ -550,12 +576,35 @@ do
 		if string.find(path, "aiko_voice_", 1, true) then left = left + 1 end
 	end
 	T.eq(left, Aiko.KEEP_VOICE_FILES, "old ones are deleted")
+	local long = string.rep("This is a long sentence that keeps going. ", 12)
+	local before = #sent
+	Aiko.speak(long)
+	task.wait(60)
+	T.ok(#sent - before >= 2, "a long reply is spoken in pieces, not cut off: " .. (#sent - before))
 	Aiko.destroy()
 	left = 0
 	for path in pairs(got.files) do
 		if string.find(path, "aiko_voice_", 1, true) then left = left + 1 end
 	end
-	T.eq(left, 0, "and all of them when the hub closes")
+	T.eq(left, 0, "and all of them are removed when the hub closes")
+end
+
+T.section("aiko: Test voice says why she can't talk")
+do
+	World.install({})
+	local ctx = fakeCtx()
+	Aiko.init(ctx)
+	ctx.S.voiceSpeak = true
+	local ok, why = Aiko.voiceCheck()
+	T.eq(ok, false)
+	T.ok(string.find(why or "", "Relay", 1, true) ~= nil, "no Relay link: " .. tostring(why))
+	ctx.S.voiceSpeak = false
+	ok, why = Aiko.voiceCheck()
+	T.ok(string.find(why or "", "Speak out loud", 1, true) ~= nil, tostring(why))
+	ctx.S.voiceBeta = false
+	ok, why = Aiko.voiceCheck()
+	T.ok(string.find(why or "", "Voice Feature", 1, true) ~= nil, tostring(why))
+	Aiko.destroy()
 end
 
 T.section("aiko: reminders go off on time")
@@ -617,7 +666,7 @@ do
 	local reply, actions, via = Aiko.reply("what's the meaning of life")
 	T.eq(via, "gemini", "your key is used first")
 	T.eq(reply, "Hi from my big brain.")
-	T.eq(asked[1].model, Aiko.GEMINI_MODEL, "with the default model")
+	T.eq(asked[1].model, MODS.aiko_cloud.GEMINI_MODEL, "with the default model")
 	T.eq(asked[1].messages[1].role, "system")
 	T.ok(string.find(asked[1].messages[1].content, "Aiko", 1, true) ~= nil, "she knows who she is")
 	T.ok(string.find(asked[1].messages[1].content, "JSON", 1, true) ~= nil, "and how to answer")

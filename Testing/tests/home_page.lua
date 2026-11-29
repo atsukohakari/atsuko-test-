@@ -1,3 +1,4 @@
+local HUB_VERSION_TXT = (string.gsub(readsource("Hub/version.txt"), "%s+", ""))
 local G = loadmodule("Testing/mocks/gui_mock.lua")
 
 local IDS = { "profile", "nowplaying", "quick", "actions", "recent", "game", "server", "friends" }
@@ -403,7 +404,7 @@ T.eq(Home.stats.uptime.TextScaled, true, "a long uptime shrinks to fit its box")
 T.ok(Home.stats.uptime:FindFirstChildOfClass("UITextSizeConstraint") ~= nil, "but never grows past the other numbers")
 T.ok(string.find(Home.footer.Text, "TestExec", 1, true) ~= nil)
 T.ok(string.find(Home.footer.Text, "Smart Stop on", 1, true) ~= nil)
-T.ok(string.find(Home.footer.Text, "v1.6.2.5", 1, true) ~= nil)
+T.ok(string.find(Home.footer.Text, "v" .. HUB_VERSION_TXT, 1, true) ~= nil)
 T.ok(Home.exSet ~= nil and Home.clockSet ~= nil)
 Home.tick(60, nil)
 T.eq(Home.stats.ping.Text, "-")

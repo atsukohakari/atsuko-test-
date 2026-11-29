@@ -499,3 +499,78 @@ do
 	T.ok(string.find(worker, "acceptWebSocket", 1, true) ~= nil, "the relay server is in Relay/worker.js")
 	T.ok(string.find(worker, "data.u = Number(a.u)", 1, true) ~= nil, "and it stamps who sent each message so nobody can pretend to be someone else's body")
 end
+
+T.section("relay: nothing is sent when nobody else here has the hub")
+do
+	local sent = {}
+	local msgEv, closeEv = Instance.new("BindableEvent"), Instance.new("BindableEvent")
+	local ws = { OnMessage = msgEv.Event, OnClose = closeEv.Event }
+	function ws.Send(self, text)
+		sent[#sent + 1] = http:JSONDecode(text)
+	end
+	function ws.Close() end
+	local clock = { t = 0 }
+	local hat = part("LoneHat", Vector3.new(1, 1, 1), CFrame.new(0, 5, 0), workspace)
+	local L = Relay.new({
+		S = { relayShare = true, relaySee = true },
+		me = 7,
+		now = function()
+			return clock.t
+		end,
+		world = workspace,
+		encode = function(v)
+			return http:JSONEncode(v)
+		end,
+		decode = function(t)
+			return http:JSONDecode(t)
+		end,
+		reanimated = function()
+			return true
+		end,
+		rigView = function()
+			return { { k = hat, cf = hat.CFrame, h = hat } }
+		end,
+		roots = function()
+			return {}
+		end,
+		sounds = function()
+			return {}
+		end,
+		characterOf = function()
+			return nil
+		end,
+		inServer = function()
+			return true
+		end,
+		blocked = function()
+			return false
+		end,
+	})
+	L.attach(ws)
+	local function run(sec)
+		for _ = 1, math.floor(sec * 60) do
+			clock.t += 1 / 60
+			L.tick(1 / 60)
+		end
+	end
+	run(3)
+	T.eq(L.sharing, false, "alone in the server, nothing is shared")
+	T.eq(#sent, 1, "only the hello went out")
+	T.eq(sent[1].k, "ping")
+	L.onMessage(http:JSONEncode({ k = "join", u = 9 }))
+	run(1)
+	T.eq(L.sharing, true, "someone with the hub joins, so it's shared now")
+	T.ok(#sent > 3, "and the parts go out")
+	L.onMessage(http:JSONEncode({ k = "bye", u = 9, s = 1 }))
+	T.eq(L.others(), true, "someone who only stopped showing theirs is still here")
+	L.onMessage(http:JSONEncode({ k = "bye", u = 9 }))
+	run(1)
+	T.eq(L.others(), false, "someone who left is gone")
+	T.eq(L.sharing, false, "so sharing stops")
+	L.onMessage(http:JSONEncode({ k = "pong", n = 3 }))
+	T.eq(L.others(), true, "the room count says others are here too")
+	L.onMessage(http:JSONEncode({ k = "pong", n = 1 }))
+	T.eq(L.others(), false)
+	L.destroy()
+	hat:Destroy()
+end
