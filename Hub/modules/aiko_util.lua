@@ -137,8 +137,9 @@ function Util.wav(pcm, rate, channels, bits)
 	return "RIFF" .. le(36 + #pcm, 4) .. "WAVEfmt " .. le(16, 4) .. le(1, 2) .. le(channels, 2) .. le(rate, 4) .. le(rate * align, 4) .. le(align, 2) .. le(bits, 2) .. "data" .. le(#pcm, 4) .. pcm
 end
 
-function Util.relayHeaders(S, extra)
+function Util.relayHeaders(S, extra, userId)
 	local h = { ["Content-Type"] = "application/json" }
+	if tonumber(userId) then h["X-Aiko-User"] = tostring(math.floor(tonumber(userId))) end
 	local key = S and type(S.aikoRelayKey) == "string" and Util.trim(S.aikoRelayKey) or ""
 	if key ~= "" then h["X-Aiko-Key"] = key end
 	for k, v in pairs(extra or {}) do

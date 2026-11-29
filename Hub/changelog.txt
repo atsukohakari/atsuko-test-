@@ -1,3 +1,8 @@
+v1.6.4.5
+- your relay is shared fairly now: everyone using the hub gets their own daily share of aiko's bigger brain, her voice and lyric translations, so one person can't use it all up. it resets at midnight utc
+- when someone's share runs out, aiko tells them and keeps going on her own brain. anyone with their own free gemini key uses theirs instead, so they don't touch the shared share at all
+- the size of each share is in Relay/wrangler.toml (AIKO_DAILY_CHAT, AIKO_DAILY_TTS, AIKO_DAILY_TRANSLATE)
+
 v1.6.4
 - voice feature (beta) is called enable aiko now
 - aiko watches the game: she hears what other players say in chat and sees people join, leave, die and take out tools. now and then she comments on it, always when someone says her name, and settings > ai > watches the game turns it off

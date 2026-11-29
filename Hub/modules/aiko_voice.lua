@@ -145,7 +145,7 @@ function Voice.new(deps)
 	end
 
 	local function fetchRelay(text, pitch)
-		local okR, code, body, headers = pcall(ctx.Net.request, "POST", deps.baseUrl() .. "/aiko/tts", U.relayHeaders(ctx.S), ctx.jsonEncode({
+		local okR, code, body, headers = pcall(ctx.Net.request, "POST", deps.baseUrl() .. "/aiko/tts", U.relayHeaders(ctx.S, nil, ctx.LP and ctx.LP.UserId), ctx.jsonEncode({
 			text = text,
 			speaker = self.name(),
 			pitch = pitch,
@@ -154,6 +154,7 @@ function Voice.new(deps)
 		if type(code) ~= "number" or code < 200 or code >= 300 then
 			local d = decode(body)
 			if d and d.quota then return nil, Voice.QUOTA_TEXT, nil, nil, nil, true end
+			if d and d.share then return nil, "you've used today's share of her shared voice. It comes back after midnight UTC, or add a Gemini key on the AI page and pick Leda", nil, nil, nil, true end
 			if d and d.locked then return nil, "your Relay is locked. Put its key in Settings, AI, Relay key" end
 			return nil, code == 429 and "too many lines in a minute, give her a moment" or ("the Relay said " .. tostring(code))
 		end

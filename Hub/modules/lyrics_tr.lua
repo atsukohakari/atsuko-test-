@@ -91,6 +91,8 @@ local function viaRelay(lines, target)
 	local base = relayUrl()
 	if not base then return nil, "add your Relay link or a Gemini key to translate" end
 	local headers = { ["Content-Type"] = "application/json" }
+	local uid = ctx.LP and tonumber(ctx.LP.UserId)
+	if uid then headers["X-Aiko-User"] = tostring(math.floor(uid)) end
 	local relayKey = ctx.S and trim(ctx.S.aikoRelayKey)
 	if relayKey and relayKey ~= "" then headers["X-Aiko-Key"] = relayKey end
 	local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/translate", headers, ctx.jsonEncode({ lines = lines, target = target }))

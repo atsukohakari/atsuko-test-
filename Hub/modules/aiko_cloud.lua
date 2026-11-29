@@ -191,16 +191,18 @@ function Cloud.new(deps)
 		})
 		if not payload then return nil end
 		if os.clock() < (self.restUntil or 0) then return nil end
-		local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/chat", U.relayHeaders(ctx.S), payload)
+		local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/chat", U.relayHeaders(ctx.S, nil, ctx.LP and ctx.LP.UserId), payload)
 		if not ok or type(code) ~= "number" or type(raw) ~= "string" then return nil end
 		local d = decode(raw)
-		if code == 429 and d and d.quota then
+		if code == 429 and d and (d.quota or d.share) then
 			self.restUntil = os.clock() + Cloud.QUOTA_REST
-			self.quota = true
+			self.quota = d.quota == true
+			self.share = d.share == true
 			return nil
 		end
 		if code < 200 or code >= 300 or type(d) ~= "table" or d.ok ~= true then return nil end
 		self.quota = false
+		self.share = false
 		return self.parse(d, "relay")
 	end
 

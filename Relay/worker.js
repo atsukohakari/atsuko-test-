@@ -81,6 +81,37 @@ function keyOk(request, env) {
 	return got === env.AIKO_KEY;
 }
 
+const SHARES = { chat: 60, tts: 80, translate: 20 };
+const SHARE_TEXT = "You've used today's share of the shared Aiko. It comes back after midnight UTC, or add your own free Gemini key on the AI page to keep going";
+
+function userKey(request) {
+	const h = request && request.headers;
+	const u = h && typeof h.get === "function" ? String(h.get("X-Aiko-User") || "").replace(/[^0-9]/g, "").slice(0, 16) : "";
+	return u ? "u" + u : "ip" + clientKey(request);
+}
+
+function shareOf(kind, env) {
+	const own = Number(env && env["AIKO_DAILY_" + kind.toUpperCase()]);
+	return Number.isFinite(own) && own >= 0 ? own : SHARES[kind];
+}
+
+async function share(kind, request, env) {
+	const max = shareOf(kind, env);
+	if (!env || !env.BUDGET || !(max > 0)) return { ok: true, left: null };
+	try {
+		const stub = env.BUDGET.get(env.BUDGET.idFromName("budget"));
+		const res = await stub.fetch("https://budget/take?k=" + encodeURIComponent(kind + ":" + userKey(request)) + "&max=" + max);
+		const d = JSON.parse(await res.text());
+		return d && typeof d.ok === "boolean" ? d : { ok: true, left: null };
+	} catch (e) {
+		return { ok: true, left: null };
+	}
+}
+
+function shareRes() {
+	return jsonRes({ ok: false, error: SHARE_TEXT, share: true }, 429);
+}
+
 function guardRes(kind) {
 	return jsonRes({ ok: false, error: "This Relay needs its key. Put it in Settings, AI, Relay key", locked: true }, 401);
 }
@@ -435,6 +466,31 @@ if (codeEl.value) connect();
 </html>`;
 }
 
+export class Budget extends DurableObject {
+	constructor(ctx, env) {
+		super(ctx, env);
+		this.ctx = ctx;
+	}
+
+	async fetch(request) {
+		const url = new URL(request.url);
+		const key = (url.searchParams.get("k") || "").slice(0, 80);
+		const max = Math.max(0, Number(url.searchParams.get("max")) || 0);
+		const day = new Date().toISOString().slice(0, 10);
+		const store = this.ctx.storage;
+		if ((await store.get("day")) !== day) {
+			await store.deleteAll();
+			await store.put("day", day);
+		}
+		const used = (await store.get("n:" + key)) || 0;
+		if (used >= max) {
+			return new Response(JSON.stringify({ ok: false, used, left: 0 }), { headers: { "Content-Type": "application/json" } });
+		}
+		await store.put("n:" + key, used + 1);
+		return new Response(JSON.stringify({ ok: true, used: used + 1, left: max - used - 1 }), { headers: { "Content-Type": "application/json" } });
+	}
+}
+
 export class Room extends DurableObject {
 	constructor(ctx, env) {
 		super(ctx, env);
@@ -543,6 +599,8 @@ async function handleAikoChat(request, env) {
 	if (!(await allowed("chat", request, env))) {
 		return jsonRes({ ok: false, error: "Too many messages, wait a minute" }, 429);
 	}
+	const chatShare = await share("chat", request, env);
+	if (!chatShare.ok) return shareRes();
 	let body;
 	try {
 		body = await request.json();
@@ -624,6 +682,8 @@ async function handleAikoTts(request, env) {
 	if (!(await allowed("tts", request, env))) {
 		return jsonRes({ ok: false, error: "Too many voice lines, wait a minute" }, 429);
 	}
+	const voiceShare = await share("tts", request, env);
+	if (!voiceShare.ok) return shareRes();
 	let body;
 	try {
 		body = await request.json();
@@ -667,6 +727,8 @@ async function handleAikoTts(request, env) {
 async function handleTranslate(request, env) {
 	if (!env || !env.AI) return jsonRes({ ok: false, error: "Workers AI binding is not configured" }, 503);
 	if (!(await allowed("translate", request, env))) return jsonRes({ ok: false, error: "Too many translations, wait a minute" }, 429);
+	const trShare = await share("translate", request, env);
+	if (!trShare.ok) return shareRes();
 	let body;
 	try {
 		body = await request.json();
@@ -705,6 +767,7 @@ function handleAikoStatus(env) {
 		brain: env && env.AI ? aikoModels(env)[0] : null,
 		azure: !!(env && env.AZURE_TTS_KEY),
 		locked: !!(env && env.AIKO_KEY),
+		shares: { chat: shareOf("chat", env), voice: shareOf("tts", env), translate: shareOf("translate", env) },
 		voice: env && env.AZURE_TTS_KEY ? "ashley" : "melo",
 	});
 }

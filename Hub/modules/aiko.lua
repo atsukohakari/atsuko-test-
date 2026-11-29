@@ -820,6 +820,7 @@ function Aiko.status()
 		end
 	end
 	if cloud and cloud.quota then brainText = brainText .. " (Cloudflare's free limit is used up for today, so she thinks on her own)" end
+	if cloud and cloud.share then brainText = brainText .. " (you used today's share of the shared Relay. Add your own free Gemini key on the AI page to keep going)" end
 	local text = "On. Brain: " .. brainText .. ". Voice: " .. voiceText
 	if knowledge then text = text .. ". Knows " .. knowledge.count() .. " things" end
 	if state.wsStatus == "connected" then

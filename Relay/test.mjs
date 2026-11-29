@@ -402,6 +402,29 @@ const tr = JSON.parse(await (await worker.fetch({ url: "https://relay.test/aiko/
 ok(tr.ok === true && tr.from === "Japanese" && tr.lines.length === 3 && tr.lines[0] === "Hello" && tr.lines[1] === "", "lyrics are translated line by line: " + JSON.stringify(tr));
 ok(trAsked && trAsked.includes("into English"), "into the language you picked");
 
+const { Budget } = mod;
+const memStore = () => {
+	const m = new Map();
+	return { async get(k) { return m.get(k); }, async put(k, v) { m.set(k, v); }, async deleteAll() { m.clear(); } };
+};
+const budget = new Budget({ storage: memStore() }, {});
+const budgetEnv = {
+	...aiEnv,
+	AIKO_DAILY_CHAT: "2",
+	BUDGET: { idFromName: (n) => n, get: () => ({ fetch: (u) => budget.fetch(new Request(u)) }) },
+};
+const askAs = (user) => worker.fetch({ url: "https://relay.test/aiko/chat", method: "POST", headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.5." + user : k === "X-Aiko-User" ? String(user) : null) }, async json() { return { message: "make me fly" }; } }, budgetEnv);
+const s1 = await askAs(11);
+const s2 = await askAs(11);
+const s3 = await askAs(11);
+const s3b = JSON.parse(await s3.text());
+ok(s1.status === 200 && s2.status === 200, "each person gets their daily share");
+ok(s3.status === 429 && s3b.share === true && s3b.error.includes("Gemini"), "after it they are told nicely, with how to keep going: " + s3.status + " " + JSON.stringify(s3b));
+const someoneElse = await askAs(12);
+ok(someoneElse.status === 200, "and someone else still has theirs");
+const statusShares = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), budgetEnv)).text());
+ok(statusShares.shares.chat === 2 && statusShares.shares.voice === 80, "the status says how big a share is");
+
 const meloAsked = [];
 const meloEnv = {
 	...env,

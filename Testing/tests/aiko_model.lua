@@ -455,3 +455,23 @@ do
 	r = b:think("what did i miss", { recent = {} })
 	T.ok(string.find(r, "quiet", 1, true) ~= nil or string.find(r, "Nothing", 1, true) ~= nil, r)
 end
+
+T.section("aiko_model: on a shared Relay everyone gets a fair share")
+do
+	local Http = game:GetService("HttpService")
+	local ctx, got = voiceCtx(function(url)
+		if string.find(url, "/aiko/chat", 1, true) or string.find(url, "/aiko/tts", 1, true) then
+			return 429, Http:JSONEncode({ ok = false, share = true, error = "used your share" })
+		end
+		return 0, "offline"
+	end, { relayUrl = "https://relay.test" })
+	Aiko.init(ctx)
+	Aiko.reply("what's the weather on mars")
+	T.eq(got.sent[1].headers["X-Aiko-User"], tostring(ctx.LP.UserId), "she tells the Relay who's asking, so shares are per person")
+	T.ok(string.find(Aiko.status(), "share", 1, true) ~= nil and string.find(Aiko.status(), "Gemini", 1, true) ~= nil, "and says how to keep going: " .. Aiko.status())
+	Aiko.speak("hello")
+	task.wait(1)
+	local told = table.concat(got.said, " / ")
+	T.ok(string.find(told, "share", 1, true) ~= nil, "her voice explains it too: " .. told)
+	Aiko.destroy()
+end
