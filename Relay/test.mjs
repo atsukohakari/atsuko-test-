@@ -293,7 +293,7 @@ const boundRes = await worker.fetch({
 ok(boundRes.status === 429, "a Cloudflare rate limit binding is used when there is one");
 
 const statusOff = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), aiEnv)).text());
-ok(statusOff.ok === true && statusOff.azure === false && statusOff.voice === "luna", "status says there's no Azure voice yet");
+ok(statusOff.ok === true && statusOff.azure === false && statusOff.voice === "melo", "without Azure her voice is Melo");
 ok(statusOff.brain === "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "her brain is the big model first: " + statusOff.brain);
 const statusOwn = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), { ...aiEnv, AIKO_MODEL: "@cf/qwen/some-model" })).text());
 ok(statusOwn.brain === "@cf/qwen/some-model", "a model can be picked with AIKO_MODEL");
@@ -345,7 +345,7 @@ const backup = await worker.fetch({
 	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.1.3" : null) },
 	async json() { return { text: "hello", speaker: "ashley" }; },
 }, ashleyEnv);
-ok(backup.status === 200 && backup.headers.get("X-Aiko-Voice") === "luna" && backup.headers.get("X-Aiko-Pitched") === "no", "if Azure fails she still talks with Luna");
+ok(backup.status === 200 && backup.headers.get("X-Aiko-Pitched") === "no", "if Azure fails she still talks");
 globalThis.fetch = realFetch;
 const thalia = await worker.fetch({
 	url: "https://relay.test/aiko/tts",
@@ -354,6 +354,36 @@ const thalia = await worker.fetch({
 	async json() { return { text: "hello", speaker: "thalia" }; },
 }, aiEnv);
 ok(thalia.headers.get("X-Aiko-Voice") === "thalia", "another voice can be picked");
+
+const meloAsked = [];
+const meloEnv = {
+	...env,
+	AI: {
+		async run(model, input) {
+			meloAsked.push({ model, input });
+			if (model.includes("melotts")) return { audio: Buffer.from("ID3fake-mp3").toString("base64") };
+			return new Uint8Array([73, 68, 51]);
+		},
+	},
+};
+const melo = await worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.2.1" : null) },
+	async json() { return { text: "hello there", speaker: "ashley" }; },
+}, meloEnv);
+ok(melo.status === 200 && melo.headers.get("X-Aiko-Voice") === "melo", "with no Azure key, Ashley falls back to Melo, free on Cloudflare");
+ok(meloAsked[0] && meloAsked[0].model === "@cf/myshell-ai/melotts" && meloAsked[0].input.prompt === "hello there", "Melo gets the words");
+ok(melo.body instanceof Uint8Array && Buffer.from(melo.body).toString() === "ID3fake-mp3", "and her base64 audio is turned back into an mp3");
+ok(melo.headers.get("X-Aiko-Pitched") === "no", "the game pitches Melo up");
+const meloDown = { ...env, AI: { async run(model) { if (model.includes("melotts")) throw new Error("no melo"); return new Uint8Array([73, 68, 51]); } } };
+const luna = await worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.2.2" : null) },
+	async json() { return { text: "hello", speaker: "melo" }; },
+}, meloDown);
+ok(luna.status === 200 && luna.headers.get("X-Aiko-Voice") === "luna", "if Melo is down she still talks with Luna");
 
 globalThis.Response = RealResponse;
 console.log(passes + " passed, " + fails + " failed");

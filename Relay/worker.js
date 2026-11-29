@@ -8,6 +8,7 @@ const VOICE_ROOM = /^\/voice-room\/([0-9A-Za-z-]{12,64})$/;
 const AI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.2-3b-instruct"];
 const AZURE_VOICE = "en-US-AshleyNeural";
 const TTS_MODEL = "@cf/deepgram/aura-2-en";
+const MELO_MODEL = "@cf/myshell-ai/melotts";
 const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 } };
 const ACTION_TYPES = new Set(["cmd", "player", "hub", "aiko"]);
 const hits = new Map();
@@ -167,6 +168,37 @@ function buildAikoSystemPrompt(botName, context) {
 
 function escapeXml(text) {
 	return String(text).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
+}
+
+function audioBytes(out) {
+	if (!out) return null;
+	if (typeof out === "string") return base64Bytes(out);
+	if (typeof out.audio === "string") return base64Bytes(out.audio);
+	if (out instanceof ArrayBuffer || ArrayBuffer.isView(out)) return out;
+	if (typeof out.getReader === "function") return out;
+	if (out.audio && (out.audio instanceof ArrayBuffer || ArrayBuffer.isView(out.audio))) return out.audio;
+	return null;
+}
+
+function base64Bytes(text) {
+	const clean = String(text).replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+	if (!clean) return null;
+	const raw = atob(clean);
+	const bytes = new Uint8Array(raw.length);
+	for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+	return bytes;
+}
+
+function voiceRes(audio, voice, pitched) {
+	return new Response(audio, {
+		status: 200,
+		headers: corsHeaders({
+			"Content-Type": "audio/mpeg",
+			"Cache-Control": "no-store",
+			"X-Aiko-Voice": voice,
+			"X-Aiko-Pitched": pitched ? "yes" : "no",
+		}),
+	});
 }
 
 function aikoProsody(pitch) {
@@ -564,34 +596,24 @@ async function handleAikoTts(request, env) {
 	const pitch = Number(body?.pitch) || 1.14;
 	if (want === "ashley" && env.AZURE_TTS_KEY) {
 		try {
-			const audio = await azureTts(text, pitch, env);
-			return new Response(audio, {
-				status: 200,
-				headers: corsHeaders({
-					"Content-Type": "audio/mpeg",
-					"Cache-Control": "no-store",
-					"X-Aiko-Voice": "ashley",
-					"X-Aiko-Pitched": "yes",
-				}),
-			});
+			return voiceRes(await azureTts(text, pitch, env), "ashley", true);
+		} catch (err) {}
+	}
+	if (want === "ashley" || want === "melo") {
+		try {
+			const audio = audioBytes(await env.AI.run(MELO_MODEL, { prompt: text, lang: "en" }));
+			if (audio) return voiceRes(audio, "melo", false);
 		} catch (err) {}
 	}
 	const speaker = TTS_SPEAKERS.has(want) ? want : "luna";
 	try {
-		const audio = await env.AI.run(TTS_MODEL, {
+		const audio = audioBytes(await env.AI.run(TTS_MODEL, {
 			text,
 			speaker,
 			encoding: "mp3",
-		});
-		return new Response(audio, {
-			status: 200,
-			headers: corsHeaders({
-				"Content-Type": "audio/mpeg",
-				"Cache-Control": "no-store",
-				"X-Aiko-Voice": speaker,
-				"X-Aiko-Pitched": "no",
-			}),
-		});
+		}));
+		if (!audio) return jsonRes({ ok: false, error: "TTS gave back no audio" }, 502);
+		return voiceRes(audio, speaker, false);
 	} catch (err) {
 		return jsonRes({ ok: false, error: String(err || "TTS failed") }, 502);
 	}
@@ -602,7 +624,7 @@ function handleAikoStatus(env) {
 		ok: true,
 		brain: env && env.AI ? aikoModels(env)[0] : null,
 		azure: !!(env && env.AZURE_TTS_KEY),
-		voice: env && env.AZURE_TTS_KEY ? "ashley" : "luna",
+		voice: env && env.AZURE_TTS_KEY ? "ashley" : "melo",
 	});
 }
 

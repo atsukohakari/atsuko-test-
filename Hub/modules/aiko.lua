@@ -2,7 +2,7 @@ local Aiko = {}
 
 Aiko.NAME = "Aiko"
 Aiko.DEFAULT_VOICE = "ashley"
-Aiko.VOICES = { { "ashley", "Ashley" }, { "luna", "Luna" }, { "thalia", "Thalia" }, { "phoebe", "Phoebe" } }
+Aiko.VOICES = { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "thalia", "Thalia" }, { "phoebe", "Phoebe" } }
 Aiko.OLD_VOICE_FILE = "aiko_reply.mp3"
 Aiko.KEEP_VOICE_FILES = 3
 Aiko.MEMORY_FILE = "aiko.json"
@@ -1338,7 +1338,7 @@ function Aiko.status()
 		local info = state.relayInfo
 		local want = Aiko.voiceName()
 		if want == "ashley" and info and info.azure ~= true then
-			voiceText = "Luna. Add an Azure key to the Relay for Ashley"
+			voiceText = "Melo. Ashley needs an Azure key on the Relay"
 		else
 			local label = want
 			for _, v in ipairs(Aiko.VOICES) do

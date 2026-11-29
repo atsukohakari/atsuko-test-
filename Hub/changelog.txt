@@ -1,3 +1,7 @@
+v1.6.2.5
+- melo is a new free voice for aiko from cloudflare, no card or sign up needed. without an azure key, ashley uses melo now instead of luna, pitched up in game. pick it in settings > ai > voice
+- aiko's voice file is never empty or broken if the voice service sends its audio in a different shape
+
 v1.6.2
 - aiko is here, the hub's own ai. say hey aiko in chat or the command bar, talk to her on the ai page, or use your phone as a mic
 - she understands commands by herself, no internet needed: make me fly, follow bob, turn it off, faster, again, fly and noclip, open music, skip song, run ban hammer, dance

@@ -556,7 +556,7 @@ end
 T.section("packs: a pack that closed the game is switched off")
 do
 	local files = {
-		["Atsuko Hub/settings.json"] = '{"lastVersion":"1.6.2"}',
+		["Atsuko Hub/settings.json"] = '{"lastVersion":"1.6.2.5"}',
 		["Atsuko Hub/boot.json"] = '{"v":1,"stage":"ready","ok":false,"doing":"pack:extras","n":0}',
 	}
 	local e1 = Runner.boot({ seconds = 8, files = files })
