@@ -87,6 +87,66 @@ function Util.cut(text, n)
 	return string.sub(text, 1, n)
 end
 
+local B64 = {}
+do
+	local chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	for i = 1, #chars do
+		B64[string.byte(chars, i)] = i - 1
+	end
+	B64[string.byte("-")] = 62
+	B64[string.byte("_")] = 63
+end
+
+function Util.base64Decode(text)
+	text = string.gsub(tostring(text or ""), "[^%w%+/%-_]", "")
+	local out, chunk = {}, {}
+	local n = #text
+	local i = 1
+	while i <= n do
+		local cb, db = string.byte(text, i + 2), string.byte(text, i + 3)
+		local a = B64[string.byte(text, i)] or 0
+		local b = B64[string.byte(text, i + 1) or 0] or 0
+		local c = cb and B64[cb] or nil
+		local d = db and B64[db] or nil
+		local v = a * 262144 + b * 4096 + (c or 0) * 64 + (d or 0)
+		chunk[#chunk + 1] = string.char(math.floor(v / 65536) % 256)
+		if c then chunk[#chunk + 1] = string.char(math.floor(v / 256) % 256) end
+		if d then chunk[#chunk + 1] = string.char(v % 256) end
+		if #chunk >= 3000 then
+			out[#out + 1] = table.concat(chunk)
+			chunk = {}
+		end
+		i += 4
+	end
+	out[#out + 1] = table.concat(chunk)
+	return table.concat(out)
+end
+
+local function le(n, bytes)
+	local t = {}
+	for k = 1, bytes do
+		t[k] = string.char(n % 256)
+		n = math.floor(n / 256)
+	end
+	return table.concat(t)
+end
+
+function Util.wav(pcm, rate, channels, bits)
+	channels, bits = channels or 1, bits or 16
+	local align = channels * bits // 8
+	return "RIFF" .. le(36 + #pcm, 4) .. "WAVEfmt " .. le(16, 4) .. le(1, 2) .. le(channels, 2) .. le(rate, 4) .. le(rate * align, 4) .. le(align, 2) .. le(bits, 2) .. "data" .. le(#pcm, 4) .. pcm
+end
+
+function Util.relayHeaders(S, extra)
+	local h = { ["Content-Type"] = "application/json" }
+	local key = S and type(S.aikoRelayKey) == "string" and Util.trim(S.aikoRelayKey) or ""
+	if key ~= "" then h["X-Aiko-Key"] = key end
+	for k, v in pairs(extra or {}) do
+		h[k] = v
+	end
+	return h
+end
+
 function Util.words(text)
 	local out = {}
 	for w in string.gmatch(Util.lower(text), "[%w_]+") do

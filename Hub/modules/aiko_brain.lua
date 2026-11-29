@@ -1606,7 +1606,7 @@ local REANIM_NAMES = {
 	{ "gelatek", { "gelatek" } },
 	{ "uhhhhhh", { "uhhhhhh", "uhhh", "uhh" } },
 }
-local VOICE_NAMES = { ashley = true, melo = true, luna = true, thalia = true, phoebe = true }
+local VOICE_NAMES = { ashley = true, melo = true, luna = true, thalia = true, phoebe = true, leda = true, zephyr = true, kore = true }
 local VOICE_STYLES = { robot = "robot", echo = "echo", radio = "radio", room = "room", chipmunk = "chipmunk", normal = "clean", clean = "clean", regular = "clean" }
 
 local function listText_join(items)

@@ -284,3 +284,107 @@ do
 	T.ok(string.find(text, "Knows", 1, true) ~= nil, "the status says how much she knows: " .. text)
 	Aiko.destroy()
 end
+
+local function voiceCtx(cloudFn, S)
+	World.install({})
+	local Http = game:GetService("HttpService")
+	local files = {}
+	local sent = {}
+	S = S or {}
+	S.prefix, S.voiceBeta, S.voiceSpeak = ";", true, true
+	local ctx = {
+		Core = { LOCAL_DIR = "Atsuko Hub", SoundService = game:GetService("SoundService") },
+		AikoBrain = Brain,
+		AikoModules = { aiko_util = Util, aiko_actions = Actions, aiko_voice = loadmodule("Hub/modules/aiko_voice.lua"), aiko_cloud = Cloud, aiko_knowledge = Knowledge },
+		AikoPersona = PERSONA,
+		AikoPacks = { hub = HUB, luau = LUAU },
+		S = S,
+		LP = game:GetService("Players").LocalPlayer,
+		Players = game:GetService("Players"),
+		Cmd = { list = {}, by = {}, on = {} },
+		HAS_FS = true,
+		X = { getcustomasset = function(p) return "rbxasset://" .. p end },
+		FS = { read = function(p) return files[p] end, write = function(p, d) files[p] = d return true end, delete = function(p) files[p] = nil end },
+		Net = { request = function(method, url, headers, body)
+			sent[#sent + 1] = { url = url, headers = headers, body = body }
+			return cloudFn(url, headers, body)
+		end },
+		jsonEncode = function(v) return Http:JSONEncode(v) end,
+		jsonDecode = function(s) return Http:JSONDecode(s) end,
+		NoIdle = true,
+	}
+	local said = {}
+	ctx.notify = function(_, text) said[#said + 1] = text end
+	return ctx, { files = files, sent = sent, said = said }
+end
+
+T.section("aiko_model: when Cloudflare's free limit is used up she says so")
+do
+	local Http = game:GetService("HttpService")
+	local ctx, got = voiceCtx(function(url)
+		if string.find(url, "/aiko/tts", 1, true) or string.find(url, "/aiko/chat", 1, true) then
+			return 429, Http:JSONEncode({ ok = false, quota = true, error = "used up" })
+		end
+		return 0, "offline"
+	end, { relayUrl = "https://relay.test", aikoRelayKey = "my-key" })
+	Aiko.init(ctx)
+	Aiko.speak("hello there")
+	task.wait(1)
+	local told = table.concat(got.said, " / ")
+	T.ok(string.find(told, "free AI limit", 1, true) ~= nil and string.find(told, "midnight UTC", 1, true) ~= nil, "she explains the limit: " .. told)
+	T.eq(got.sent[1].headers["X-Aiko-Key"], "my-key", "and sends your Relay key")
+	local before = #got.sent
+	Aiko.reply("what's the weather on mars")
+	local chats = 0
+	for i = before + 1, #got.sent do
+		if string.find(got.sent[i].url, "/aiko/chat", 1, true) then chats = chats + 1 end
+	end
+	T.eq(chats, 1, "she asks the Relay once")
+	Aiko.reply("tell me about saturn")
+	local chats2 = 0
+	for i = before + 1, #got.sent do
+		if string.find(got.sent[i].url, "/aiko/chat", 1, true) then chats2 = chats2 + 1 end
+	end
+	T.eq(chats2, 1, "then rests instead of asking again and again")
+	T.ok(string.find(Aiko.status(), "free limit", 1, true) ~= nil, "the status says why she thinks on her own")
+	Aiko.destroy()
+end
+
+T.section("aiko_model: with a Gemini key her voice works without Cloudflare")
+do
+	local Http = game:GetService("HttpService")
+	local b64 = "AQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgECAQIBAgEC"
+	local geminiAsked = nil
+	local ctx, got = voiceCtx(function(url, headers, body)
+		if string.find(url, "/aiko/tts", 1, true) then
+			return 429, Http:JSONEncode({ ok = false, quota = true, error = "used up" })
+		end
+		if string.find(url, "generativelanguage", 1, true) and string.find(url, ":generateContent", 1, true) then
+			geminiAsked = Http:JSONDecode(body)
+			return 200, Http:JSONEncode({ candidates = { { content = { parts = { { inlineData = { mimeType = "audio/L16;codec=pcm;rate=24000", data = b64 } } } } } } })
+		end
+		return 0, "offline"
+	end, { relayUrl = "https://relay.test" })
+	ctx.Core.aiGet = function(f)
+		return f == "geminiKey" and "g-key" or nil
+	end
+	Aiko.init(ctx)
+	Aiko.speak("hi from leda")
+	task.wait(3)
+	T.ok(geminiAsked ~= nil, "she falls back to Gemini's voice")
+	T.eq(geminiAsked and geminiAsked.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Leda")
+	local wav = nil
+	for path, data in pairs(got.files) do
+		if string.find(path, "%.wav$") then wav = data end
+	end
+	T.ok(wav ~= nil and string.sub(wav, 1, 4) == "RIFF", "saved as a wav she can play")
+	local expected = Util.base64Decode(b64)
+	T.ok(#expected > 50 and string.sub(expected, 1, 2) == "\1\2", "the base64 sound decodes")
+	T.eq(wav and string.sub(wav, 45), expected, "with the sound Gemini sent")
+	ctx.S.voiceName = "leda"
+	local n = #got.sent
+	Aiko.speak("only leda")
+	task.wait(3)
+	T.ok(string.find(got.sent[n + 1].url, "generativelanguage", 1, true) ~= nil, "picking Leda goes straight to Gemini")
+	Aiko.destroy()
+end

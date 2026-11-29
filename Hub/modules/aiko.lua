@@ -325,7 +325,7 @@ function Aiko.collectContext(world)
 	end
 	for _, def in ipairs(world.cmds) do
 		cmds[#cmds + 1] = def.id
-		if #cmds >= 100 then break end
+		if #cmds >= 70 then break end
 	end
 	for id in pairs(world.on) do
 		active[#active + 1] = id
@@ -333,7 +333,7 @@ function Aiko.collectContext(world)
 	table.sort(active)
 	for _, e in ipairs(world.scripts) do
 		scripts[#scripts + 1] = e.name
-		if #scripts >= 40 then break end
+		if #scripts >= 25 then break end
 	end
 	for _, p in ipairs(world.reanimations or {}) do
 		reanims[#reanims + 1] = p.id .. (p.off and " (off for now)" or "")
@@ -798,6 +798,7 @@ function Aiko.status()
 			voiceText = string.upper(string.sub(want, 1, 1)) .. string.sub(want, 2)
 		end
 	end
+	if cloud and cloud.quota then brainText = brainText .. " (Cloudflare's free limit is used up for today, so she thinks on her own)" end
 	local text = "On. Brain: " .. brainText .. ". Voice: " .. voiceText
 	if knowledge then text = text .. ". Knows " .. knowledge.count() .. " things" end
 	if state.wsStatus == "connected" then
@@ -846,6 +847,7 @@ local function build()
 			util = U,
 			alive = function() return state.alive end,
 			baseUrl = Aiko.baseUrl,
+			geminiKey = function() return cloud and cloud.geminiKey() or nil end,
 			notify = function(text)
 				if ctx.notify then ctx.notify(Aiko.NAME, text, "warn", 4) end
 			end,

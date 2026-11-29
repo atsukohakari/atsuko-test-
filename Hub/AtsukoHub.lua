@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.3"
+local HUB_VERSION = "1.6.3.5"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -761,6 +761,9 @@ local DEFAULTS = {
 	voiceName = "ashley",
 	voiceStyle = "clean",
 	voiceVolume = 1,
+	aikoRelayKey = "",
+	lyricsLang = "",
+	lyricsBoth = true,
 }
 Core.QUICK_DEFAULT = { "fly", "noclip", "infjump", "fullbright" }
 local FONT_SETS = {
@@ -1011,7 +1014,12 @@ function Core.normalizeSettings()
 	if type(S.aikoCloud) ~= "boolean" then S.aikoCloud = true end
 	if type(S.aikoGemini) ~= "boolean" then S.aikoGemini = true end
 	if type(S.aikoChatty) ~= "boolean" then S.aikoChatty = false end
-	if S.voiceName ~= "ashley" and S.voiceName ~= "melo" and S.voiceName ~= "luna" and S.voiceName ~= "thalia" and S.voiceName ~= "phoebe" then S.voiceName = "ashley" end
+	if not table.find({ "ashley", "melo", "luna", "thalia", "phoebe", "leda", "zephyr", "kore" }, S.voiceName) then S.voiceName = "ashley" end
+	if type(S.aikoRelayKey) ~= "string" then S.aikoRelayKey = "" end
+	if type(S.lyricsLang) ~= "string" then S.lyricsLang = "" end
+	S.lyricsLang = string.sub(Util.trim(string.gsub(S.lyricsLang, "[%c<>]", "")), 1, 30)
+	if type(S.lyricsBoth) ~= "boolean" then S.lyricsBoth = true end
+	S.aikoRelayKey = string.sub(Util.trim(S.aikoRelayKey), 1, 80)
 	if not table.find({ "clean", "robot", "echo", "radio", "room", "chipmunk" }, S.voiceStyle) then S.voiceStyle = "clean" end
 	S.voiceVolume = math.clamp(tonumber(S.voiceVolume) or 1, 0, 2)
 	S.voicePitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
@@ -1046,7 +1054,7 @@ function Core.loadSettings()
 end
 
 Core.saveQueued = false
-Core.SECRET_SETTINGS = { ytKey = true, ytSearchKey = true }
+Core.SECRET_SETTINGS = { ytKey = true, ytSearchKey = true, aikoRelayKey = true }
 
 Core.YT_CONVERTERS = {
 	{ base = "https://cobalt-7.kwiatekmiki.com", api = "v7" },
@@ -8036,6 +8044,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.3.5", notes = { "aiko's voice and bigger brain stopped because cloudflare's free ai limit for the day (10,000 neurons) ran out. she uses the light model first now and sends much shorter prompts, so the limit lasts about six times longer", "when the limit is used up she says so plainly (it comes back after midnight utc) and thinks on her own instead of asking again and again", "new voice: leda, from gemini. it's free with the gemini key on the ai page and doesn't use cloudflare's limit. when cloudflare's limit runs out and you have a key, she switches to leda by herself", "your relay can be locked so only you use up its limit: put a key on the relay (npx wrangler secret put AIKO_KEY) and the same key in settings > ai > relay key", "the dynamic bar shows the song's own cover, or a music note when it has none, and the hub's logo sits in its own circle next to the bar. tap the circle to open the hub", "lyrics can be translated: music > more > translate lyrics to, type a language like english. it works out what language the song is in, the lyrics tab shows the translation under each line (or only the translation) and the bar shows it too. it uses your gemini key or your relay" } },
 	{ version = "1.6.3", notes = { "the dynamic bar is new. resting it shows the hub's name and the time, with a song its cover, the title and bars that move with the music, with a script running its name, the reanimation, how long it's been on and a stop button, and it shows when aiko is listening, thinking or speaking", "live view doesn't lag anymore: it only sends anything when someone else with the hub is in your server, looks at far fewer parts each time, and has its own on and off switch in settings > main scripts > live view", "aiko stays quiet when you reanimate or the hub respawns you, no more respawning spam", "aiko's own model lives in the AikoAI folder now: who she is, how she thinks before she answers, and what she knows about the hub and roblox luau. the old studio files there couldn't run in an executor, so they were replaced", "she answers hub and luau questions from what she knows even without the internet, and gives the bigger brain the right notes for each question", "she thinks before she acts and can do several things in order, like use fdless and do a dance", "new things she can do: press keys for you (press m, hold space for 2 seconds, press q and e), click, use a reanimation by name (use fdless), dance a random or named dance while you're reanimated, respawn you where you stand, change your personal preferences, and change her own voice, style, pitch and volume", "say something makes her come up with something real, and sends it to chat when you ask for chat", "her voice waits until each line is loaded and plays it to the end, long replies are spoken in pieces, there are voice styles (clean, robot, echo, radio, room, chipmunk) and her own volume, and test voice tells you what's missing", "the mic page keeps listening while you use voice chat and only answers when you say aiko, anywhere in what you say", "the relay waits a few seconds at most for the big model before a faster one answers, so aiko doesn't hang", "aiko's code is split into clear parts: brain, actions, voice, cloud and knowledge" } },
 	{ version = "1.6.2.5", notes = { "melo is a new free voice for aiko from cloudflare, no card or sign up needed. without an azure key, ashley uses melo now instead of luna, pitched up in game. pick it in settings > ai > voice", "aiko's voice file is never empty or broken if the voice service sends its audio in a different shape" } },
 	{ version = "1.6.2", notes = { "aiko is here, the hub's own ai. say hey aiko in chat or the command bar, talk to her on the ai page, or use your phone as a mic", "she understands commands by herself, no internet needed: make me fly, follow bob, turn it off, faster, again, fly and noclip, open music, skip song, run ban hammer, dance", "she knows what's going on: your health, who's here and who's closest, how far someone is, how old their account is, the game, the song and how long you've played", "she does math, sets reminders and timers, plays riddles, trivia, rock paper scissors and the magic 8 ball, tells little stories, rates things and roasts you (nicely)", "she remembers what you tell her between games (remember that i love cats, call me kai), gets fond of you when you're nice and a bit hurt when you're not. settings > ai > forget what aiko knows about me wipes it", "for real ai answers she thinks with your gemini key from the ai page, or your relay. commands and her own skills stay instant and free", "her voice comes from your relay: ashley when the relay has an azure key, otherwise luna. every line is its own sound file now, so she doesn't keep repeating her first line", "voice feature (beta) in settings > ai: speak out loud, voice, pitch, hey aiko in chat, reacts to the game, talks by herself, bigger brain, use my gemini key, the mic room code and ask aiko", "the mic room code is long and random now so nobody can guess it, and the relay only takes so many messages a minute from each person", "the ai page uses aiko by default, no key needed. gemini is still there for writing whole scripts", "notifications grow out of the top bar like a dynamic island. tap one to read all of it, buttons work inside it, and settings > notifications has the recent ones (or switch back to classic)", "the music page, the players page and main scripts got a calmer look, and the music island was reworked to match", "spotify songs show their cover on the top bar", "your saves live in the Atsuko Hub folder now. the old AtsukoHub folder is copied over and nothing is lost", "the hub loads from github (atsuko-test-)", "new hat script: tory's exotic ban hammer, made by tory. it runs on script reanimate and fdless", "the fdless scripts moved into the hat tab", "main scripts has no descriptions anymore, and script reanimate is off for now" } },
@@ -20474,7 +20483,7 @@ do
 		if not x and Core.Aiko and Core.Aiko.stopVoice then pcall(Core.Aiko.stopVoice) end
 		voiceRefresh()
 	end))
-	reg(Ctl.choice(v, 14, "Voice", { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "thalia", "Thalia" } }, function() return S.voiceName end, function(x)
+	reg(Ctl.choice(v, 14, "Voice", { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "leda", "Leda" } }, function() return S.voiceName end, function(x)
 		aikoSet("voiceName", x)
 		voiceRefresh()
 	end))
@@ -20517,7 +20526,13 @@ do
 		if A and A.syncVoice then pcall(A.syncVoice) end
 		voiceRefresh()
 	end))
-	Ctl.buttons(v, 24, {
+	reg(Ctl.input(v, 24, "Relay key", "only if your Relay has one", function() return S.aikoRelayKey ~= "" and "saved" or "" end, function(x)
+		x = string.sub(Util.trim(tostring(x or "")), 1, 80)
+		if x == "saved" then return end
+		aikoSet("aikoRelayKey", x)
+		notify(Core.AI_NAME, x == "" and "Relay key removed" or "Relay key saved", "ok", 2)
+	end))
+	Ctl.buttons(v, 25, {
 		{ "mic-vocal", "Copy mic link", function()
 			local A = Core.aiko and Core.aiko()
 			local link = A and A.voiceLink and A.voiceLink()
@@ -20549,7 +20564,7 @@ do
 			A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3)
 		end },
 	})
-	Ctl.input(v, 25, "Ask Aiko", "make me fly", function() return "" end, function(x)
+	Ctl.input(v, 26, "Ask Aiko", "make me fly", function() return "" end, function(x)
 		x = Util.trim(tostring(x or ""))
 		if x == "" then return end
 		local A = Core.aiko and Core.aiko()
@@ -20558,7 +20573,7 @@ do
 			A.ask(q ~= nil and q or x, "settings")
 		end
 	end)
-	Ctl.action(v, 26, "Forget what Aiko knows about me", "trash-2", true, function()
+	Ctl.action(v, 27, "Forget what Aiko knows about me", "trash-2", true, function()
 		local A = Core.aiko and Core.aiko()
 		if A and A.forget and A.forget() then notify(Core.AI_NAME, "Okay, I forgot everything. Who are you again?", "ok", 3) end
 	end, true)
@@ -21091,7 +21106,9 @@ end
 function LY.get(i)
 	local q = LY.query(i)
 	if not q then return nil end
-	return Spot.lyrics(q)
+	local res = Spot.lyrics(q)
+	if res and Core.LyricsTr then pcall(Core.LyricsTr.want, q.id, res) end
+	return res
 end
 
 function LY.at(res, pos)
@@ -21113,6 +21130,8 @@ end
 function LY.lineText(res, idx)
 	local l = res and res.lines[idx]
 	if not l then return "" end
+	local tr = Core.LyricsTr and Core.LyricsTr.line(res, idx)
+	if tr then return tr end
 	return l.text ~= "" and l.text or "..."
 end
 
@@ -22090,12 +22109,18 @@ function MP.renderLyrics()
 	local box = UI.new("Frame", { Name = "Lines", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3 }, sv)
 	UI.list(box, synced and 10 or 4)
 	UI.pad(box, 8, 8, 12, 0)
+	local function esc(x)
+		return (string.gsub(string.gsub(string.gsub(x, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
+	end
 	for k, line in ipairs(res.lines) do
 		local text = line.text ~= "" and line.text or (synced and "• • •" or " ")
+		local tr = Core.LyricsTr and Core.LyricsTr.line(res, k)
+		local both = tr and S.lyricsBoth ~= false
 		local props = {
 			Name = "Line",
 			BackgroundTransparency = 1,
-			Text = text,
+			Text = both and (esc(text) .. "\n<font size=\"" .. (synced and 13 or 11) .. "\">" .. esc(tr) .. "</font>") or tr or text,
+			RichText = both or nil,
 			Font = FONT_B,
 			TextSize = synced and 16 or 13,
 			TextColor3 = T.text,
@@ -22121,7 +22146,8 @@ function MP.renderLyrics()
 		ly.labels[k] = lab
 	end
 	UI.new("Frame", { Name = "Space", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, synced and 140 or 10), LayoutOrder = 4 }, sv)
-	Ctl.note(sv, 5, synced and "Lyrics from LRCLIB. Tap a line to jump to it." or "Lyrics from LRCLIB.")
+	local trNote = Core.LyricsTr and Core.LyricsTr.note(res)
+	Ctl.note(sv, 5, (synced and "Lyrics from LRCLIB. Tap a line to jump to it." or "Lyrics from LRCLIB.") .. (trNote and (" " .. trNote) or ""))
 	if synced then MP.lyricsTick(true) end
 end
 
@@ -23423,6 +23449,19 @@ do
 			end
 		end),
 	}
+	Ctl.input(ov, 16, "Translate lyrics to", "a language, like English. Empty is off", function() return S.lyricsLang end, function(x)
+		x = string.sub(Util.trim(string.gsub(tostring(x or ""), "[%c<>]", "")), 1, 30)
+		if x == S.lyricsLang then return end
+		S.lyricsLang = x
+		saveSettings()
+		NP.refresh()
+		if MP.renderLyrics and Panel.page == "player" then pcall(MP.renderLyrics) end
+	end)
+	Ctl.toggle(ov, 17, "Keep the original lines", "Shows the translation under each line on the Lyrics tab", function() return S.lyricsBoth end, function(x)
+		S.lyricsBoth = x
+		saveSettings()
+		if MP.renderLyrics and Panel.page == "player" then pcall(MP.renderLyrics) end
+	end)
 	MP.sleep = Ctl.choice(ov, 14, "Sleep timer", { { 0, "Off" }, { 15, "15m" }, { 30, "30m" }, { 60, "1h" } }, function() return Player.sleepMins end, function(x)
 		Player.setSleep(x)
 		if x > 0 then notify("Sleep timer", "Music pauses in " .. (x == 60 and "1 hour" or (x .. " minutes")), "ok", 2) end
@@ -23762,7 +23801,7 @@ do
 	Core.flushNotices()
 end
 
-function Core.barInfo(song, playing)
+function Core.barInfo(song, playing, art)
 	local scripts = {}
 	for _, rec in ipairs(Runner.list()) do
 		if Runner.isActive(rec) and rec.kind ~= "commands" then
@@ -23776,19 +23815,26 @@ function Core.barInfo(song, playing)
 		if ok and type(p) == "table" then reanim = p.name end
 	end
 	local aiko = Core.Aiko and Core.Aiko.barState and Core.Aiko.barState() or nil
-	return { song = song, playing = playing, clock = Util.shortTime(S.clock24), scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
+	return { song = song, playing = playing, art = art, clock = Util.shortTime(S.clock24), scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
 end
 
 function Core.refreshBar()
 	if not (Core.DynBar and Pill.frame.Visible) then return end
 	local song, playing, art = NP.barText()
-	Pill.setArt(song and art or nil)
-	Core.DynBar.update(Core.barInfo(song, playing))
+	Core.DynBar.update(Core.barInfo(song, playing, art))
 end
 
 do
 	local barCtx = setmetatable({
 		aikoName = Core.AI_NAME,
+		onLogo = function()
+			if HUB.hidden or not Panel.open then
+				if Panel.mode ~= "bar" then Panel.openBar() end
+				Panel.show("home")
+			else
+				Panel.closeAll()
+			end
+		end,
 		onStop = function(rec)
 			if rec and rec.path then Runner.stop(rec.path) end
 		end,
@@ -23804,9 +23850,12 @@ do
 			return ok and tonumber(loud) and loud / 300 or nil
 		end,
 	}, { __index = Core.ctx })
+	local trMod = Core.loadModule("lyrics_tr")
+	if trMod then Core.LyricsTr = trMod end
 	local mod, err = Core.loadModule("dynbar", nil, barCtx)
 	if mod then
 		Core.DynBar = mod
+		Pill.setArt(nil)
 		Bus.on("aiko", Core.refreshBar)
 		Core.refreshBar()
 	else

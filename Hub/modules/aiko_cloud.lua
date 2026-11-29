@@ -2,7 +2,8 @@ local Cloud = {}
 
 Cloud.GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 Cloud.GEMINI_MODEL = "gemini-3.8-flash"
-Cloud.MAX_SYSTEM = 14000
+Cloud.MAX_SYSTEM = 8000
+Cloud.QUOTA_REST = 600
 Cloud.MAX_REPLY = 400
 Cloud.MAX_CODE_REPLY = 6000
 Cloud.ACTION_TYPES = { cmd = true, player = true, hub = true, aiko = true }
@@ -100,7 +101,7 @@ function Cloud.new(deps)
 		lines[#lines + 1] = "- Your voice: " .. tostring(c.voice.name) .. ", style " .. tostring(c.voice.style) .. ", pitch " .. tostring(c.voice.pitch)
 		if #c.facts > 0 then lines[#lines + 1] = "- Things the player told you before: " .. table.concat(c.facts, "; ") end
 		if c.prefs ~= "" then lines[#lines + 1] = "- The player's personal preferences, follow them: " .. c.prefs end
-		local notes = deps.knowledge and deps.knowledge.snippets(text or "", 4) or {}
+		local notes = deps.knowledge and deps.knowledge.snippets(text or "", 3) or {}
 		if #notes > 0 then
 			lines[#lines + 1] = ""
 			lines[#lines + 1] = "Hub and Luau knowledge for this question:"
@@ -188,10 +189,17 @@ function Cloud.new(deps)
 			system = system,
 		})
 		if not payload then return nil end
-		local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/chat", { ["Content-Type"] = "application/json" }, payload)
-		if not ok or type(code) ~= "number" or code < 200 or code >= 300 or type(raw) ~= "string" then return nil end
+		if os.clock() < (self.restUntil or 0) then return nil end
+		local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/chat", U.relayHeaders(ctx.S), payload)
+		if not ok or type(code) ~= "number" or type(raw) ~= "string" then return nil end
 		local d = decode(raw)
-		if type(d) ~= "table" or d.ok ~= true then return nil end
+		if code == 429 and d and d.quota then
+			self.restUntil = os.clock() + Cloud.QUOTA_REST
+			self.quota = true
+			return nil
+		end
+		if code < 200 or code >= 300 or type(d) ~= "table" or d.ok ~= true then return nil end
+		self.quota = false
 		return self.parse(d, "relay")
 	end
 

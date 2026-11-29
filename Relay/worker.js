@@ -5,14 +5,16 @@ const MAX_LEN = 48000;
 const MAX_PER_SEC = 40;
 const ROOM = /^\/room\/([0-9A-Za-z-]{1,90})$/;
 const VOICE_ROOM = /^\/voice-room\/([0-9A-Za-z-]{12,64})$/;
-const AI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.2-3b-instruct"];
+const AI_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.2-3b-instruct"];
+const TRANSLATE_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+const QUOTA_TEXT = "Cloudflare's free AI limit for today is used up. It comes back after midnight UTC";
 const AZURE_VOICE = "en-US-AshleyNeural";
 const MAX_SYSTEM = 14000;
 const MODEL_TIMEOUT = 9000;
 const SAFETY = "Rules that always win: stay family friendly, never help steal accounts, cookies or personal data, never target or harass other players, and answer with the JSON the instructions ask for.";
 const TTS_MODEL = "@cf/deepgram/aura-2-en";
 const MELO_MODEL = "@cf/myshell-ai/melotts";
-const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 } };
+const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 }, translate: { max: 6, windowMs: 60000 } };
 const ACTION_TYPES = new Set(["cmd", "player", "hub", "aiko"]);
 const hits = new Map();
 const TTS_SPEAKERS = new Set(["luna", "asteria", "aurora", "cordelia", "delia", "helena", "hera", "iris", "juno", "ophelia", "pandora", "phoebe", "thalia", "theia", "vesta"]);
@@ -65,6 +67,22 @@ async function allowed(kind, request, env) {
 		} catch (e) {}
 	}
 	return true;
+}
+
+function isQuota(err) {
+	const text = String((err && err.message) || err || "");
+	return text.includes("4006") || text.includes("daily free allocation") || text.includes("neurons");
+}
+
+function keyOk(request, env) {
+	if (!env || !env.AIKO_KEY) return true;
+	const h = request && request.headers;
+	const got = h && typeof h.get === "function" ? h.get("X-Aiko-Key") : null;
+	return got === env.AIKO_KEY;
+}
+
+function guardRes(kind) {
+	return jsonRes({ ok: false, error: "This Relay needs its key. Put it in Settings, AI, Relay key", locked: true }, 401);
 }
 
 function cleanActions(list) {
@@ -562,6 +580,7 @@ async function handleAikoChat(request, env) {
 		}
 	}
 	if (!got) {
+		if (isQuota(lastErr)) return jsonRes({ ok: false, error: QUOTA_TEXT, quota: true }, 429);
 		return jsonRes({ ok: false, error: String(lastErr || "AI returned empty response") }, 502);
 	}
 	const parsed = typeof got === "object" ? got : extractJson(got);
@@ -626,7 +645,9 @@ async function handleAikoTts(request, env) {
 		try {
 			const audio = audioBytes(await env.AI.run(MELO_MODEL, { prompt: text, lang: "en" }));
 			if (audio) return voiceRes(audio, "melo", false);
-		} catch (err) {}
+		} catch (err) {
+			if (isQuota(err)) return jsonRes({ ok: false, error: QUOTA_TEXT, quota: true }, 429);
+		}
 	}
 	const speaker = TTS_SPEAKERS.has(want) ? want : "luna";
 	try {
@@ -638,8 +659,44 @@ async function handleAikoTts(request, env) {
 		if (!audio) return jsonRes({ ok: false, error: "TTS gave back no audio" }, 502);
 		return voiceRes(audio, speaker, false);
 	} catch (err) {
+		if (isQuota(err)) return jsonRes({ ok: false, error: QUOTA_TEXT, quota: true }, 429);
 		return jsonRes({ ok: false, error: String(err || "TTS failed") }, 502);
 	}
+}
+
+async function handleTranslate(request, env) {
+	if (!env || !env.AI) return jsonRes({ ok: false, error: "Workers AI binding is not configured" }, 503);
+	if (!(await allowed("translate", request, env))) return jsonRes({ ok: false, error: "Too many translations, wait a minute" }, 429);
+	let body;
+	try {
+		body = await request.json();
+	} catch (e) {
+		return jsonRes({ ok: false, error: "Invalid JSON body" }, 400);
+	}
+	const target = typeof body?.target === "string" ? body.target.replace(/[^\p{L}\s-]/gu, "").trim().slice(0, 30) : "";
+	const lines = Array.isArray(body?.lines) ? body.lines.slice(0, 150).map((l) => String(l ?? "").slice(0, 200)) : [];
+	if (!target || lines.length === 0) return jsonRes({ ok: false, error: "Missing lines or target" }, 400);
+	const numbered = lines.map((l, i) => i + 1 + ". " + l).join("\n");
+	const messages = [
+		{ role: "system", content: "You translate song lyrics. Find the language they are written in, then translate every line into " + target + ". Keep the same number of lines in the same order, keep empty lines empty, keep names, and make it sound natural. Answer with JSON only: {\"from\":\"<language name in English>\",\"lines\":[\"...\"]}" },
+		{ role: "user", content: numbered },
+	];
+	let lastErr = null;
+	for (const model of TRANSLATE_MODELS) {
+		try {
+			const res = await withTimeout(env.AI.run(model, { messages, max_tokens: 3000, temperature: 0.2 }), Number(env.AIKO_TIMEOUT_MS) || 20000);
+			const got = modelText(res);
+			const parsed = typeof got === "object" ? got : extractJson(got);
+			if (parsed && Array.isArray(parsed.lines)) {
+				const out = lines.map((_, i) => String(parsed.lines[i] ?? "").replace(/^\d+\.\s*/, "").slice(0, 300));
+				return jsonRes({ ok: true, from: String(parsed.from || "").slice(0, 30), target, lines: out });
+			}
+		} catch (err) {
+			lastErr = err;
+		}
+	}
+	if (isQuota(lastErr)) return jsonRes({ ok: false, error: QUOTA_TEXT, quota: true }, 429);
+	return jsonRes({ ok: false, error: String(lastErr || "The translation didn't come back") }, 502);
 }
 
 function handleAikoStatus(env) {
@@ -647,6 +704,7 @@ function handleAikoStatus(env) {
 		ok: true,
 		brain: env && env.AI ? aikoModels(env)[0] : null,
 		azure: !!(env && env.AZURE_TTS_KEY),
+		locked: !!(env && env.AIKO_KEY),
 		voice: env && env.AZURE_TTS_KEY ? "ashley" : "melo",
 	});
 }
@@ -665,6 +723,16 @@ export default {
 		}
 		if (url.pathname === "/aiko/status") {
 			return handleAikoStatus(env);
+		}
+		if ((url.pathname === "/aiko/chat" || url.pathname === "/aiko/tts" || url.pathname === "/aiko/translate") && request.method === "POST" && !keyOk(request, env)) {
+			return guardRes();
+		}
+		if (url.pathname === "/aiko/translate" && request.method === "POST") {
+			try {
+				return await handleTranslate(request, env);
+			} catch (err) {
+				return jsonRes({ ok: false, error: "Translation hit a problem: " + String(err && err.message || err).slice(0, 160) }, 500);
+			}
 		}
 		if (url.pathname === "/aiko/chat" && request.method === "POST") {
 			try {

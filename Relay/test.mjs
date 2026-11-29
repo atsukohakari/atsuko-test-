@@ -294,7 +294,7 @@ ok(boundRes.status === 429, "a Cloudflare rate limit binding is used when there 
 
 const statusOff = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), aiEnv)).text());
 ok(statusOff.ok === true && statusOff.azure === false && statusOff.voice === "melo", "without Azure her voice is Melo");
-ok(statusOff.brain === "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "her brain is the big model first: " + statusOff.brain);
+ok(statusOff.brain === "@cf/meta/llama-3.1-8b-instruct-fast", "her brain is the light model first, to save the free limit: " + statusOff.brain);
 const statusOwn = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), { ...aiEnv, AIKO_MODEL: "@cf/qwen/some-model" })).text());
 ok(statusOwn.brain === "@cf/qwen/some-model", "a model can be picked with AIKO_MODEL");
 
@@ -304,7 +304,7 @@ const modelEnv = {
 	AI: {
 		async run(model) {
 			usedModels.push(model);
-			if (model.includes("70b")) throw new Error("daily limit");
+			if (model.includes("8b")) throw new Error("busy");
 			return { response: '{"reply":"Small brain mode.","actions":[],"remember":"likes cats"}' };
 		},
 	},
@@ -372,7 +372,7 @@ const slowEnv = {
 	AI: {
 		async run(model) {
 			slowModels.push(model);
-			if (model.includes("70b")) return new Promise(() => {});
+			if (model.includes("8b")) return new Promise(() => {});
 			return { response: '{"reply":"Quick answer.","actions":[]}' };
 		},
 	},
@@ -384,6 +384,23 @@ const slow = JSON.parse(await (await worker.fetch({
 	async json() { return { message: "hi" }; },
 }, slowEnv)).text());
 ok(slow.reply === "Quick answer." && slowModels.length === 2, "a model that hangs is skipped for the next one");
+
+const quotaEnv = { ...env, AI: { async run() { throw new Error("AiError: 4006: you have used up your daily free allocation of 10,000 neurons"); } } };
+const quotaChat = await worker.fetch({ url: "https://relay.test/aiko/chat", method: "POST", headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.4.1" : null) }, async json() { return { message: "hi" }; } }, quotaEnv);
+const quotaBody = JSON.parse(await quotaChat.text());
+ok(quotaChat.status === 429 && quotaBody.quota === true && quotaBody.error.includes("midnight UTC"), "a used up daily limit says so plainly");
+const quotaTts = await worker.fetch({ url: "https://relay.test/aiko/tts", method: "POST", headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.4.2" : null) }, async json() { return { text: "hi", speaker: "ashley" }; } }, quotaEnv);
+ok(quotaTts.status === 429 && JSON.parse(await quotaTts.text()).quota === true, "for her voice too");
+const lockedEnv = { ...aiEnv, AIKO_KEY: "secret-1" };
+const noKey = await worker.fetch({ url: "https://relay.test/aiko/chat", method: "POST", headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.4.3" : null) }, async json() { return { message: "hi" }; } }, lockedEnv);
+ok(noKey.status === 401, "a Relay with a key turns away requests without it");
+const withKey = await worker.fetch({ url: "https://relay.test/aiko/chat", method: "POST", headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.4.4" : k === "X-Aiko-Key" ? "secret-1" : null) }, async json() { return { message: "make me fly" }; } }, lockedEnv);
+ok(withKey.status === 200, "and lets the right key in");
+let trAsked = null;
+const trEnv = { ...env, AI: { async run(model, input) { trAsked = input.messages[0].content; return { response: '{"from":"Japanese","lines":["1. Hello","","Goodbye"]}' }; } } };
+const tr = JSON.parse(await (await worker.fetch({ url: "https://relay.test/aiko/translate", method: "POST", headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.4.5" : null) }, async json() { return { lines: ["こんにちは", "", "さようなら"], target: "English" }; } }, trEnv)).text());
+ok(tr.ok === true && tr.from === "Japanese" && tr.lines.length === 3 && tr.lines[0] === "Hello" && tr.lines[1] === "", "lyrics are translated line by line: " + JSON.stringify(tr));
+ok(trAsked && trAsked.includes("into English"), "into the language you picked");
 
 const meloAsked = [];
 const meloEnv = {

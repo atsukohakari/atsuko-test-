@@ -1,7 +1,11 @@
 local Voice = {}
 
 Voice.DEFAULT = "ashley"
-Voice.VOICES = { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "thalia", "Thalia" }, { "phoebe", "Phoebe" } }
+Voice.VOICES = { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "thalia", "Thalia" }, { "phoebe", "Phoebe" }, { "leda", "Leda" }, { "zephyr", "Zephyr" }, { "kore", "Kore" } }
+Voice.GEMINI_VOICES = { leda = "Leda", zephyr = "Zephyr", kore = "Kore" }
+Voice.GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+Voice.GEMINI_TTS_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
+Voice.QUOTA_TEXT = "Cloudflare's free AI limit for today is used up. It comes back after midnight UTC, or add a Gemini key on the AI page and pick Leda"
 Voice.STYLES = { { "clean", "Clean" }, { "robot", "Robot" }, { "echo", "Echo" }, { "radio", "Radio" }, { "room", "Room" }, { "chipmunk", "Chipmunk" } }
 Voice.STYLE_FX = {
 	robot = { { "DistortionSoundEffect", { Level = 0.1 } }, { "FlangeSoundEffect", { Depth = 0.45, Mix = 0.85, Rate = 5 } } },
@@ -104,7 +108,7 @@ function Voice.new(deps)
 		local S = ctx.S or {}
 		if not S.voiceBeta then return false, "Turn on Voice Feature (beta) first" end
 		if S.voiceSpeak == false then return false, "Speak out loud is off" end
-		if not deps.baseUrl() then return false, "Her voice needs your Relay link (Main Scripts, Setup, Relay link)" end
+		if not deps.baseUrl() and not (deps.geminiKey and deps.geminiKey()) then return false, "Her voice needs your Relay link (Main Scripts, Setup, Relay link) or a Gemini key on the AI page" end
 		if not (ctx.Net and ctx.Net.request) then return false, "Your executor can't send web requests, so she can't talk" end
 		if not (ctx.HAS_FS and ctx.FS and ctx.X and ctx.X.getcustomasset) then return false, "Your executor can't play custom sounds, so she can only write" end
 		return true
@@ -117,25 +121,63 @@ function Voice.new(deps)
 		if deps.notify then deps.notify("Her voice didn't load: " .. why) end
 	end
 
-	local function fetch(text)
-		local S = ctx.S
-		local pitch = U.clamp(S.voicePitch, 0.85, 1.45, 1.14)
-		local okR, code, body, headers = pcall(ctx.Net.request, "POST", deps.baseUrl() .. "/aiko/tts", { ["Content-Type"] = "application/json" }, ctx.jsonEncode({
+	local decode = U.decoder(ctx.jsonDecode)
+
+	local function fetchGemini(text, voiceName, pitch)
+		local key = deps.geminiKey and deps.geminiKey()
+		if not key then return nil, Voice.GEMINI_VOICES[self.name()] and "this voice needs a Gemini key on the AI page" or nil end
+		local body = ctx.jsonEncode({
+			contents = { { parts = { { text = text } } } },
+			generationConfig = { responseModalities = { "AUDIO" }, speechConfig = { voiceConfig = { prebuiltVoiceConfig = { voiceName = voiceName } } } },
+		})
+		local url = string.format(Voice.GEMINI_TTS_URL, Voice.GEMINI_TTS_MODEL)
+		local ok, code, raw = pcall(ctx.Net.request, "POST", url, { ["Content-Type"] = "application/json", ["x-goog-api-key"] = key }, body)
+		if not ok then return nil, "the request to Gemini broke" end
+		if code ~= 200 then return nil, code == 429 and "Gemini's free voice limit is used up for now" or ("Gemini said " .. tostring(code)) end
+		local d = decode(raw)
+		local cand = d and type(d.candidates) == "table" and d.candidates[1]
+		local parts = cand and cand.content and cand.content.parts
+		local inline = type(parts) == "table" and parts[1] and parts[1].inlineData
+		if not (inline and type(inline.data) == "string") then return nil, "Gemini sent no audio" end
+		local rate = tonumber(string.match(tostring(inline.mimeType or ""), "rate=(%d+)")) or 24000
+		local wav = U.wav(U.base64Decode(inline.data), rate, 1, 16)
+		return wav, nil, { ["X-Aiko-Pitched"] = "no", ["X-Aiko-Voice"] = string.lower(voiceName) }, pitch, "wav"
+	end
+
+	local function fetchRelay(text, pitch)
+		local okR, code, body, headers = pcall(ctx.Net.request, "POST", deps.baseUrl() .. "/aiko/tts", U.relayHeaders(ctx.S), ctx.jsonEncode({
 			text = text,
 			speaker = self.name(),
 			pitch = pitch,
 		}))
 		if not okR then return nil, "the request broke" end
 		if type(code) ~= "number" or code < 200 or code >= 300 then
+			local d = decode(body)
+			if d and d.quota then return nil, Voice.QUOTA_TEXT, nil, nil, nil, true end
+			if d and d.locked then return nil, "your Relay is locked. Put its key in Settings, AI, Relay key" end
 			return nil, code == 429 and "too many lines in a minute, give her a moment" or ("the Relay said " .. tostring(code))
 		end
 		if not Voice.isAudio(body) then return nil, "the Relay sent something that isn't audio. Deploy the newest Relay" end
-		return body, nil, headers, pitch
+		return body, nil, headers, pitch, "mp3"
 	end
 
-	local function save(body)
+	local function fetch(text)
+		local pitch = U.clamp(ctx.S.voicePitch, 0.85, 1.45, 1.14)
+		local gemini = Voice.GEMINI_VOICES[self.name()]
+		if gemini then return fetchGemini(text, gemini, pitch) end
+		if not deps.baseUrl() then return fetchGemini(text, "Leda", pitch) end
+		local body, why, headers, p, ext, quota = fetchRelay(text, pitch)
+		if body then return body, why, headers, p, ext end
+		if quota and deps.geminiKey and deps.geminiKey() then
+			local b2, why2, h2, p2, e2 = fetchGemini(text, "Leda", pitch)
+			if b2 then return b2, nil, h2, p2, e2 end
+		end
+		return nil, why
+	end
+
+	local function save(body, ext)
 		self.seq = self.seq + 1
-		local path = dir() .. "/aiko_voice_" .. tostring(self.stamp) .. "_" .. self.seq .. ".mp3"
+		local path = dir() .. "/aiko_voice_" .. tostring(self.stamp) .. "_" .. self.seq .. "." .. (ext or "mp3")
 		if not ctx.FS.write(path, body) then return nil, "couldn't save the sound file" end
 		local okId, assetId = pcall(ctx.X.getcustomasset, path)
 		if not okId or type(assetId) ~= "string" or assetId == "" then
@@ -177,10 +219,10 @@ function Voice.new(deps)
 	end
 
 	local function play(text, gen)
-		local body, why, headers, pitch = fetch(text)
+		local body, why, headers, pitch, ext = fetch(text)
 		if not alive() or gen ~= self.gen then return end
-		if not body then return fail(why) end
-		local assetId, saveWhy = save(body)
+		if not body then return fail(why or "her voice isn't set up") end
+		local assetId, saveWhy = save(body, ext)
 		if not assetId then return fail(saveWhy) end
 		if not (ctx.Core and ctx.Core.SoundService) then return end
 		self.failNoted = false

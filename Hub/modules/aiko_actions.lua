@@ -29,7 +29,7 @@ Actions.KEY_ALIASES = {
 }
 
 Actions.SETTINGS = {
-	voiceName = { kind = "choice", list = { "ashley", "melo", "luna", "thalia", "phoebe" } },
+	voiceName = { kind = "choice", list = { "ashley", "melo", "luna", "thalia", "phoebe", "leda", "zephyr", "kore" } },
 	voiceStyle = { kind = "choice", list = { "clean", "robot", "echo", "radio", "room", "chipmunk" } },
 	voicePitch = { kind = "number", lo = 0.9, hi = 1.35 },
 	voiceVolume = { kind = "number", lo = 0, hi = 2 },
