@@ -245,6 +245,42 @@ for (let i = 0; i < 22; i++) {
 	if (r.status === 429) ttsLimited += 1;
 }
 ok(ttsLimited === 2, "the voice has its own limit of 20 a minute: " + ttsLimited);
+const objEnv = {
+	...env,
+	AI: {
+		async run() {
+			return { response: { reply: "Fly is on!", actions: [{ type: "cmd", name: "fly", state: true }] } };
+		},
+	},
+};
+const objRes = await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.5" : null) },
+	async json() { return { message: "make me fly" }; },
+}, objEnv);
+const objBody = JSON.parse(await objRes.text());
+ok(objRes.status === 200 && objBody.reply === "Fly is on!" && objBody.actions[0].name === "fly", "an answer Cloudflare already unpacked still works");
+
+const weirdEnv = { ...env, AI: { async run() { return { response: [1, 2, 3] }; } } };
+const weirdRes = await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.4" : null) },
+	async json() { return { message: "hi" }; },
+}, weirdEnv);
+ok(weirdRes.status === 502, "an odd answer is a clean error, never a crash");
+
+const throwEnv = { ...env, AI: { async run() { return { response: "hi" }; } } };
+const brokenReq = {
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get() { throw new Error("headers broke"); } },
+	async json() { return { message: "hi" }; },
+};
+const brokenRes = await worker.fetch(brokenReq, throwEnv);
+ok(brokenRes.status === 500 && JSON.parse(await brokenRes.text()).ok === false, "anything unexpected comes back as a clean error");
+
 const bound = { ...aiEnv, AIKO_CHAT_LIMIT: { async limit() { return { success: false }; } } };
 const boundRes = await worker.fetch({
 	url: "https://relay.test/aiko/chat",

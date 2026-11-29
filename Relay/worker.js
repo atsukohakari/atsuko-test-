@@ -443,7 +443,7 @@ async function handleAikoChat(request, env) {
 	}
 	messages.push({ role: "user", content: message });
 
-	let rawText = "";
+	let got = null;
 	let lastErr = null;
 	for (const model of AI_MODELS) {
 		try {
@@ -452,20 +452,38 @@ async function handleAikoChat(request, env) {
 				max_tokens: 280,
 				temperature: 0.7,
 			});
-			rawText = typeof res === "string" ? res : (res?.response || res?.choices?.[0]?.message?.content || "");
-			if (rawText) break;
+			got = modelText(res);
+			if (got) break;
 		} catch (err) {
 			lastErr = err;
 		}
 	}
-	if (!rawText) {
+	if (!got) {
 		return jsonRes({ ok: false, error: String(lastErr || "AI returned empty response") }, 502);
 	}
-	const parsed = extractJson(rawText);
-	if (parsed && typeof parsed.reply === "string" && parsed.reply.trim()) {
+	const parsed = typeof got === "object" ? got : extractJson(got);
+	if (parsed && typeof parsed === "object" && typeof parsed.reply === "string" && parsed.reply.trim()) {
 		return jsonRes({ ok: true, reply: parsed.reply.trim().slice(0, 400), actions: cleanActions(parsed.actions) });
 	}
-	return jsonRes({ ok: true, reply: rawText.replace(/```[\s\S]*?```/g, "").trim().slice(0, 320), actions: [] });
+	if (typeof got !== "string") {
+		return jsonRes({ ok: false, error: "AI answered in a shape Aiko can't read" }, 502);
+	}
+	const plain = got.replace(/```[\s\S]*?```/g, "").trim().slice(0, 320);
+	if (!plain) {
+		return jsonRes({ ok: false, error: "AI returned empty response" }, 502);
+	}
+	return jsonRes({ ok: true, reply: plain, actions: [] });
+}
+
+function modelText(res) {
+	if (typeof res === "string") return res.trim() ? res : null;
+	if (!res || typeof res !== "object") return null;
+	const candidates = [res.response, res.result && res.result.response, res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content];
+	for (const c of candidates) {
+		if (typeof c === "string" && c.trim()) return c;
+		if (c && typeof c === "object" && !Array.isArray(c)) return c;
+	}
+	return null;
 }
 
 async function handleAikoTts(request, env) {
@@ -517,10 +535,18 @@ export default {
 			});
 		}
 		if (url.pathname === "/aiko/chat" && request.method === "POST") {
-			return handleAikoChat(request, env);
+			try {
+				return await handleAikoChat(request, env);
+			} catch (err) {
+				return jsonRes({ ok: false, error: "Aiko's Relay hit a problem: " + String(err && err.message || err).slice(0, 160) }, 500);
+			}
 		}
 		if (url.pathname === "/aiko/tts" && request.method === "POST") {
-			return handleAikoTts(request, env);
+			try {
+				return await handleAikoTts(request, env);
+			} catch (err) {
+				return jsonRes({ ok: false, error: "Aiko's voice hit a problem: " + String(err && err.message || err).slice(0, 160) }, 500);
+			}
 		}
 		const vm = url.pathname.match(VOICE_ROOM);
 		if (vm) {
