@@ -346,6 +346,37 @@ const backup = await worker.fetch({
 	async json() { return { text: "hello", speaker: "ashley" }; },
 }, ashleyEnv);
 ok(backup.status === 200 && backup.headers.get("X-Aiko-Pitched") === "no", "if Azure fails she still talks");
+let fishAsked = null;
+globalThis.fetch = async (url, init) => {
+	fishAsked = { url, init };
+	return { ok: true, status: 200, async arrayBuffer() { return new Uint8Array([73, 68, 51, 4]).buffer; } };
+};
+const fishEnv = { ...aiEnv, FISH_AUDIO_KEY: "f-123" };
+const fishTalk = (ip, extra) => worker.fetch({
+	url: "https://relay.test/aiko/tts",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? ip : null) },
+	async json() { return { text: "hi there", speaker: "fish", ...extra }; },
+}, extra && extra.env ? extra.env : fishEnv);
+const fish = await fishTalk("10.0.2.1", { fishVoice: "abcdef0123456789abcdef0123456789" });
+ok(fish.status === 200 && fish.headers.get("X-Aiko-Voice") === "fish" && fish.headers.get("X-Aiko-Pitched") === "no", "with a Fish Audio key she speaks with Fish");
+ok(fishAsked && fishAsked.url === "https://api.fish.audio/v1/tts" && fishAsked.init.headers.Authorization === "Bearer f-123", "Fish gets the Relay's key");
+ok(fishAsked && fishAsked.init.headers.model === "s2.1-pro-free", "on Fish's free model");
+const fishBody = fishAsked ? JSON.parse(fishAsked.init.body) : {};
+ok(fishBody.reference_id === "abcdef0123456789abcdef0123456789" && fishBody.format === "mp3" && fishBody.text === "hi there", "in the voice the player picked");
+fishAsked = null;
+await fishTalk("10.0.2.2", { fishVoice: "../evil?x=1", env: { ...fishEnv, FISH_VOICE_ID: "ownvoice12345678", FISH_MODEL: "made-up" } });
+const ownBody = fishAsked ? JSON.parse(fishAsked.init.body) : {};
+ok(ownBody.reference_id === "ownvoice12345678", "a broken voice id is ignored for the Relay's own voice");
+ok(fishAsked && fishAsked.init.headers.model === "s2.1-pro-free", "and an unknown model stays on the free one");
+const statusFish = JSON.parse(await (await worker.fetch(req("https://relay.test/aiko/status", false), fishEnv)).text());
+ok(statusFish.fish === true && statusOff.fish === false, "status says when Fish is ready");
+globalThis.fetch = async () => ({ ok: false, status: 402, async arrayBuffer() { return new ArrayBuffer(0); } });
+const fishDown = await fishTalk("10.0.2.3", {});
+ok(fishDown.status === 200 && fishDown.headers.get("X-Aiko-Voice") !== "fish", "if Fish fails she still talks");
+globalThis.fetch = async () => { throw new Error("must not ask Fish without a key"); };
+const noFish = await fishTalk("10.0.2.4", { env: aiEnv });
+ok(noFish.status === 200 && noFish.headers.get("X-Aiko-Voice") !== "fish", "with no Fish key on the Relay she uses a free voice");
 globalThis.fetch = realFetch;
 const thalia = await worker.fetch({
 	url: "https://relay.test/aiko/tts",

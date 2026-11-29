@@ -37,7 +37,7 @@ return {
 		"{\"type\":\"hub\",\"action\":\"music\",\"target\":\"play|pause|next|prev|stop\",\"arg\":\"<song for play>\"}",
 		"{\"type\":\"aiko\",\"action\":\"timer\",\"value\":<seconds>,\"target\":\"<what to remind>\"}",
 		"{\"type\":\"aiko\",\"action\":\"prefs\",\"arg\":\"add|set|clear\",\"target\":\"<text>\"} changes the player's personal preferences for the AI",
-		"{\"type\":\"aiko\",\"action\":\"setting\",\"target\":\"voiceName|voiceStyle|voicePitch|voiceVolume|voiceSpeak|aikoChatty|aikoReact\",\"value\":<value>} changes your own settings. Voices: ashley, melo, luna, thalia, phoebe. Styles: clean, robot, echo, radio, room, chipmunk. Pitch 0.9 to 1.35, volume 0 to 2",
+		"{\"type\":\"aiko\",\"action\":\"setting\",\"target\":\"voiceName|voiceStyle|voicePitch|voiceVolume|voiceSpeak|aikoChatty|aikoReact\",\"value\":<value>} changes your own settings. Voices: ashley, melo, luna, thalia, phoebe, leda, zephyr, kore, fish (Fish Audio). Styles: clean, robot, echo, radio, room, chipmunk. Pitch 0.9 to 1.35, volume 0 to 2",
 	},
 	examples = {
 		"make me fly -> {\"thought\":\"they want the fly command on\",\"reply\":\"Wheee. You can fly now.\",\"actions\":[{\"type\":\"cmd\",\"name\":\"fly\",\"state\":true}],\"remember\":\"\"}",

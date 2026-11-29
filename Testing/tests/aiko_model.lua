@@ -389,6 +389,106 @@ do
 	Aiko.destroy()
 end
 
+T.section("aiko_model: Fish Audio voices with your own free key")
+do
+	local Http = game:GetService("HttpService")
+	local V = loadmodule("Hub/modules/aiko_voice.lua")
+	T.eq(V.fishId("https://fish.audio/m/e58b0d7efca34eb38d5c4985e378abcb/"), "e58b0d7efca34eb38d5c4985e378abcb", "a voice link gives its id")
+	T.eq(V.fishId("https://fish.audio/en/m/e58b0d7efca34eb38d5c4985e378abcb"), "e58b0d7efca34eb38d5c4985e378abcb", "links with a language too")
+	T.eq(V.fishId("  e58b0d7efca34eb38d5c4985e378abcb "), "e58b0d7efca34eb38d5c4985e378abcb", "so does the id alone")
+	T.eq(V.fishId("hello there"), nil, "anything else isn't a voice")
+	T.eq(V.fishId("abc"), nil, "too short isn't either")
+	local fishAsked
+	local mp3 = "ID3" .. string.rep("\0", 40)
+	local ctx, got = voiceCtx(function(url, headers, body)
+		if url == "https://api.fish.audio/v1/tts" then
+			fishAsked = { headers = headers, body = Http:JSONDecode(body) }
+			return 200, mp3
+		end
+		return 0, "offline"
+	end, { voiceName = "fish", aikoFishKey = "fish-key", aikoFishVoice = "e58b0d7efca34eb38d5c4985e378abcb", voicePitch = 1.14 })
+	Aiko.init(ctx)
+	T.ok(Aiko.voiceCheck(), "a Fish key alone is enough for her voice")
+	Aiko.speak("hello from the sea")
+	task.wait(3)
+	T.ok(fishAsked ~= nil, "she asks Fish Audio")
+	T.eq(fishAsked and fishAsked.headers.Authorization, "Bearer fish-key", "with your key")
+	T.eq(fishAsked and fishAsked.headers.model, "s2.1-pro-free", "on Fish's free model")
+	T.eq(fishAsked and fishAsked.body.reference_id, "e58b0d7efca34eb38d5c4985e378abcb", "in the voice you picked")
+	T.eq(fishAsked and fishAsked.body.text, "hello from the sea")
+	T.eq(fishAsked and fishAsked.body.format, "mp3")
+	local saved
+	for path, data in pairs(got.files) do
+		if string.find(path, "%.mp3$") then saved = data end
+	end
+	T.eq(saved, mp3, "and plays what Fish sent")
+	local snd = Aiko.voice() and Aiko.voice().last
+	T.ok(snd ~= nil and math.abs(snd.PlaybackSpeed - 1) < 0.01, "the middle pitch keeps the Fish voice as it is")
+	T.ok(string.find(Aiko.status(), "Fish Audio, with your key", 1, true) ~= nil, "the status says so: " .. Aiko.status())
+	Aiko.destroy()
+end
+
+T.section("aiko_model: if your Fish key fails the Relay still talks")
+do
+	local Http = game:GetService("HttpService")
+	local relayAsked
+	local ctx, got = voiceCtx(function(url, headers, body)
+		if url == "https://api.fish.audio/v1/tts" then return 401, "{\"status\":401}" end
+		if string.find(url, "/aiko/tts", 1, true) then
+			relayAsked = Http:JSONDecode(body)
+			return 200, "ID3" .. string.rep("\0", 40), { ["X-Aiko-Voice"] = "melo", ["X-Aiko-Pitched"] = "no" }
+		end
+		return 0, "offline"
+	end, { relayUrl = "https://relay.test", voiceName = "fish", aikoFishKey = "bad-key", aikoFishVoice = "abcdef0123456789" })
+	Aiko.init(ctx)
+	Aiko.speak("still talking")
+	task.wait(3)
+	T.eq(relayAsked and relayAsked.speaker, "fish", "the Relay is asked for Fish")
+	T.eq(relayAsked and relayAsked.fishVoice, "abcdef0123456789", "with your voice")
+	T.ok(not string.find(table.concat(got.said, " / "), "didn't load", 1, true), "and she talks, so nothing is wrong to tell you: " .. table.concat(got.said, " / "))
+	Aiko.destroy()
+end
+
+T.section("aiko_model: without a Fish key she says where to put one")
+do
+	local ctx, got = voiceCtx(function() return 0, "offline" end, { voiceName = "fish" })
+	Aiko.init(ctx)
+	local ok, why = Aiko.voiceCheck()
+	T.eq(ok, false, "no Relay and no keys means no voice")
+	T.ok(string.find(tostring(why), "Fish Audio key", 1, true) ~= nil, "and she names the Fish key: " .. tostring(why))
+	Aiko.destroy()
+end
+
+T.section("aiko_model: when the shared voice is used up your Fish key takes over")
+do
+	local Http = game:GetService("HttpService")
+	local fishUsed = false
+	local ctx, got = voiceCtx(function(url)
+		if string.find(url, "/aiko/tts", 1, true) then return 429, Http:JSONEncode({ ok = false, share = true }) end
+		if url == "https://api.fish.audio/v1/tts" then
+			fishUsed = true
+			return 200, "ID3" .. string.rep("\0", 40)
+		end
+		return 0, "offline"
+	end, { relayUrl = "https://relay.test", voiceName = "ashley", aikoFishKey = "fish-key" })
+	Aiko.init(ctx)
+	Aiko.speak("one more line")
+	task.wait(3)
+	T.ok(fishUsed, "Fish speaks instead")
+	T.ok(not string.find(table.concat(got.said, " / "), "didn't load", 1, true), "so there's nothing to complain about: " .. table.concat(got.said, " / "))
+	Aiko.destroy()
+end
+
+T.section("aiko_model: say use fish audio and she switches")
+do
+	local b = Brain.new()
+	local r, acts = b:tryLocal("use fish audio", {})
+	T.eq(r, "Okay, switching to Fish Audio.")
+	T.eq(acts and acts[1] and acts[1].value, "fish")
+	local A = actionsWith()
+	T.eq(A.setting("voiceName", "fish"), true, "and Fish is a voice she can pick")
+end
+
 T.section("aiko_model: she watches what other players say and do")
 do
 	local Watch = loadmodule("Hub/modules/aiko_watch.lua")

@@ -806,13 +806,24 @@ function Aiko.status()
 		brainText = "her own, on this device"
 	end
 	local voiceText
-	if not base then
-		voiceText = "none yet, add your Relay link"
-	elseif ctx.S.voiceSpeak == false then
+	local want = voice and voice.name() or "ashley"
+	local info = state.relayInfo
+	local fishKey = voice and voice.fishKey()
+	if ctx.S.voiceSpeak == false then
 		voiceText = "off"
+	elseif want == "fish" then
+		if fishKey then
+			voiceText = "Fish Audio, with your key" .. (voice.fishVoice() and "" or ", its default voice until you paste one in Fish voice")
+		elseif base and info and info.fish == true then
+			voiceText = "Fish Audio, through your Relay"
+		elseif base then
+			voiceText = "Melo. Fish Audio needs your free Fish key (Settings, AI) or one on the Relay"
+		else
+			voiceText = "none yet, add your free Fish key (Settings, AI)"
+		end
+	elseif not base then
+		voiceText = fishKey and "Fish Audio, with your key" or "none yet, add your Relay link"
 	else
-		local want = voice and voice.name() or "ashley"
-		local info = state.relayInfo
 		if want == "ashley" and info and info.azure ~= true then
 			voiceText = "Melo. Ashley needs an Azure key on the Relay"
 		else
@@ -864,6 +875,7 @@ local function build()
 	})
 	local Voice = need("aiko_voice")
 	if Voice then
+		Aiko.fishId = Voice.fishId
 		voice = Voice.new({
 			ctx = ctx,
 			util = U,

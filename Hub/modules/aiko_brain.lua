@@ -1640,7 +1640,8 @@ local REANIM_NAMES = {
 	{ "gelatek", { "gelatek" } },
 	{ "uhhhhhh", { "uhhhhhh", "uhhh", "uhh" } },
 }
-local VOICE_NAMES = { ashley = true, melo = true, luna = true, thalia = true, phoebe = true, leda = true, zephyr = true, kore = true }
+local VOICE_NAMES = { ashley = true, melo = true, luna = true, thalia = true, phoebe = true, leda = true, zephyr = true, kore = true, fish = true }
+local VOICE_LABELS = { fish = "Fish Audio" }
 local VOICE_STYLES = { robot = "robot", echo = "echo", radio = "radio", room = "room", chipmunk = "chipmunk", normal = "clean", clean = "clean", regular = "clean" }
 
 local function listText_join(items)
@@ -1833,8 +1834,9 @@ end
 function Brain:settingSkill(w, world)
 	local v = world.voice or {}
 	local name = string.match(w, "voice to (%a+)") or string.match(w, "^use (%a+) voice$") or string.match(w, "^use the (%a+) voice$") or string.match(w, "^switch to (%a+)$") or string.match(w, "^talk with (%a+)$") or string.match(w, "^use (%a+)$")
+	if not name and string.find(w, "fish audio", 1, true) and (has(w, "voice") or has(w, "use") or has(w, "switch")) then name = "fish" end
 	if name and VOICE_NAMES[name] then
-		return "Okay, switching to " .. cap(name) .. ".", settingAct("voiceName", name), "setting"
+		return "Okay, switching to " .. (VOICE_LABELS[name] or cap(name)) .. ".", settingAct("voiceName", name), "setting"
 	end
 	local style = string.match(w, "(%a+) voice$") or string.match(w, "^talk like a (%a+)$") or string.match(w, "^sound like a (%a+)$")
 	if style and VOICE_STYLES[style] and (has(w, "voice") or has(w, "talk") or has(w, "sound")) then

@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.4.5"
+local HUB_VERSION = "1.6.5"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -762,6 +762,8 @@ local DEFAULTS = {
 	voiceStyle = "clean",
 	voiceVolume = 1,
 	aikoRelayKey = "",
+	aikoFishKey = "",
+	aikoFishVoice = "",
 	aikoWatch = true,
 	lyricsLang = "",
 	lyricsBoth = true,
@@ -1015,13 +1017,17 @@ function Core.normalizeSettings()
 	if type(S.aikoCloud) ~= "boolean" then S.aikoCloud = true end
 	if type(S.aikoGemini) ~= "boolean" then S.aikoGemini = true end
 	if type(S.aikoChatty) ~= "boolean" then S.aikoChatty = false end
-	if not table.find({ "ashley", "melo", "luna", "thalia", "phoebe", "leda", "zephyr", "kore" }, S.voiceName) then S.voiceName = "ashley" end
+	if not table.find({ "ashley", "melo", "luna", "thalia", "phoebe", "leda", "zephyr", "kore", "fish" }, S.voiceName) then S.voiceName = "ashley" end
 	if type(S.aikoRelayKey) ~= "string" then S.aikoRelayKey = "" end
 	if type(S.aikoWatch) ~= "boolean" then S.aikoWatch = true end
 	if type(S.lyricsLang) ~= "string" then S.lyricsLang = "" end
 	S.lyricsLang = string.sub(Util.trim(string.gsub(S.lyricsLang, "[%c<>]", "")), 1, 30)
 	if type(S.lyricsBoth) ~= "boolean" then S.lyricsBoth = true end
 	S.aikoRelayKey = string.sub(Util.trim(S.aikoRelayKey), 1, 80)
+	if type(S.aikoFishKey) ~= "string" then S.aikoFishKey = "" end
+	S.aikoFishKey = string.sub(Util.trim(S.aikoFishKey), 1, 120)
+	if type(S.aikoFishVoice) ~= "string" then S.aikoFishVoice = "" end
+	S.aikoFishVoice = string.sub(Util.trim(S.aikoFishVoice), 1, 200)
 	if not table.find({ "clean", "robot", "echo", "radio", "room", "chipmunk" }, S.voiceStyle) then S.voiceStyle = "clean" end
 	S.voiceVolume = math.clamp(tonumber(S.voiceVolume) or 1, 0, 2)
 	S.voicePitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
@@ -1056,7 +1062,7 @@ function Core.loadSettings()
 end
 
 Core.saveQueued = false
-Core.SECRET_SETTINGS = { ytKey = true, ytSearchKey = true, aikoRelayKey = true }
+Core.SECRET_SETTINGS = { ytKey = true, ytSearchKey = true, aikoRelayKey = true, aikoFishKey = true }
 
 Core.YT_CONVERTERS = {
 	{ base = "https://cobalt-7.kwiatekmiki.com", api = "v7" },
@@ -8046,6 +8052,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.5", notes = { "aiko can talk with fish audio now: pick fish under settings > ai > voice, paste your free fish audio key and a voice link from fish.audio. it uses fish's free model, so it costs nothing", "without your own fish key she uses the relay's fish key if it has one (FISH_AUDIO_KEY), or melo", "if the shared voice runs out for the day, your fish key keeps her talking", "say aiko, use fish audio to switch, and the voice pitch slider still works on fish voices" } },
 	{ version = "1.6.4.5", notes = { "your relay is shared fairly now: everyone using the hub gets their own daily share of aiko's bigger brain, her voice and lyric translations, so one person can't use it all up. it resets at midnight utc", "when someone's share runs out, aiko tells them and keeps going on her own brain. anyone with their own free gemini key uses theirs instead, so they don't touch the shared share at all", "the size of each share is in Relay/wrangler.toml (AIKO_DAILY_CHAT, AIKO_DAILY_TTS, AIKO_DAILY_TRANSLATE)" } },
 	{ version = "1.6.4", notes = { "voice feature (beta) is called enable aiko now", "aiko watches the game: she hears what other players say in chat and sees people join, leave, die and take out tools. now and then she comments on it, always when someone says her name, and settings > ai > watches the game turns it off", "ask her what did i miss or what did bob say and she tells you", "other players can't control her: she talks about what they say, but only ever does what you ask", "her bigger brain knows what just happened around you too" } },
 	{ version = "1.6.3.5", notes = { "aiko's voice and bigger brain stopped because cloudflare's free ai limit for the day (10,000 neurons) ran out. she uses the light model first now and sends much shorter prompts, so the limit lasts about six times longer", "when the limit is used up she says so plainly (it comes back after midnight utc) and thinks on her own instead of asking again and again", "new voice: leda, from gemini. it's free with the gemini key on the ai page and doesn't use cloudflare's limit. when cloudflare's limit runs out and you have a key, she switches to leda by herself", "your relay can be locked so only you use up its limit: put a key on the relay (npx wrangler secret put AIKO_KEY) and the same key in settings > ai > relay key", "the dynamic bar shows the song's own cover, or a music note when it has none, and the hub's logo sits in its own circle next to the bar. tap the circle to open the hub", "lyrics can be translated: music > more > translate lyrics to, type a language like english. it works out what language the song is in, the lyrics tab shows the translation under each line (or only the translation) and the bar shows it too. it uses your gemini key or your relay" } },
@@ -20482,12 +20489,12 @@ do
 		voiceRefresh()
 		notify(Core.AI_NAME, x and "I'm awake. Say hey aiko in chat" or "Okay, I'll be quiet", x and "ok" or "info", 2.5)
 	end))
-	reg(Ctl.toggle(v, 13, "Speak out loud", "Needs the Relay link", function() return S.voiceSpeak end, function(x)
+	reg(Ctl.toggle(v, 13, "Speak out loud", "Needs the Relay link, a Gemini key or a Fish Audio key", function() return S.voiceSpeak end, function(x)
 		aikoSet("voiceSpeak", x)
 		if not x and Core.Aiko and Core.Aiko.stopVoice then pcall(Core.Aiko.stopVoice) end
 		voiceRefresh()
 	end))
-	reg(Ctl.choice(v, 14, "Voice", { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "leda", "Leda" } }, function() return S.voiceName end, function(x)
+	reg(Ctl.choice(v, 14, "Voice", { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "leda", "Leda" }, { "fish", "Fish" } }, function() return S.voiceName end, function(x)
 		aikoSet("voiceName", x)
 		voiceRefresh()
 	end))
@@ -20539,7 +20546,27 @@ do
 		aikoSet("aikoRelayKey", x)
 		notify(Core.AI_NAME, x == "" and "Relay key removed" or "Relay key saved", "ok", 2)
 	end))
-	Ctl.buttons(v, 26, {
+	reg(Ctl.input(v, 26, "Fish Audio key", "free key from fish.audio, for the Fish voice", function() return S.aikoFishKey ~= "" and "saved" or "" end, function(x)
+		x = string.sub(Util.trim(tostring(x or "")), 1, 120)
+		if x == "saved" then return end
+		aikoSet("aikoFishKey", x)
+		voiceRefresh()
+		notify(Core.AI_NAME, x == "" and "Fish Audio key removed" or "Fish Audio key saved. Pick Fish under Voice", "ok", 2.5)
+	end))
+	reg(Ctl.input(v, 27, "Fish voice", "paste a voice link from fish.audio", function() return S.aikoFishVoice end, function(x)
+		x = Util.trim(tostring(x or ""))
+		if x == S.aikoFishVoice then return end
+		local A = Core.aiko and Core.aiko()
+		local id = x ~= "" and A and A.fishId and A.fishId(x) or nil
+		if x ~= "" and A and A.fishId and not id then
+			notify(Core.AI_NAME, "That doesn't look like a Fish Audio voice link", "error", 3)
+			return
+		end
+		aikoSet("aikoFishVoice", id or string.sub(x, 1, 200))
+		voiceRefresh()
+		notify(Core.AI_NAME, x == "" and "Back to Fish's default voice" or "Fish voice saved", "ok", 2)
+	end))
+	Ctl.buttons(v, 28, {
 		{ "mic-vocal", "Copy mic link", function()
 			local A = Core.aiko and Core.aiko()
 			local link = A and A.voiceLink and A.voiceLink()
@@ -20571,7 +20598,7 @@ do
 			A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3)
 		end },
 	})
-	Ctl.input(v, 27, "Ask Aiko", "make me fly", function() return "" end, function(x)
+	Ctl.input(v, 29, "Ask Aiko", "make me fly", function() return "" end, function(x)
 		x = Util.trim(tostring(x or ""))
 		if x == "" then return end
 		local A = Core.aiko and Core.aiko()
@@ -20580,7 +20607,7 @@ do
 			A.ask(q ~= nil and q or x, "settings")
 		end
 	end)
-	Ctl.action(v, 28, "Forget what Aiko knows about me", "trash-2", true, function()
+	Ctl.action(v, 30, "Forget what Aiko knows about me", "trash-2", true, function()
 		local A = Core.aiko and Core.aiko()
 		if A and A.forget and A.forget() then notify(Core.AI_NAME, "Okay, I forgot everything. Who are you again?", "ok", 3) end
 	end, true)

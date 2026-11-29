@@ -1,3 +1,9 @@
+v1.6.5
+- aiko can talk with fish audio now: pick fish under settings > ai > voice, paste your free fish audio key and a voice link from fish.audio. it uses fish's free model, so it costs nothing
+- without your own fish key she uses the relay's fish key if it has one (FISH_AUDIO_KEY), or melo
+- if the shared voice runs out for the day, your fish key keeps her talking
+- say aiko, use fish audio to switch, and the voice pitch slider still works on fish voices
+
 v1.6.4.5
 - your relay is shared fairly now: everyone using the hub gets their own daily share of aiko's bigger brain, her voice and lyric translations, so one person can't use it all up. it resets at midnight utc
 - when someone's share runs out, aiko tells them and keeps going on her own brain. anyone with their own free gemini key uses theirs instead, so they don't touch the shared share at all

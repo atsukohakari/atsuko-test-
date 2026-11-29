@@ -14,6 +14,11 @@ const MODEL_TIMEOUT = 9000;
 const SAFETY = "Rules that always win: stay family friendly, never help steal accounts, cookies or personal data, never target or harass other players, and answer with the JSON the instructions ask for.";
 const TTS_MODEL = "@cf/deepgram/aura-2-en";
 const MELO_MODEL = "@cf/myshell-ai/melotts";
+const FISH_URL = "https://api.fish.audio/v1/tts";
+const FISH_MODEL = "s2.1-pro-free";
+const FISH_MODELS = new Set(["s2.1-pro-free", "s2.1-pro", "s2-pro", "s1", "drama-3"]);
+const FISH_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const FISH_TIMEOUT = 15000;
 const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 }, translate: { max: 6, windowMs: 60000 } };
 const ACTION_TYPES = new Set(["cmd", "player", "hub", "aiko"]);
 const hits = new Map();
@@ -281,6 +286,33 @@ async function azureTts(text, pitch, env) {
 		body: azureSsml(text, pitch, voice),
 	});
 	if (!res.ok) throw new Error("Azure said " + res.status);
+	return await res.arrayBuffer();
+}
+
+function fishModel(env) {
+	const m = env && typeof env.FISH_MODEL === "string" ? env.FISH_MODEL.trim() : "";
+	return FISH_MODELS.has(m) ? m : FISH_MODEL;
+}
+
+function fishVoice(want, env) {
+	if (typeof want === "string" && FISH_ID.test(want)) return want;
+	const own = env && typeof env.FISH_VOICE_ID === "string" ? env.FISH_VOICE_ID.trim() : "";
+	return FISH_ID.test(own) ? own : null;
+}
+
+async function fishTts(text, voice, env) {
+	const payload = { text, format: "mp3", latency: "balanced", normalize: true };
+	if (voice) payload.reference_id = voice;
+	const res = await fetch(FISH_URL, {
+		method: "POST",
+		headers: {
+			Authorization: "Bearer " + env.FISH_AUDIO_KEY,
+			"Content-Type": "application/json",
+			model: fishModel(env),
+		},
+		body: JSON.stringify(payload),
+	});
+	if (!res.ok) throw new Error("Fish Audio said " + res.status);
 	return await res.arrayBuffer();
 }
 
@@ -694,8 +726,16 @@ async function handleAikoTts(request, env) {
 	if (!text) {
 		return jsonRes({ ok: false, error: "Missing text" }, 400);
 	}
-	const want = typeof body?.speaker === "string" ? body.speaker : "ashley";
+	let want = typeof body?.speaker === "string" ? body.speaker : "ashley";
 	const pitch = Number(body?.pitch) || 1.14;
+	if (want === "fish") {
+		if (env.FISH_AUDIO_KEY) {
+			try {
+				return voiceRes(await withTimeout(fishTts(text, fishVoice(body?.fishVoice, env), env), FISH_TIMEOUT), "fish", false);
+			} catch (err) {}
+		}
+		want = "ashley";
+	}
 	if (want === "ashley" && env.AZURE_TTS_KEY) {
 		try {
 			return voiceRes(await azureTts(text, pitch, env), "ashley", true);
@@ -766,6 +806,7 @@ function handleAikoStatus(env) {
 		ok: true,
 		brain: env && env.AI ? aikoModels(env)[0] : null,
 		azure: !!(env && env.AZURE_TTS_KEY),
+		fish: !!(env && env.FISH_AUDIO_KEY),
 		locked: !!(env && env.AIKO_KEY),
 		shares: { chat: shareOf("chat", env), voice: shareOf("tts", env), translate: shareOf("translate", env) },
 		voice: env && env.AZURE_TTS_KEY ? "ashley" : "melo",
