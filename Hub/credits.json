@@ -737,6 +737,37 @@
       "picture": ""
     },
     {
+      "id": "lolbitter",
+      "section": "Scripts",
+      "name": "Lolbitter",
+      "handle": "",
+      "kind": "person",
+      "roles": [
+        "Energy Blade author"
+      ],
+      "usedIn": [
+        "Hat / Energy Blade"
+      ],
+      "links": {
+        "github": "",
+        "discord": "",
+        "youtube": "",
+        "website": "",
+        "roblox": "",
+        "other": []
+      },
+      "roblox": {
+        "username": "",
+        "userId": null
+      },
+      "profileStyle": "full",
+      "description": "Made the Energy Blade: the sword, its animations, effects and skills. Our hat version plays all of it on your own screen.",
+      "license": "",
+      "source": "the MainModule header ('Made By Lolbitter') in the model the owner sent",
+      "verified": false,
+      "picture": ""
+    },
+    {
       "id": "asarii-iv",
       "section": "Scripts",
       "name": "Asarii_IV",

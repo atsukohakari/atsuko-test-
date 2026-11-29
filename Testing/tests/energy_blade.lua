@@ -1,0 +1,449 @@
+local World = loadmodule("Testing/mocks/rbx_world.lua")
+local env = World.install({})
+CFrame = loadmodule("Testing/mocks/cframe_math.lua").make(Vector3)
+local makeApi = loadmodule("Testing/mocks/fake_fd.lua").make
+local genv = env.genv
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+os.clock = function()
+	return time()
+end
+
+local warns = {}
+warn = function(...)
+	local parts = {}
+	for i = 1, select("#", ...) do
+		parts[#parts + 1] = tostring((select(i, ...)))
+	end
+	warns[#warns + 1] = table.concat(parts, " ")
+end
+
+local reads = {}
+genv.AtsukoHubRead = function(path)
+	reads[#reads + 1] = path
+	return readsource(path)
+end
+genv.AtsukoHubLocal = true
+
+local files = {}
+isfile = function(p)
+	return files[p] ~= nil
+end
+isfolder = function()
+	return true
+end
+makefolder = function() end
+writefile = function(p, d)
+	files[p] = d
+end
+readfile = function(p)
+	return files[p]
+end
+getcustomasset = function(p)
+	return "rbxasset://custom/" .. p
+end
+env.http = function(url)
+	if string.find(tostring(url), "BanisherTheme.mp3", 1, true) then
+		return "ID3 song"
+	end
+	return nil
+end
+
+local tracks = {}
+local function loadAnimation(_, anim)
+	local t = { Animation = anim, id = anim.AnimationId, playing = false, speed = 1, Priority = nil }
+	t.KeyframeReached = game:GetService("RunService").Heartbeat
+	function t.Play(me)
+		me.playing = true
+	end
+	function t.Stop(me)
+		me.playing = false
+	end
+	function t.Destroy(me)
+		me.playing = false
+		me.gone = true
+	end
+	function t.AdjustSpeed(me, s)
+		me.speed = s
+	end
+	tracks[#tracks + 1] = t
+	return t
+end
+function methods_playing()
+	local out = {}
+	for _, t in ipairs(tracks) do
+		if t.playing then
+			out[#out + 1] = t
+		end
+	end
+	return out
+end
+local function playingTracks()
+	local out = {}
+	for _, t in ipairs(tracks) do
+		if t.playing then
+			out[#out + 1] = t
+		end
+	end
+	return out
+end
+local function grounded(self)
+	return self.Anchored == true
+end
+local realNew = Instance.new
+Instance.new = function(class, parent)
+	local o = realNew(class, parent)
+	if class == "Animator" or class == "Humanoid" then
+		o.LoadAnimation = loadAnimation
+		o.GetPlayingAnimationTracks = playingTracks
+	elseif class == "Part" then
+		o.IsGrounded = grounded
+	end
+	return o
+end
+
+local mouse = { UnitRay = { Origin = Vector3.new(0, 3, 5), Direction = Vector3.new(0, 0, -1) } }
+Players.LocalPlayer.GetMouse = function()
+	return mouse
+end
+
+local dummy = Instance.new("Model")
+dummy.Name = "Dummy"
+local dummyRoot = Instance.new("Part")
+dummyRoot.Name = "HumanoidRootPart"
+dummyRoot.Parent = dummy
+local dummyHum = Instance.new("Humanoid")
+dummyHum.RootPart = dummyRoot
+dummyHum.Parent = dummy
+dummy.Parent = workspace
+local floor = Instance.new("Part")
+floor.Name = "Floor"
+floor.Parent = workspace
+
+local DUMMY_AT, DUMMY_R = Vector3.new(0, 3, -10), 2.5
+workspace.Raycast = function(_, origin, dir)
+	local len = dir.Magnitude
+	if len > 1e-6 then
+		local u = dir / len
+		local along = (DUMMY_AT - origin):Dot(u)
+		if along > 0 and along < len then
+			local closest = origin + u * along
+			if (closest - DUMMY_AT).Magnitude < DUMMY_R then
+				return { Position = closest, Normal = -u, Instance = dummyRoot, Distance = along }
+			end
+		end
+	end
+	if dir.Y < 0 and origin.Y >= 0 and origin.Y + dir.Y <= 0 then
+		local t = origin.Y / -dir.Y
+		return { Position = origin + dir * t, Normal = Vector3.new(0, 1, 0), Instance = floor, Distance = t * len }
+	end
+	return nil
+end
+workspace.GetPartBoundsInBox = function()
+	return { dummyRoot }
+end
+
+genv.AtsukoEmoteWeapons = { kind = function(mesh)
+	if mesh == "111" then
+		return "gun"
+	elseif mesh == "333" then
+		return "sword"
+	end
+	return nil
+end }
+
+genv.AtsukoAlignment = {
+	match = function()
+		return nil
+	end,
+	rows = function(script, slot)
+		if slot == "bulletwords" then
+			return { { words = { "golden", "shoulder", "bullet" } } }
+		end
+		return {}
+	end,
+}
+
+local toasts, cmds, stops, ready = {}, {}, {}, 0
+genv.AtsukoHub = {
+	Notify = function(title, text)
+		toasts[#toasts + 1] = tostring(title) .. "|" .. tostring(text)
+	end,
+	Commands = { register = function(list, opts)
+		cmds[opts.short] = list
+	end },
+	OnStop = function(f)
+		stops[#stops + 1] = f
+	end,
+	AlignReady = function()
+		ready += 1
+	end,
+}
+
+local function toastHas(text)
+	for _, t in ipairs(toasts) do
+		if string.find(t, text, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function start(path, extra)
+	toasts, stops, warns, tracks = {}, {}, {}, {}
+	local api = makeApi()
+	local flung = {}
+	api.fling = function(p)
+		flung[#flung + 1] = p
+		return true
+	end
+	local w = { api = api, flung = flung }
+	w.gun = { api.hat("Rifle", "111", "222", Vector3.new(0.4, 0.9, 3.2)) }
+	w.sword = { api.hat("Blade", "333", "444", Vector3.new(0.3, 4, 0.8)) }
+	w.arm = { api.hat("Arm Hat", "555", "", Vector3.new(1, 2, 1)) }
+	w.arm[2].Part1 = api.V["Right Arm"]
+	w.arm[2].C0, w.arm[2].C1 = CFrame.new(), CFrame.new()
+	w.hair = { api.hat("Hair", "777", "", Vector3.new(1, 1, 1)) }
+	w.bullet = { api.hat("Golden Shoulder Bullet", "888", "", Vector3.new(0.4, 0.4, 0.8)) }
+	local on = true
+	w.stopped = 0
+	genv.AtsukoHatFd = {
+		reanimate = function()
+			on = true
+			return api
+		end,
+		stopreanimate = function()
+			on = false
+			w.stopped += 1
+		end,
+		isReanimated = function()
+			return on
+		end,
+	}
+	if extra then
+		extra(w, api)
+	end
+	local fn, err = loadstring(readsource(path), "=" .. path)
+	T.ok(fn ~= nil, path .. " compiles: " .. tostring(err))
+	task.spawn(function()
+		local ok, e = pcall(fn)
+		w.ended = { ok, e }
+	end)
+	env.run(0.5)
+	return w
+end
+
+local function frames(w, kind, n, vel)
+	w.api.vel = vel or Vector3.new()
+	for _ = 1, n do
+		local m = w.api.modes.default
+		if m then
+			m[kind or "idle"]()
+		end
+		env.frame()
+	end
+end
+
+local press = nil
+local function click(down)
+	if down then
+		press = { UserInputType = Enum.UserInputType.MouseButton1, UserInputState = Enum.UserInputState.Begin }
+		UIS.InputBegan:Fire(press, false)
+	else
+		press = press or { UserInputType = Enum.UserInputType.MouseButton1 }
+		press.UserInputState = Enum.UserInputState.End
+		UIS.InputEnded:Fire(press, false)
+		press = nil
+	end
+end
+
+local function key(code)
+	UIS.InputBegan:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = code, UserInputState = Enum.UserInputState.Begin }, false)
+	UIS.InputEnded:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = code, UserInputState = Enum.UserInputState.End }, false)
+end
+
+local function stopAll(w)
+	for _, f in ipairs(stops) do
+		pcall(f)
+	end
+	frames(w, "idle", 2)
+end
+
+local function noWarns(label)
+	T.eq(#warns, 0, label .. " runs without an error: " .. tostring(warns[1]))
+end
+
+local function hatWorld(w, e)
+	local j = w.api.getPartJoint(e)
+	return w.api.cframes[j.Part1] * j.C1 * j.C0:Inverse(), j
+end
+
+local function restOK(w)
+	for _, j in ipairs(w.api.joints) do
+		if j.Name == "Right Shoulder" then
+			return j.C0 == CFrame.new(1, 0.5, 0)
+		end
+	end
+	return false
+end
+
+local function cmdOf(short, id)
+	for _, c in ipairs(cmds[short] or {}) do
+		if c.id == id then
+			return c
+		end
+	end
+	return nil
+end
+
+local function playing(id)
+	for _, t in ipairs(tracks) do
+		if t.playing and string.find(t.id, id, 1, true) then
+			return t
+		end
+	end
+	return nil
+end
+
+local function fdJoint(w, name)
+	for _, j in ipairs(w.api.joints) do
+		if j.Name == name then
+			return j
+		end
+	end
+	return nil
+end
+
+math.noise = math.noise or function(x, y, z)
+	return math.sin((x or 0) * 1.7 + (y or 0) * 2.3 + (z or 0) * 3.1) * 0.5
+end
+
+math.acos = math.acos or function(x)
+	return math.pi / 2 - x - x * x * x / 6
+end
+math.asin = math.asin or function(x)
+	return x + x * x * x / 6
+end
+
+workspace.GetPartBoundsInRadius = workspace.GetPartBoundsInRadius or function()
+	return {}
+end
+
+local CollectionService = game:GetService("CollectionService")
+CollectionService.GetTagged = CollectionService.GetTagged or function()
+	return {}
+end
+
+local plainNew = Instance.new
+Instance.new = function(class, parent)
+	local o = plainNew(class, parent)
+	if class == "ParticleEmitter" then
+		o.Emit = function() end
+		o.Rate, o.TimeScale, o.Enabled = 20, 1, true
+		o.Lifetime = NumberRange.new(5, 10)
+	end
+	if class == "Attachment" then
+		o.WorldPosition = Vector3.new()
+		o.Position = Vector3.new()
+		o.CFrame = CFrame.new()
+		o.WorldCFrame = CFrame.new()
+	end
+	return o
+end
+
+local function attr(name)
+	return genv.AtsukoEnergyBlade.model:GetAttribute(name)
+end
+
+local function hold(code, seconds, w)
+	UIS.InputBegan:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = code, UserInputState = Enum.UserInputState.Begin }, false)
+	frames(w, "idle", math.floor(seconds * 60))
+	UIS.InputEnded:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = code, UserInputState = Enum.UserInputState.End }, false)
+end
+
+T.section("energy_blade: it starts on the hub's hat reanimation with the blade in hand")
+do
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	T.eq(w.ended and w.ended[1], true, "Energy Blade starts without an error: " .. tostring(w.ended and w.ended[2]))
+	local U = genv.AtsukoEnergyBlade
+	T.ok(type(U) == "table" and U.Blade ~= nil, "it publishes itself for the hub")
+	frames(w, "idle", 90)
+	noWarns("Energy Blade")
+	T.ok(toastHas("Lolbitter's Energy Blade"), "it shows its own description")
+	T.same(genv.AtsukoAlign.tabs, { "Blade" }, "one hat job, the blade")
+	local blade, bj = hatWorld(w, w.sword[1])
+	T.eq(bj.Part1, w.api.V.HumanoidRootPart, "the blade hat is in use")
+	T.ok((blade.Position - U.world["Right Arm"].Position).Magnitude < 5, "in the right hand")
+	T.ok(U.Blade.equipped, "it starts held")
+	T.ok(U.Blade.model ~= nil and U.Blade.model:FindFirstChild("Handle") ~= nil, "the real blade is built on your side")
+	T.ok(U.Blade.anim ~= nil and U.Blade.anim.Tracks["EB.Idle"] ~= nil and U.Blade.anim.Tracks["EB.Idle"].IsPlaying, "its idle animation plays")
+
+	local before = dummyHum.Health
+	click(true)
+	frames(w, "idle", 30)
+	click(false)
+	frames(w, "idle", 30)
+	noWarns("slashing")
+	T.ok(U.Blade.anim.Tracks["EB.Slash1"] ~= nil, "M1 slashes")
+	T.eq(dummyHum.Health, before, "hits never hurt anyone")
+	T.eq(#w.flung, 0, "or fling them")
+
+	key(Enum.KeyCode.F)
+	frames(w, "idle", 6)
+	T.eq(attr("CWParrying"), true, "F parries")
+	frames(w, "idle", 40)
+	T.eq(attr("CWParrying"), nil, "and the parry ends")
+
+	for _, code in ipairs({ Enum.KeyCode.X, Enum.KeyCode.G, Enum.KeyCode.T, Enum.KeyCode.Q }) do
+		key(code)
+		frames(w, "idle", 300)
+	end
+	noWarns("flourish, glory kill, finish and stomp")
+	T.eq(U.Blade.frozen, 0, "glory kill and finish let you move again")
+	T.eq(dummyHum.Health, before, "and never touch the dummy")
+
+	key(Enum.KeyCode.E)
+	frames(w, "idle", 10)
+	T.ok(U.Move.dash ~= nil, "E dashes")
+	frames(w, "idle", 60)
+	T.eq(U.Move.dash, nil, "and the dash ends")
+	noWarns("dashing")
+
+	key(Enum.KeyCode.R)
+	frames(w, "idle", 20)
+	T.eq(attr("CWEBSkillBusy"), true, "R starts Ball Slam")
+	frames(w, "idle", 600)
+	T.eq(attr("CWEBSkillBusy"), nil, "and it ends by itself")
+	noWarns("Ball Slam")
+
+	frames(w, "idle", 660)
+	hold(Enum.KeyCode.Y, 1.5, w)
+	frames(w, "idle", 400)
+	T.eq(attr("CWEBSkillBusy"), nil, "Ball Shot fires and ends")
+	noWarns("Ball Shot")
+
+	frames(w, "idle", 660)
+	hold(Enum.KeyCode.B, 2, w)
+	frames(w, "idle", 400)
+	T.eq(attr("CWEBSkillBusy"), nil, "Thunder Strikes ends after you let go")
+	noWarns("Thunder Strikes")
+
+	frames(w, "idle", 660)
+	hold(Enum.KeyCode.V, 1.5, w)
+	frames(w, "idle", 400)
+	T.eq(attr("CWEBSkillBusy"), nil, "Zig Zag ends")
+	noWarns("Zig Zag")
+	T.eq(dummyHum.Health, before, "skills never hurt anyone either")
+
+	key(Enum.KeyCode.One)
+	frames(w, "idle", 30)
+	T.eq(U.Blade.equipped, false, "1 puts the blade away")
+	key(Enum.KeyCode.One)
+	frames(w, "idle", 30)
+	T.eq(U.Blade.equipped, true, "and takes it out again")
+
+	local model = U.Blade.model
+	stopAll(w)
+	T.ok(model.Parent == nil, "stopping removes the blade")
+	noWarns("stopping")
+end

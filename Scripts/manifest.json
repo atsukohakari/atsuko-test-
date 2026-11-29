@@ -228,6 +228,17 @@
         "STEVETHEREALONE"
       ]
     },
+    "Scripts/Hat/EnergyBlade.lua": {
+      "name": "Energy Blade",
+      "kind": "hat",
+      "reanim": [
+        "atsuko",
+        "fdless"
+      ],
+      "credit": [
+        "Lolbitter"
+      ]
+    },
     "Scripts/Hat/R6.lua": {
       "name": "R6",
       "kind": "hat",
