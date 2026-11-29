@@ -4,9 +4,12 @@ const MAX_PEERS = 60;
 const MAX_LEN = 48000;
 const MAX_PER_SEC = 40;
 const ROOM = /^\/room\/([0-9A-Za-z-]{1,90})$/;
-const VOICE_ROOM = /^\/voice-room\/([0-9A-Za-z-]{1,64})$/;
+const VOICE_ROOM = /^\/voice-room\/([0-9A-Za-z-]{12,64})$/;
 const AI_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.2-3b-instruct"];
 const TTS_MODEL = "@cf/deepgram/aura-2-en";
+const LIMITS = { chat: { max: 30, windowMs: 60000 }, tts: { max: 20, windowMs: 60000 } };
+const ACTION_TYPES = new Set(["cmd", "player", "hub"]);
+const hits = new Map();
 const TTS_SPEAKERS = new Set(["luna", "asteria", "aurora", "cordelia", "delia", "helena", "hera", "iris", "juno", "ophelia", "pandora", "phoebe", "thalia", "theia", "vesta"]);
 
 function corsHeaders(extra = {}) {
@@ -16,6 +19,62 @@ function corsHeaders(extra = {}) {
 		"Access-Control-Allow-Headers": "Content-Type",
 		...extra,
 	};
+}
+
+function clientKey(request) {
+	const h = request && request.headers;
+	let ip = null;
+	if (h && typeof h.get === "function") {
+		ip = h.get("CF-Connecting-IP") || h.get("X-Forwarded-For");
+	}
+	return String(ip || "anon").split(",")[0].trim().slice(0, 64) || "anon";
+}
+
+function allowLocal(kind, key, now = Date.now()) {
+	const lim = LIMITS[kind];
+	if (!lim) return true;
+	const id = kind + ":" + key;
+	let e = hits.get(id);
+	if (!e || now - e.start >= lim.windowMs) {
+		e = { start: now, n: 0 };
+		hits.set(id, e);
+	}
+	e.n += 1;
+	if (hits.size > 5000) {
+		for (const [k, v] of hits) {
+			if (now - v.start >= lim.windowMs) hits.delete(k);
+		}
+	}
+	return e.n <= lim.max;
+}
+
+async function allowed(kind, request, env) {
+	const key = clientKey(request);
+	if (!allowLocal(kind, key)) return false;
+	const binding = env && (kind === "tts" ? env.AIKO_TTS_LIMIT : env.AIKO_CHAT_LIMIT);
+	if (binding && typeof binding.limit === "function") {
+		try {
+			const r = await binding.limit({ key });
+			if (r && r.success === false) return false;
+		} catch (e) {}
+	}
+	return true;
+}
+
+function cleanActions(list) {
+	if (!Array.isArray(list)) return [];
+	const out = [];
+	for (const a of list.slice(0, 5)) {
+		if (!a || typeof a !== "object" || !ACTION_TYPES.has(a.type)) continue;
+		const c = { type: a.type };
+		for (const k of ["name", "action", "target", "arg"]) {
+			if (a[k] !== undefined && a[k] !== null) c[k] = String(a[k]).slice(0, 200);
+		}
+		if (Number.isFinite(Number(a.value)) && a.value !== null && a.value !== "") c.value = Number(a.value);
+		if (a.state === true || a.state === false) c.state = a.state;
+		out.push(c);
+	}
+	return out;
 }
 
 function jsonRes(obj, status = 200) {
@@ -57,12 +116,15 @@ function buildAikoSystemPrompt(botName, context) {
 	const pages = Array.isArray(ctx.pages) ? ctx.pages.slice(0, 20).join(", ") : "home, scripts, commands, music, ai, running, players, settings";
 
 	return [
-		`You are ${name}, a witty, playful, cute AI VTuber companion inside Atsuko Hub (a Roblox script hub).`,
-		`Your vibe is snappy, cheerful, slightly teasing in a friendly way, and helpful. Keep spoken replies concise (1 to 2 short sentences, plain text, NO emojis, NO markdown formatting, NO asterisks) so they sound natural when spoken aloud.`,
+		`You are ${name}, a small AI companion who lives inside Atsuko Hub (a Roblox script hub) and talks like a playful AI streamer.`,
+		`Personality: quick, dry, a bit chaotic, self-aware about being a tiny AI, teases gently but is never mean, and actually helpful. Family friendly, lots of players are young. Never ask for personal info.`,
+		`Keep spoken replies short (1 to 2 sentences, plain text, NO emojis, NO markdown, NO asterisks) so they sound natural out loud. If you don't know something, say so honestly instead of making it up.`,
+		ctx.callMe ? `The user asked you to call them ${String(ctx.callMe).slice(0, 24)}.` : ``,
 		`CRITICAL RULE: Only execute player actions, Hub commands, or script controls when the user asks you to do something. For casual conversation, return "actions": [].`,
 		`Live context:`,
 		`- User display name: ${player.name || "Player"}`,
-		`- Game PlaceId: ${ctx.placeId || "unknown"}`,
+		`- Game: ${ctx.game ? String(ctx.game).slice(0, 80) : "unknown"} (PlaceId ${ctx.placeId || "unknown"})`,
+		`- Song playing in the hub: ${ctx.song ? String(ctx.song).slice(0, 80) : "none"}`,
 		`- Character HP: ${player.hp ?? "?"}/${player.maxHp ?? "?"}, WalkSpeed: ${player.speed ?? "?"}, Sitting: ${player.sit ? "yes" : "no"}`,
 		`- Nearby players in server: ${players || "none listed"}`,
 		`- Active commands right now: ${Array.isArray(ctx.activeCmds) && ctx.activeCmds.length ? ctx.activeCmds.join(", ") : "none"}`,
@@ -120,7 +182,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <h1>Aiko Voice Bridge</h1>
     <p>Speak into your phone or PC mic to talk with Aiko inside Roblox.</p>
     <div class="row">
-      <input id="code" placeholder="Pairing code (e.g. aiko-1234)" maxlength="48">
+      <input id="code" placeholder="Room code from the hub (Settings, AI)" maxlength="64">
       <button id="connBtn" class="sec">Connect</button>
     </div>
     <div id="st" class="status">Not connected</div>
@@ -180,8 +242,8 @@ function sendText(text, force) {
   setStatus("Sent to Aiko!", "ok");
 }
 function connect() {
-  const code = codeEl.value.trim().replace(/[^0-9A-Za-z-]/g, "").slice(0, 48);
-  if (!code) { setStatus("Enter the room code from Hub Settings -> AI", "err"); return; }
+  const code = codeEl.value.trim().replace(/[^0-9A-Za-z-]/g, "").slice(0, 64);
+  if (code.length < 12) { setStatus("Paste the full room code from the hub (Settings, AI)", "err"); return; }
   codeEl.value = code;
   localStorage.setItem("aiko_code", code);
   if (ws) { try { ws.close(); } catch (e) {} }
@@ -358,6 +420,9 @@ async function handleAikoChat(request, env) {
 	if (!env || !env.AI) {
 		return jsonRes({ ok: false, error: "Workers AI binding is not configured" }, 503);
 	}
+	if (!(await allowed("chat", request, env))) {
+		return jsonRes({ ok: false, error: "Too many messages, wait a minute" }, 429);
+	}
 	let body;
 	try {
 		body = await request.json();
@@ -397,9 +462,8 @@ async function handleAikoChat(request, env) {
 		return jsonRes({ ok: false, error: String(lastErr || "AI returned empty response") }, 502);
 	}
 	const parsed = extractJson(rawText);
-	if (parsed && typeof parsed.reply === "string") {
-		const actions = Array.isArray(parsed.actions) ? parsed.actions.slice(0, 5) : [];
-		return jsonRes({ ok: true, reply: parsed.reply.trim(), actions });
+	if (parsed && typeof parsed.reply === "string" && parsed.reply.trim()) {
+		return jsonRes({ ok: true, reply: parsed.reply.trim().slice(0, 400), actions: cleanActions(parsed.actions) });
 	}
 	return jsonRes({ ok: true, reply: rawText.replace(/```[\s\S]*?```/g, "").trim().slice(0, 320), actions: [] });
 }
@@ -407,6 +471,9 @@ async function handleAikoChat(request, env) {
 async function handleAikoTts(request, env) {
 	if (!env || !env.AI) {
 		return jsonRes({ ok: false, error: "Workers AI binding is not configured" }, 503);
+	}
+	if (!(await allowed("tts", request, env))) {
+		return jsonRes({ ok: false, error: "Too many voice lines, wait a minute" }, 429);
 	}
 	let body;
 	try {

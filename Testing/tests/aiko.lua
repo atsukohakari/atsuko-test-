@@ -1,87 +1,393 @@
 local World = loadmodule("Testing/mocks/rbx_world.lua")
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
+local Brain = loadmodule("Hub/modules/aiko_brain.lua")
 local Aiko = loadmodule("Hub/modules/aiko.lua")
 
-T.section("aiko: wake word parsing")
+local function brainWorld()
+	return {
+		me = { name = "Kai", hp = 80, maxHp = 100, speed = 16, jump = 50 },
+		people = { { name = "bobby123", display = "Bob" }, { name = "xXSlayerXx", display = "Slayer" } },
+		cmds = {
+			{ id = "fly", kind = "toggle", name = "Fly", offNames = { "unfly" }, usage = "fly [speed]" },
+			{ id = "noclip", kind = "toggle", name = "Noclip", offNames = { "clip", "unnoclip" } },
+			{ id = "speed", kind = "toggle", name = "Speed", aliases = { "ws", "walkspeed" }, offNames = { "unspeed" } },
+			{ id = "jump", kind = "toggle", name = "Jump power", aliases = { "jp" }, offNames = { "unjump" } },
+			{ id = "esp", kind = "toggle", name = "ESP", offNames = { "unesp" } },
+			{ id = "nofog", kind = "toggle", name = "No fog", offNames = { "fog", "unnofog" } },
+			{ id = "follow", kind = "toggle", name = "Follow", needsPlayer = true, offNames = { "unfollow" } },
+			{ id = "goto", kind = "action", name = "Go to player", needsPlayer = true, aliases = { "to", "tp", "teleport" } },
+			{ id = "serverhop", kind = "action", name = "Server hop", aliases = { "shop", "hop" } },
+			{ id = "play", kind = "action", name = "Play music", aliases = { "music", "song" } },
+		},
+		on = {},
+		scripts = { { name = "AK47" }, { name = "Ban Hammer" } },
+		game = "Natural Disaster Survival",
+		song = "Snowfall",
+		playing = true,
+		tools = { "Sword" },
+		prefix = ";",
+	}
+end
+
+local function newBrain()
+	local n = 0
+	return Brain.new({ rand = function(a, b)
+		n = n + 1
+		return a + (n % (b - a + 1))
+	end, now = function()
+		return n
+	end })
+end
+
+T.section("aiko_brain: commands she understands on her own")
+do
+	local b, w = newBrain(), brainWorld()
+	local _, a = b:think("can you make me fly", w)
+	T.same(a, { { type = "cmd", name = "fly", state = true } }, "make me fly turns fly on")
+	_, a = b:think("turn it off", w)
+	T.same(a, { { type = "cmd", name = "fly", state = false } }, "turn it off remembers it was fly")
+	_, a = b:think("please turn on esp for me", w)
+	T.eq(a[1].name, "esp", "polite words don't get in the way")
+	_, a = b:think("disable esp", w)
+	T.eq(a[1].state, false, "disable turns it off")
+	_, a = b:think("no fog", w)
+	T.eq(a[1].state, true, "no fog is a command, not a no")
+	_, a = b:think("speed 50", w)
+	T.same(a, { { type = "cmd", name = "speed", arg = "50", state = true } }, "speed uses the hub's speed command so the game can't undo it")
+	local r
+	r, a = b:think("faster", w)
+	T.eq(a[1].arg, "66", "faster goes up from the last speed")
+	_, a = b:think("jump", w)
+	T.same(a, { { type = "player", action = "jump" } }, "jump alone just jumps")
+	_, a = b:think("jump power 120", w)
+	T.eq(a[1].name, "jump", "jump power with a number sets jump power")
+	_, a = b:think("server hop", w)
+	T.eq(a[1].name, "serverhop", "server hop isn't a jump")
+	_, a = b:think("fly and noclip", w)
+	T.eq(#a, 2, "two things at once")
+	T.eq(a[2].name, "noclip")
+	_, a = b:think("again", w)
+	T.eq(#a, 2, "again repeats the last thing")
+	r, a = b:think("say hello everyone!", w)
+	T.eq(a[1].action, "say")
+	T.eq(a[1].target, "hello everyone!", "say keeps the words exactly")
+end
+
+T.section("aiko_brain: people, pages, music and scripts")
+do
+	local b, w = newBrain(), brainWorld()
+	local r, a = b:think("follow bob", w)
+	T.same(a, { { type = "cmd", name = "follow", arg = "bobby123", state = true } }, "follow finds Bob by display name")
+	T.ok(string.find(r, "Bob", 1, true) ~= nil, "and says his name: " .. r)
+	_, a = b:think("turn it off", w)
+	T.same(a, { { type = "cmd", name = "follow", state = false } }, "turn it off stops following")
+	_, a = b:think("teleport me to him", w)
+	T.eq(a[1].arg, "bobby123", "him means the last person")
+	r, a = b:think("tp to nobody", w)
+	T.eq(#a, 0, "no one called that, nothing happens")
+	T.ok(string.find(r, "nobody", 1, true) ~= nil, "and she says so: " .. r)
+	_, a = b:think("go to settings", w)
+	T.same(a, { { type = "hub", action = "page", target = "settings" } }, "go to settings opens the page, it doesn't walk")
+	_, a = b:think("open music", w)
+	T.eq(a[1].target, "player", "music is the player page")
+	_, a = b:think("run ban hammer", w)
+	T.same(a, { { type = "hub", action = "run_script", target = "Ban Hammer" } })
+	r, a = b:think("run the xyz script", w)
+	T.eq(#a, 0, "a script that isn't there doesn't run")
+	_, a = b:think("play snowfall", w)
+	T.same(a, { { type = "cmd", name = "play", arg = "snowfall", state = true } })
+	_, a = b:think("skip song", w)
+	T.eq(a[1].target, "next")
+	r = b:think("what song is this", w)
+	T.eq(r, "This is Snowfall.")
+end
+
+T.section("aiko_brain: she talks, remembers and is honest")
+do
+	local b, w = newBrain(), brainWorld()
+	local r, a, tag = b:think("hello", w)
+	T.eq(tag, "first", "the first hello introduces her")
+	T.eq(#a, 0, "chatting does nothing in the game")
+	r, a, tag = b:think("hello", w)
+	T.eq(tag, "greet", "after that it's a normal hello")
+	r = b:think("call me Kai-chan", w)
+	T.ok(string.find(r, "Kai-chan", 1, true) ~= nil, "she keeps your capitals: " .. r)
+	r = b:think("whats my name", w)
+	T.ok(string.find(r, "Kai-chan", 1, true) ~= nil, "and remembers it")
+	local j1 = b:think("tell me a joke", w)
+	local j2 = b:think("tell me a joke", w)
+	T.ok(j1 ~= j2, "no same joke twice in a row")
+	r, a = b:think("how much hp do i have", w)
+	T.eq(r, "You're at 80 out of 100 HP.")
+	r = b:think("who is here", w)
+	T.eq(r, "2 other people here: Bob and Slayer.")
+	r = b:think("what game is this", w)
+	T.eq(r, "You're in Natural Disaster Survival.")
+	r, a, tag = b:think("how do i fly", w)
+	T.eq(tag, "how", "a question about a command explains it")
+	T.eq(#a, 0, "and doesn't just do it")
+	r, a, tag = b:think("i love esp so much", w)
+	T.eq(#a, 0, "talking about a command isn't asking for it")
+	r, a, tag = b:think("what is the capital of france", w)
+	T.eq(tag, "unknown", "she doesn't make things up")
+	r, a, tag = b:think("write me a fly script", w)
+	T.eq(tag, "script", "she says scripts need a bigger brain")
+	T.eq(#a, 0)
+	r, a, tag = b:think("", w)
+	T.eq(tag, "wake")
+	T.ok(#b:history() > 0, "she keeps the last few messages")
+	T.ok(#b:history() <= Brain.MAX_TURNS)
+	for _, cat in ipairs({ "joke", "greet", "unknown", "fail", "died" }) do
+		T.ok(#Brain.LINES[cat] >= 3, cat .. " has a few ways to say it")
+	end
+	for cat, lines in pairs(Brain.LINES) do
+		for _, line in ipairs(lines) do
+			T.ok(not string.find(line, "[\128-\255]"), "plain text only in " .. cat)
+		end
+	end
+end
+
+T.section("aiko_brain: reactions wait between each other")
+do
+	local t = 0
+	local b = Brain.new({ now = function()
+		return t
+	end })
+	local w = brainWorld()
+	w.me.hp = 12
+	local line = b:react("low_hp", w)
+	T.ok(line ~= nil and line ~= "", "low health gets a line")
+	T.eq(b:react("low_hp", w), nil, "not again right away")
+	t = Brain.COOLDOWN.low_hp + 1
+	T.ok(b:react("low_hp", w) ~= nil, "but again later")
+	T.ok(b:react("died", w) ~= nil)
+	T.eq(b:react("nonsense", w), nil, "unknown events are ignored")
+end
+
+local function fakeCtx(opts)
+	opts = opts or {}
+	local Http = game:GetService("HttpService")
+	local LP = game:GetService("Players").LocalPlayer
+	local ran = {}
+	local S = { prefix = ";", voiceBeta = true, voiceSpeak = false, voicePitch = 1.14, voiceWake = true, voiceRoom = opts.room or "", relayUrl = opts.relay or "", sfxVolume = 0.5 }
+	local saved = 0
+	local files = {}
+	local pageTarget
+	local requests = {}
+	local ctx = {
+		Core = {
+			LOCAL_DIR = "Atsuko Hub",
+			Dispatch = { handle = function(self, line)
+				ran[#ran + 1] = line
+				if opts.refuse then return false end
+				return true
+			end },
+			SoundService = game:GetService("SoundService"),
+			OWN_SOUNDS = {},
+		},
+		AikoBrain = Brain,
+		S = S,
+		LP = LP,
+		Players = game:GetService("Players"),
+		Cmd = {
+			list = { { id = "fly", kind = "toggle", name = "Fly" }, { id = "noclip", kind = "toggle", name = "Noclip" } },
+			by = { fly = { id = "fly", kind = "toggle" }, noclip = { id = "noclip", kind = "toggle" } },
+			on = {},
+		},
+		Repo = { entries = { { name = "AK47", path = "Scripts/Hat/AK47.lua" } } },
+		Panel = { show = function() end, go = function(id) pageTarget = id end },
+		FS = { read = function(p) return files[p] end, write = function(p, d) files[p] = d return true end },
+		jsonEncode = function(v) return Http:JSONEncode(v) end,
+		jsonDecode = function(s)
+			local ok, v = pcall(function() return Http:JSONDecode(s) end)
+			return ok and v or nil
+		end,
+		saveSettings = function() saved = saved + 1 end,
+		notify = function() end,
+		Net = { request = function(method, url, headers, body)
+			requests[#requests + 1] = { method = method, url = url, body = body }
+			if opts.cloud then return opts.cloud(url, body) end
+			return 0, "offline"
+		end },
+	}
+	return ctx, { ran = ran, saved = function() return saved end, files = files, page = function() return pageTarget end, requests = requests }
+end
+
+T.section("aiko: the mic room code can't be guessed")
+do
+	World.install({})
+	local ctx, got = fakeCtx({ room = "aiko-1234" })
+	Aiko.init(ctx)
+	local code = Aiko.ensureRoom()
+	T.ok(code ~= "aiko-1234", "an old four digit code is replaced: " .. tostring(code))
+	T.ok(#code >= 20, "the new one is long")
+	T.ok(string.match(code, "^aiko%-%x+$") ~= nil, "letters and numbers only")
+	T.eq(ctx.S.voiceRoom, code, "and it's saved")
+	T.ok(got.saved() >= 1)
+	T.eq(Aiko.ensureRoom(), code, "it stays the same after that")
+	local fresh = Aiko.ensureRoom(true)
+	T.ok(fresh ~= code, "a new one can be made on purpose")
+	T.eq(Aiko.weakRoom("aiko-0042"), true)
+	T.eq(Aiko.weakRoom("short"), true)
+	T.eq(Aiko.weakRoom("my-own-long-room-code"), false, "a long code you picked is kept")
+	Aiko.destroy()
+end
+
+T.section("aiko: wake word and chat")
 do
 	T.eq(Aiko.parseWake("hey aiko make me fly"), "make me fly", "hey aiko")
 	T.eq(Aiko.parseWake("Aiko, jump"), "jump", "aiko comma")
 	T.eq(Aiko.parseWake("hey ai open music"), "open music", "hey ai")
 	T.eq(Aiko.parseWake("aiko"), "", "bare aiko")
-	T.eq(Aiko.parseWake("hey aiko"), "", "bare hey aiko")
+	T.eq(Aiko.parseWake("hey aiko!"), "", "bare hey aiko with a mark")
 	T.eq(Aiko.parseWake("hello everyone"), nil, "normal chat ignored")
 	T.eq(Aiko.parseWake("aikoism is cool"), nil, "word starting with aiko ignored")
-end
-
-T.section("aiko: local intent engine and player control")
-do
-	local env = World.install({})
-	local Http = game:GetService("HttpService")
-	local LP = game:GetService("Players").LocalPlayer
-	local ran = {}
-	local S = { prefix = ";", voiceBeta = true, voiceSpeak = true, voicePitch = 1.14, voiceWake = true, voiceRoom = "", relayUrl = "", sfxVolume = 0.5 }
-	local fakeCore = {
-		LOCAL_DIR = "Atsuko Hub",
-		Dispatch = {
-			handle = function(self, line)
-				ran[#ran + 1] = line
-				return true
-			end,
-		},
-		Relay = { url = function() return nil end },
-		SoundService = game:GetService("SoundService"),
-		OWN_SOUNDS = {},
-	}
-	local pageTarget
-	Aiko.init({
-		Core = fakeCore,
-		S = S,
-		LP = LP,
-		Players = game:GetService("Players"),
-		Cmd = { list = { { id = "fly", kind = "toggle" }, { id = "noclip", kind = "toggle" } }, active = {} },
-		Repo = { entries = { { name = "AK47", path = "Scripts/Hat/AK47.lua" } } },
-		Panel = { show = function() end, go = function(id) pageTarget = id end },
-		jsonEncode = function(v) return Http:JSONEncode(v) end,
-		jsonDecode = function(s) return Http:JSONDecode(s) end,
-		saveSettings = function() end,
-	})
-
-	local r1, a1 = Aiko.localThink("can you make me fly")
-	T.ok(type(r1) == "string" and #r1 > 0, "reply text present")
-	T.eq(a1[1].type, "cmd", "fly command matched")
-	T.eq(a1[1].name, "fly", "fly id")
-	T.eq(Aiko.execActions(a1), 1, "execActions ran fly")
-	T.eq(ran[1], ";fly", "dispatched ;fly")
-
-	local _, a2 = Aiko.localThink("turn it off")
-	T.eq(a2[1].name, "fly", "remembers last command")
-	T.eq(a2[1].state, false, "turns it off")
-
-	local _, a3 = Aiko.localThink("set speed to 85")
-	T.eq(a3[1].type, "player", "player speed matched")
-	T.eq(Aiko.execActions(a3), 1, "speed action ran")
-	local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-	T.eq(hum.WalkSpeed, 85, "walkspeed updated on humanoid")
-
-	local _, a4 = Aiko.localThink("sit down")
-	T.eq(Aiko.execActions(a4), 1, "sit ran")
-	T.eq(hum.Sit, true, "humanoid sitting")
-
-	local _, a5 = Aiko.localThink("open music")
-	T.eq(Aiko.execActions(a5), 1, "page switch ran")
-	T.eq(pageTarget, "music", "switched to music page")
-
+	World.install({})
+	local ctx = fakeCtx()
+	Aiko.init(ctx)
+	T.eq(Aiko.claims("hey aiko jump"), true, "she claims her own messages")
+	T.eq(Aiko.claims("hello"), false)
+	ctx.S.voiceWake = false
+	T.eq(Aiko.claims("hey aiko jump"), false, "not when the wake word is off")
+	ctx.S.voiceWake = true
+	ctx.S.voiceBeta = false
+	T.eq(Aiko.claims("hey aiko jump"), false, "or when the voice feature is off")
+	T.eq(Aiko.handleChat("hey aiko jump"), false)
+	ctx.S.voiceBeta = true
 	T.eq(Aiko.handleChat("hello world"), false, "normal chat ignored")
 	T.eq(Aiko.handleChat("hey aiko jump"), true, "wake chat handled")
 	Aiko.destroy()
 end
 
-T.section("aiko: Voice Feature (beta) toggle in Settings -> AI")
+T.section("aiko: she does it herself, and says when it fails")
+do
+	World.install({})
+	local ctx, got = fakeCtx()
+	Aiko.init(ctx)
+	local reply, actions, via, ran = Aiko.reply("make me fly")
+	T.eq(via, "local", "a command never needs the internet")
+	T.eq(ran, 1)
+	T.eq(got.ran[1], ";fly", "dispatched ;fly")
+	reply, actions, via, ran = Aiko.reply("turn it off")
+	T.eq(got.ran[2], ";unfly", "and off again")
+	reply, actions, via, ran = Aiko.reply("set speed to 85")
+	local hum = game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	T.eq(hum.WalkSpeed, 85, "without a speed command she sets it on your humanoid")
+	reply, actions, via, ran = Aiko.reply("sit down")
+	T.eq(hum.Sit, true, "humanoid sitting")
+	Aiko.reply("open music")
+	T.eq(got.page(), "player", "switched to the music page")
+	T.eq(#got.requests, 0, "with no Relay nothing is sent anywhere")
+	Aiko.destroy()
+
+	World.install({})
+	local ctx2 = fakeCtx({ refuse = true })
+	Aiko.init(ctx2)
+	reply, actions, via, ran = Aiko.reply("noclip")
+	T.eq(ran, 0, "the hub said no")
+	local honest = false
+	for _, line in ipairs(Brain.LINES.fail) do
+		if line == reply then honest = true end
+	end
+	T.ok(honest, "so she says it didn't work: " .. tostring(reply))
+	Aiko.destroy()
+end
+
+T.section("aiko: the bigger brain answers what she can't")
+do
+	World.install({})
+	local Http = game:GetService("HttpService")
+	local asked = 0
+	local ctx, got = fakeCtx({ relay = "https://relay.test", cloud = function(url, body)
+		if string.find(url, "/aiko/chat", 1, true) then
+			asked = asked + 1
+			local sent = Http:JSONDecode(body)
+			T.ok(type(sent.history) == "table", "she sends what you talked about")
+			T.ok(type(sent.context) == "table" and sent.context.player ~= nil, "and what's going on in the game")
+			return 200, Http:JSONEncode({ ok = true, reply = "Paris. Even I know that one.", actions = { { type = "evil" }, { type = "cmd", name = "noclip", state = true } } })
+		end
+		return 0, "offline"
+	end })
+	Aiko.init(ctx)
+	local reply, actions, via = Aiko.reply("what is the capital of france")
+	T.eq(via, "cloud")
+	T.eq(reply, "Paris. Even I know that one.")
+	T.eq(#actions, 1, "only real actions are kept")
+	T.eq(got.ran[1], ";noclip")
+	reply, actions, via = Aiko.reply("make me fly")
+	T.eq(via, "local", "a command is still done right here")
+	T.eq(asked, 1, "without asking the Relay")
+	ctx.S.aikoCloud = false
+	reply, actions, via = Aiko.reply("what is the capital of spain")
+	T.eq(via, "local", "with the bigger brain off she answers herself")
+	T.eq(asked, 1)
+	Aiko.destroy()
+
+	World.install({})
+	local ctx2 = fakeCtx({ relay = "https://relay.test" })
+	Aiko.init(ctx2)
+	reply, actions, via = Aiko.reply("what is the capital of france")
+	T.eq(via, "local", "when the Relay is down she still answers")
+	T.ok(type(reply) == "string" and reply ~= "")
+	Aiko.destroy()
+end
+
+T.section("aiko: she remembers your name between games")
+do
+	World.install({})
+	local ctx, got = fakeCtx()
+	Aiko.init(ctx)
+	Aiko.reply("call me Kai")
+	Aiko.destroy()
+	local saved = got.files["Atsuko Hub/aiko.json"]
+	T.ok(type(saved) == "string" and string.find(saved, "Kai", 1, true) ~= nil, "saved in aiko.json")
+	local ctx2 = fakeCtx()
+	ctx2.FS = ctx.FS
+	Aiko.init(ctx2)
+	local reply = Aiko.reply("whats my name")
+	T.ok(string.find(reply, "Kai", 1, true) ~= nil, "and knows it next time: " .. tostring(reply))
+	Aiko.destroy()
+end
+
+T.section("aiko: she ignores what she said herself")
+do
+	World.install({})
+	local ctx = fakeCtx()
+	Aiko.init(ctx)
+	Aiko.execPlayer({ action = "say", target = "aiko is the best" })
+	T.eq(Aiko.handleChat("aiko is the best"), true, "her own chat line is swallowed, not answered")
+	Aiko.destroy()
+end
+
+T.section("aiko: reactions only with the voice feature on")
+do
+	World.install({})
+	local ctx = fakeCtx()
+	local said = {}
+	ctx.notify = function(title, text)
+		said[#said + 1] = text
+	end
+	Aiko.init(ctx)
+	ctx.S.voiceBeta = false
+	T.eq(Aiko.react("died"), nil, "off means quiet")
+	ctx.S.voiceBeta = true
+	ctx.S.aikoReact = false
+	T.eq(Aiko.react("died"), nil, "and reacting can be turned off by itself")
+	ctx.S.aikoReact = true
+	T.ok(Aiko.react("died") ~= nil, "on, she says something")
+	T.eq(#said, 1, "on the island")
+	Aiko.destroy()
+end
+
+T.section("aiko: Voice Feature (beta) in Settings, AI")
 do
 	local env = Runner.boot({ seconds = 6 })
-	local hub = env.hub
+	local hub, core = env.hub, env.core
 	local S = hub.S
 	T.eq(S.voiceBeta, false, "voiceBeta is off by default")
+	T.eq(S.aikoReact, true, "reactions default on")
+	T.eq(S.aikoCloud, true, "the bigger brain defaults on")
+	T.eq(core.AI_NAME, "Aiko", "the AI is called Aiko")
 	hub.Panel.show("settings")
 	env.run(1)
 	hub.Panel.setTab(hub.Pages.settings, 3)
@@ -94,16 +400,45 @@ do
 			break
 		end
 	end
-	T.ok(found ~= nil, "Settings -> AI has Voice Feature (beta)")
+	T.ok(found ~= nil, "Settings, AI has Voice Feature (beta)")
 	local btn = found
 	while btn and not btn:IsA("TextButton") do
 		btn = btn.Parent
 	end
 	T.ok(btn ~= nil, "Voice Feature toggle row exists")
 	btn.Activated:Fire()
-	env.run(0.3)
+	env.run(0.5)
 	T.eq(S.voiceBeta, true, "tapping enables Voice Feature (beta)")
+	T.ok(core.Aiko ~= nil, "Aiko is loaded")
+	T.ok(core.Aiko and core.Aiko.brain() ~= nil, "with her own brain")
+	T.ok(#S.voiceRoom >= 20, "a long room code is made: " .. tostring(S.voiceRoom))
 	btn.Activated:Fire()
 	env.run(0.3)
 	T.eq(S.voiceBeta, false, "tapping again disables Voice Feature (beta)")
+end
+
+T.section("aiko: the AI page talks with Aiko's own brain, no key needed")
+do
+	local env = Runner.boot({ seconds = 6 })
+	local hub, core = env.hub, env.core
+	local before = #env.errors
+	hub.Panel.go("ai")
+	env.run(2)
+	local api = hub.Pages.ai and hub.Pages.ai.api
+	T.ok(api ~= nil, "the AI page loads")
+	if api then
+		T.eq(api.cfg.provider, "aiko", "Aiko is the default")
+		T.eq(api.name(), "Aiko", "and that's her name")
+		T.eq(api.ready(), true, "ready without a key")
+		api.send("make me fly")
+		env.run(1.5)
+		local last = api.msgs[#api.msgs]
+		T.eq(last and last.role, "assistant", "she answered: " .. tostring(last and last.content))
+		T.ok(core.ctx.Cmd.on.fly ~= nil, "and fly is really on")
+		api.send("tell me a joke")
+		env.run(1.5)
+		last = api.msgs[#api.msgs]
+		T.eq(last and last.role, "assistant", "she chats too")
+	end
+	T.eq(#env.errors, before, "no errors: " .. table.concat(env.errors, " / "))
 end

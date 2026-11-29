@@ -3,6 +3,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local Core = {}
 Core.SELF = SELF_CHUNK
 Core.OWNER_TAG = "Atsuko Hakari"
+Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
 local HUB_VERSION = "1.6.1"
@@ -752,6 +753,8 @@ local DEFAULTS = {
 	voicePitch = 1.14,
 	voiceWake = true,
 	voiceRoom = "",
+	aikoReact = true,
+	aikoCloud = true,
 }
 Core.QUICK_DEFAULT = { "fly", "noclip", "infjump", "fullbright" }
 local FONT_SETS = {
@@ -997,6 +1000,8 @@ function Core.normalizeSettings()
 	if type(S.voiceBeta) ~= "boolean" then S.voiceBeta = false end
 	if type(S.voiceSpeak) ~= "boolean" then S.voiceSpeak = true end
 	if type(S.voiceWake) ~= "boolean" then S.voiceWake = true end
+	if type(S.aikoReact) ~= "boolean" then S.aikoReact = true end
+	if type(S.aikoCloud) ~= "boolean" then S.aikoCloud = true end
 	S.voicePitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
 	if type(S.voiceRoom) ~= "string" then S.voiceRoom = "" end
 	S.voiceRoom = string.sub(string.gsub(S.voiceRoom, "[^%w%-]", ""), 1, 48)
@@ -14898,6 +14903,12 @@ function Core.aiContext()
 		LP = LP,
 		UserInputService = UserInputService,
 		ownerName = Core.OWNER_TAG,
+		aiName = Core.AI_NAME,
+		aiko = function() return Core.aiko() end,
+		openVoice = function()
+			Panel.go("settings")
+			if Pages.settings then Panel.setTab(Pages.settings, 3) end
+		end,
 		aiPicUrl = HOME_REPO .. HUB_DIR .. "/ai.png",
 		asset = function(path)
 			if not X.getcustomasset then return nil end
@@ -18428,6 +18439,10 @@ do
 			root = game,
 			dispatch = function() return Core.Dispatch end,
 			defer = function(f) task.defer(f) end,
+			claim = function(text) return Core.Aiko ~= nil and Core.Aiko.claims ~= nil and Core.Aiko.claims(text) end,
+			take = function(text)
+				if Core.Aiko and Core.Aiko.handleChat then Core.Aiko.handleChat(text) end
+			end,
 		})
 		Core.Boot.done("hook:chat")
 		if not ok or type(state) ~= "table" then
@@ -20397,13 +20412,13 @@ do
 	end, { lines = 6, raw = true })
 	Ctl.note(v, 3, "Your personal preferences go with every message you send the AI, like custom instructions. Keep passwords and private stuff out of them.")
 	section(v, "The AI", 4)
-	inputs[2] = Ctl.input(v, 5, "Its name", Core.OWNER_TAG, function() return str("botName") end, function(x)
+	inputs[2] = Ctl.input(v, 5, "Its name", Core.AI_NAME, function() return str("botName") end, function(x)
 		setTo("botName", cutTo(Util.trim((string.gsub(x, "%c", " "))), 24), "Name saved")
 	end)
 	inputs[3] = Ctl.input(v, 6, "Its picture", "Roblox image ID or a picture link", function() return str("botPic") end, function(x)
 		setTo("botPic", x, "Picture saved")
 	end)
-	Ctl.note(v, 7, "Leave the name empty for " .. Core.OWNER_TAG .. " and the picture empty for the first one.")
+	Ctl.note(v, 7, "Leave the name empty for " .. Core.AI_NAME .. " and the picture empty for the first one.")
 	Ctl.action(v, 8, "More AI settings", "sliders-horizontal", false, function()
 		if AIPage.api and AIPage.api.toggleSettings then
 			Panel.go("ai")
@@ -20421,61 +20436,78 @@ do
 		if A and A.status then
 			voiceNote.Text = select(1, A.status())
 		else
-			voiceNote.Text = S.voiceBeta and "Loading Aiko..." or "Off"
+			voiceNote.Text = S.voiceBeta and "Waking Aiko up..." or "Off"
 		end
 	end
-	reg(Ctl.toggle(v, 12, "Voice Feature (beta)", "Let Aiko control your player and the hub from anywhere", function() return S.voiceBeta end, function(x)
-		S.voiceBeta = x
+	local function aikoSet(field, x)
+		S[field] = x
 		saveSettings()
+	end
+	reg(Ctl.toggle(v, 12, "Voice Feature (beta)", "Talk to Aiko from chat, the command bar or your phone", function() return S.voiceBeta end, function(x)
+		aikoSet("voiceBeta", x)
 		local A = Core.aiko and Core.aiko()
 		if A and A.syncVoice then pcall(A.syncVoice) end
 		voiceRefresh()
-		notify("Aiko", x and "Voice Feature (beta) enabled" or "Voice Feature (beta) disabled", x and "ok" or "info", 2.5)
+		notify(Core.AI_NAME, x and "I'm awake. Say hey aiko in chat" or "Okay, I'll be quiet", x and "ok" or "info", 2.5)
 	end))
-	reg(Ctl.toggle(v, 13, "Aiko speaks replies", "Play Aiko's TTS voice replies out loud", function() return S.voiceSpeak end, function(x)
-		S.voiceSpeak = x
-		saveSettings()
+	reg(Ctl.toggle(v, 13, "Speak out loud", "Needs the Relay link", function() return S.voiceSpeak end, function(x)
+		aikoSet("voiceSpeak", x)
 		if not x and Core.Aiko and Core.Aiko.stopVoice then pcall(Core.Aiko.stopVoice) end
 	end))
-	reg(Ctl.slider(v, 14, "Aiko voice pitch", 0.90, 1.35, 0.02, function() return S.voicePitch end, function(x)
-		S.voicePitch = x
-		saveSettings()
+	reg(Ctl.slider(v, 14, "Voice pitch", 0.90, 1.35, 0.02, function() return S.voicePitch end, function(x)
+		aikoSet("voicePitch", x)
 	end, function(x) return string.format("%.2fx", x) end))
-	reg(Ctl.toggle(v, 15, "Chat & bar wake-word", "Say 'hey aiko ...' or 'hey ai ...' in chat or command bar", function() return S.voiceWake end, function(x)
-		S.voiceWake = x
-		saveSettings()
+	reg(Ctl.toggle(v, 15, "Hey Aiko in chat", "Works in the command bar too. Turn on Hide my commands from chat to keep it out of the room", function() return S.voiceWake end, function(x)
+		aikoSet("voiceWake", x)
 	end))
-	reg(Ctl.input(v, 16, "Mic room code", "aiko-1234", function() return S.voiceRoom end, function(x)
-		x = string.sub(string.gsub(Util.trim(tostring(x or "")), "[^%w%-]", ""), 1, 48)
-		if x == S.voiceRoom then return end
-		S.voiceRoom = x
-		saveSettings()
-		if Core.Aiko and Core.Aiko.syncVoice then pcall(Core.Aiko.syncVoice) end
+	reg(Ctl.toggle(v, 16, "Reacts to the game", "Low health, dying, a new game", function() return S.aikoReact end, function(x)
+		aikoSet("aikoReact", x)
+	end))
+	reg(Ctl.toggle(v, 17, "Bigger brain", "Uses your Relay for questions she can't answer herself", function() return S.aikoCloud end, function(x)
+		aikoSet("aikoCloud", x)
 		voiceRefresh()
 	end))
-	Ctl.buttons(v, 17, {
+	local roomInput = reg(Ctl.input(v, 18, "Mic room code", "made for you", function() return S.voiceRoom end, function(x)
+		x = string.sub(string.gsub(Util.trim(tostring(x or "")), "[^%w%-]", ""), 1, 48)
+		if x == S.voiceRoom then return end
+		if x ~= "" and #x < 12 then
+			notify(Core.AI_NAME, "Use at least 12 letters or numbers so nobody can guess it", "error", 3)
+			return
+		end
+		aikoSet("voiceRoom", x)
+		local A = Core.aiko and Core.aiko()
+		if A and A.ensureRoom then pcall(A.ensureRoom) end
+		if A and A.syncVoice then pcall(A.syncVoice) end
+		voiceRefresh()
+	end))
+	Ctl.buttons(v, 19, {
 		{ "mic-vocal", "Copy mic link", function()
 			local A = Core.aiko and Core.aiko()
-			local link, code = A and A.voiceLink and A.voiceLink()
+			local link = A and A.voiceLink and A.voiceLink()
 			if link then
-				copyText(link)
-				notify("Aiko Voice", "Copied mic link for room " .. tostring(code), "ok", 3)
+				copyText(link, "Mic link, open it on your phone")
 			else
-				notify("Aiko Voice", "Set your Relay link first (Main Scripts -> Setup -> Relay link)", "info", 3.5)
+				notify(Core.AI_NAME, "Set your Relay link first (Main Scripts, Setup, Relay link)", "info", 3.5)
 			end
+		end },
+		{ "refresh-cw", "New code", function()
+			local A = Core.aiko and Core.aiko()
+			if not (A and A.ensureRoom) then return end
+			A.ensureRoom(true)
+			if A.syncVoice then pcall(A.syncVoice) end
+			if roomInput and roomInput.render then roomInput.render() end
+			notify(Core.AI_NAME, "New mic room code. Copy the mic link again on your phone", "ok", 3)
 		end },
 		{ "volume-2", "Test voice", function()
 			local A = Core.aiko and Core.aiko()
 			if not S.voiceBeta then
-				notify("Aiko", "Enable Voice Feature (beta) first", "info", 2.5)
+				notify(Core.AI_NAME, "Turn on Voice Feature (beta) first", "info", 2.5)
 				return
 			end
-			if A and A.ask then
-				A.ask("say hello and introduce yourself as Aiko", "test")
-			end
+			if A and A.say then A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3) end
 		end },
 	})
-	Ctl.input(v, 18, "Ask Aiko", "Hey Aiko, make me fly", function() return "" end, function(x)
+	Ctl.input(v, 20, "Ask Aiko", "make me fly", function() return "" end, function(x)
 		x = Util.trim(tostring(x or ""))
 		if x == "" then return end
 		local A = Core.aiko and Core.aiko()

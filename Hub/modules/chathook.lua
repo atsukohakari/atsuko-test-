@@ -19,8 +19,17 @@ function ChatHook.matchesTarget(method, target)
 	return okName and name == want
 end
 
-function ChatHook.shouldSwallow(dispatch, text)
-	if type(text) ~= "string" or dispatch == nil then
+function ChatHook.shouldSwallow(dispatch, text, claim)
+	if type(text) ~= "string" then
+		return false
+	end
+	if type(claim) == "function" then
+		local okC, mine = pcall(claim, text)
+		if okC and mine == true then
+			return true, "claim"
+		end
+	end
+	if dispatch == nil then
 		return false
 	end
 	local ok, res = pcall(dispatch.isCommand, dispatch, text)
@@ -84,11 +93,16 @@ function ChatHook.install(env)
 			return false
 		end
 		local dispatch = env.dispatch()
-		if not ChatHook.shouldSwallow(dispatch, text) then
+		local swallow, via = ChatHook.shouldSwallow(dispatch, text, env.claim)
+		if not swallow then
 			return false
 		end
 		env.defer(function()
-			pcall(dispatch.handle, dispatch, text, "chat")
+			if via == "claim" then
+				pcall(env.take, text)
+			else
+				pcall(dispatch.handle, dispatch, text, "chat")
+			end
 		end)
 		return true
 	end

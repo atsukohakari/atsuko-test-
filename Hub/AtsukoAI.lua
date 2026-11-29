@@ -12,10 +12,12 @@ return function(ctx)
 	AI.OLD_CHAT_FILE = ctx.dir .. "/ai_chat.json"
 	AI.PIC_INDEX = ctx.dir .. "/assets/ai_pic.txt"
 	AI.PIC_URL = ctx.aiPicUrl
-	AI.DEFAULT_NAME = type(ctx.ownerName) == "string" and ctx.ownerName ~= "" and ctx.ownerName or "Atsuko Hakari"
+	AI.DEFAULT_NAME = type(ctx.aiName) == "string" and ctx.aiName ~= "" and ctx.aiName or "Aiko"
+	AI.OLD_NAME = type(ctx.ownerName) == "string" and ctx.ownerName ~= "" and ctx.ownerName or "Atsuko Hakari"
 	AI.MAX_CHATS = 30
 	AI.MAX_MSGS = 40
 	AI.PROVIDERS = {
+		aiko = { name = "Aiko (built in)", url = "", model = "built in" },
 		gemini = { name = "Google Gemini (free)", url = "https://generativelanguage.googleapis.com/v1beta/openai", model = "gemini-3.8-flash", keyLink = "https://aistudio.google.com/apikey" },
 		custom = { name = "Other (OpenAI-style)", url = "", model = "" },
 	}
@@ -39,6 +41,12 @@ return function(ctx)
 		{ "wand", "Fly with E, stop with Q", "Make me fly with E and stop with Q" },
 		{ "code-xml", "Fix my Editor code", "Fix the code in my Editor" },
 	}
+	AI.AIKO_IDEAS = {
+		{ "plane", "Make me fly", "Make me fly" },
+		{ "sparkles", "Tell me a joke", "Tell me a joke" },
+		{ "users", "Who's here?", "Who is here?" },
+		{ "headphones", "Put some music on", "Play some music" },
+	}
 	AI.SCRIPT_IDEAS = {
 		{ "wand", "Fly with E, stop with Q", "Make me fly with E and stop with Q" },
 		{ "rotate-ccw", "A button that resets me", "Make a button on my screen that resets my character" },
@@ -47,7 +55,7 @@ return function(ctx)
 	}
 
 	AI.DEFAULTS = {
-		provider = "gemini",
+		provider = "aiko",
 		geminiKey = "",
 		geminiModel = "",
 		customUrl = "",
@@ -115,14 +123,15 @@ return function(ctx)
 			end
 		end
 		local c = AI.cfg
-		if not AI.PROVIDERS[c.provider] then c.provider = "gemini" end
+		if not AI.PROVIDERS[c.provider] then c.provider = "aiko" end
+		if c.provider == "gemini" and c.geminiKey == "" then c.provider = "aiko" end
 		if not AI.LENGTHS[c.length] then c.length = "normal" end
 		if not AI.MOODS[c.mood] then c.mood = "balanced" end
 		if not AI.MODES[c.mode] then c.mode = "chatty" end
 		if AI.THINKING[c.thinking] == nil then c.thinking = "quick" end
 		if not table.find(AI.MEMORY, c.memory) then c.memory = 16 end
 		c.botName = cut(c.botName, 24)
-		if c.botName == AI.DEFAULT_NAME then c.botName = "" end
+		if c.botName == AI.DEFAULT_NAME or c.botName == AI.OLD_NAME then c.botName = "" end
 		c.prefs = cut(c.prefs, 1500, true)
 		c.language = cut(c.language, 30)
 		if c.botPic ~= "" and not picOk(c.botPic) then c.botPic = "" end
@@ -137,14 +146,21 @@ return function(ctx)
 		if s then FS.write(AI.FILE, s) end
 		if ctx.Bus and ctx.Bus.fire then ctx.Bus.fire("aicfg") end
 	end
+	function AI.isAiko()
+		return AI.cfg.provider == "aiko"
+	end
 	function AI.setup()
 		local c = AI.cfg
+		if c.provider == "aiko" then
+			return "", "", AI.PROVIDERS.aiko.model
+		end
 		if c.provider == "gemini" then
 			return AI.PROVIDERS.gemini.url, c.geminiKey, (c.geminiModel ~= "" and c.geminiModel or AI.PROVIDERS.gemini.model)
 		end
 		return (string.gsub(c.customUrl, "/+$", "")), c.customKey, c.customModel
 	end
 	function AI.ready()
+		if AI.isAiko() then return type(ctx.aiko) == "function" end
 		local url, key, model = AI.setup()
 		return url ~= "" and key ~= "" and model ~= ""
 	end
@@ -420,9 +436,32 @@ return function(ctx)
 		end)
 	end
 
+	function AI.askAiko(list)
+		local A = ctx.aiko and ctx.aiko()
+		if type(A) ~= "table" or type(A.reply) ~= "function" then
+			return nil, AI.name() .. " didn't load. Check your internet, then try again"
+		end
+		local last
+		for i = #list, 1, -1 do
+			if list[i].role == "user" then
+				last = list[i]
+				break
+			end
+		end
+		local text = last and tostring(last.show or last.content) or ""
+		if last and last.withCode then text = text .. " script" end
+		local ok, reply = pcall(A.reply, text, { source = "ai" })
+		if not ctx.hub.alive then return nil, "closed" end
+		if not ok then return nil, AI.name() .. " got confused: " .. Util.firstLine(tostring(reply)) end
+		if type(reply) ~= "string" or Util.trim(reply) == "" then return nil, AI.name() .. " didn't say anything back, try again" end
+		if A.speak then pcall(A.speak, reply) end
+		return reply
+	end
+
 	function AI.ask(chat)
-		local url, key, model = AI.setup()
 		local list = chat and chat.msgs or AI.msgs
+		if AI.isAiko() then return AI.askAiko(list) end
+		local url, key, model = AI.setup()
 		local messages = { { role = "system", content = AI.prompt() } }
 		local from = math.max(1, #list - (AI.cfg.memory - 1))
 		for i = from, #list do
@@ -805,7 +844,7 @@ return function(ctx)
 		local top = UI.new("Frame", { Name = "Hello", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 140), LayoutOrder = 1 }, e)
 		ring(AI.avatar(top, "bot", 74, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10) }))
 		UI.label(top, { Name = "Hi", Text = "Hi, I'm " .. AI.name(), Font = ctx.fontB(), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 94), Size = UDim2.new(1, 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd })
-		UI.label(top, { Text = AI.ready() and (AI.cfg.mode == "scripts" and "What do you want to make?" or "Ask me anything, or let's just talk") or "Add your free AI key to start", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 16) })
+		UI.label(top, { Text = AI.ready() and (AI.isAiko() and "Tell me what to do, or let's just talk" or AI.cfg.mode == "scripts" and "What do you want to make?" or "Ask me anything, or let's just talk") or "Add your free AI key to start", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 16) })
 		if not AI.ready() then
 			local b = UI.button(e, { Name = "SetUp", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 2 })
 			UI.corner(b, 14)
@@ -819,7 +858,7 @@ return function(ctx)
 		for r = 1, 2 do
 			local rowF = UI.new("Frame", { Name = "Ideas", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 64), LayoutOrder = 1 + r }, e)
 			for c = 1, 2 do
-				local idea = (AI.cfg.mode == "scripts" and AI.SCRIPT_IDEAS or AI.IDEAS)[(r - 1) * 2 + c]
+				local idea = (AI.isAiko() and AI.AIKO_IDEAS or AI.cfg.mode == "scripts" and AI.SCRIPT_IDEAS or AI.IDEAS)[(r - 1) * 2 + c]
 				local b = UI.button(rowF, { Name = "Idea", BackgroundColor3 = T.card, Position = UDim2.new((c - 1) * 0.5, (c - 1) * 4, 0, 0), Size = UDim2.new(0.5, -4, 1, 0) })
 				UI.corner(b, 14)
 				UI.accent(UI.icon(idea[1], 14, ctx.accentColor(), b, { Position = UDim2.fromOffset(12, 11) }), "ImageColor3")
@@ -1243,7 +1282,7 @@ return function(ctx)
 		ring(AI.avatar(pv, "bot", 60, { Position = UDim2.fromOffset(13, 13) }))
 		UI.label(pv, { Name = "BotName", Text = AI.name(), Font = ctx.fontB(), TextSize = 15, Position = UDim2.fromOffset(86, 22), Size = UDim2.new(1, -98, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd })
 		local _, _, model = AI.setup()
-		UI.label(pv, { Text = AI.ready() and ("Your script helper  ·  " .. model) or "Your script helper  ·  add a key to start", TextSize = 10, TextColor3 = T.sub, Position = UDim2.fromOffset(86, 44), Size = UDim2.new(1, -98, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
+		UI.label(pv, { Text = AI.isAiko() and "Your AI friend  ·  built into the hub" or AI.ready() and ("Your script helper  ·  " .. model) or "Your script helper  ·  add a key to start", TextSize = 10, TextColor3 = T.sub, Position = UDim2.fromOffset(86, 44), Size = UDim2.new(1, -98, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
 		Ctl.input(settings, 3, "Name", AI.DEFAULT_NAME, function() return c.botName end, function(x)
 			local before = c.botName
 			AI.set("botName", x)
@@ -1293,7 +1332,7 @@ return function(ctx)
 	local function drawKey()
 		local c = AI.cfg
 		ctx.section(settings, "AI service", 1)
-		Ctl.choice(settings, 2, "Use", { { "gemini", "Gemini (free)" }, { "custom", "Other" } }, function() return c.provider end, function(x)
+		Ctl.choice(settings, 2, "Use", { { "aiko", "Aiko" }, { "gemini", "Gemini" }, { "custom", "Other" } }, function() return c.provider end, function(x)
 			c.provider = x
 			AI.models = nil
 			AI.lastTest = nil
@@ -1321,6 +1360,21 @@ return function(ctx)
 			end)
 			inp.box.ClearTextOnFocus = true
 			return inp
+		end
+		if c.provider == "aiko" then
+			Ctl.note(settings, 3, "Aiko is built into the hub, so there's no key and nothing to sign up for. On her own she runs commands, moves you around and chats. Add your Relay link in Main Scripts, Setup and she gets a bigger brain and a voice. For writing whole scripts, pick Gemini.")
+			Ctl.action(settings, 4, "Turn on her voice and Hey Aiko", "mic-vocal", false, function()
+				if ctx.openVoice then ctx.openVoice() end
+			end)
+			if c.geminiKey ~= "" or c.customKey ~= "" then
+				Ctl.action(settings, 5, "Forget my AI keys", "trash-2", true, function()
+					c.geminiKey, c.customKey = "", ""
+					AI.save()
+					notify(AI.name(), "Keys removed", "ok", 2)
+					AI.drawSettings()
+				end, true)
+			end
+			return
 		end
 		if c.provider == "gemini" then
 			Ctl.note(settings, 3, "Free, no card needed:  1  Open Google AI Studio and sign in.  2  Tap Create API key.  3  Paste it below. Google says you have to be 18 or older to use it, and on the free tier people at Google may read what you send to make their AI better, so don't share personal stuff.")

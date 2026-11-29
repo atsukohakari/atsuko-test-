@@ -215,3 +215,27 @@ T.section("chathook: status text")
 T.eq(select(1, ChatHook.status({ active = true })), "hooked")
 T.eq(select(1, ChatHook.status({ active = false })), "off")
 T.eq(select(1, ChatHook.status(nil)), "off")
+
+T.section("chathook: a claimed message (like hey aiko) is kept out of the room")
+do
+	local taken = {}
+	local claim = function(text)
+		return string.sub(string.lower(text), 1, 8) == "hey aiko"
+	end
+	T.eq(select(2, ChatHook.shouldSwallow(d, "hey aiko fly", claim)), "claim", "the claim wins first")
+	T.eq(ChatHook.shouldSwallow(d, "hello", claim), false, "plain chat still goes through")
+	T.eq(ChatHook.shouldSwallow(nil, "hey aiko jump", claim), true, "even without a dispatcher")
+	T.eq(ChatHook.shouldSwallow(d, "hey aiko", function() error("x") end), false, "a broken claim lets it through")
+	local st, apiC, callsC, hitsC, _, _, _, envC = setup()
+	envC.claim = claim
+	envC.take = function(text)
+		taken[#taken + 1] = text
+	end
+	T.eq(apiC.call(channel, "SendAsync", "hey aiko make me fly"), nil, "it isn't sent to the room")
+	apiC.flush()
+	T.same(taken, { "hey aiko make me fly" }, "the hub gets it instead")
+	T.eq(#hitsC, 0, "and it never runs as a command")
+	T.eq(apiC.call(channel, "SendAsync", "hey everyone"), "original-result")
+	st.remove()
+end
+

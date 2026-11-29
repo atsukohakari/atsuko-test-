@@ -161,8 +161,11 @@ ok(asked === "123-a-b-c", "each Roblox server gets its own room");
 await worker.fetch(req("https://relay.test/room/../x", true), env);
 ok(asked === "123-a-b-c", "odd room names are refused");
 
+await worker.fetch(req("https://relay.test/voice-room/aiko-0123456789abcdef?u=1", true), env);
+ok(asked === "voice-aiko-0123456789abcdef", "voice bridge uses its own room namespace");
+asked = null;
 await worker.fetch(req("https://relay.test/voice-room/aiko-99?u=1", true), env);
-ok(asked === "voice-aiko-99", "voice bridge uses its own room namespace");
+ok(asked === null, "short guessable voice rooms are refused");
 
 const voicePage = await worker.fetch(req("https://relay.test/voice", false), env);
 ok(voicePage.status === 200 && (await voicePage.text()).includes("Aiko Voice Bridge"), "voice bridge HTML is served");
@@ -195,6 +198,61 @@ const ttsRes = await worker.fetch({
 	async json() { return { text: "Hello there!" }; },
 }, aiEnv);
 ok(ttsRes.status === 200, "aiko tts returns 200 audio");
+
+const dirtyEnv = {
+	...env,
+	AI: {
+		async run() {
+			return { response: JSON.stringify({ reply: "x".repeat(900), actions: [{ type: "cmd", name: "fly", state: true }, { type: "evil", name: "x" }, "nope", { type: "player", action: "speed", value: "70", target: "y".repeat(500) }] }) };
+		},
+	},
+};
+const dirty = JSON.parse(await (await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.9" : null) },
+	async json() { return { message: "go" }; },
+}, dirtyEnv)).text());
+ok(dirty.reply.length === 400, "long replies are cut short");
+ok(dirty.actions.length === 2 && dirty.actions[1].value === 70 && dirty.actions[1].target.length === 200, "only real actions come back, trimmed");
+
+let limited = 0;
+for (let i = 0; i < 35; i++) {
+	const r = await worker.fetch({
+		url: "https://relay.test/aiko/chat",
+		method: "POST",
+		headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.7" : null) },
+		async json() { return { message: "hi" }; },
+	}, aiEnv);
+	if (r.status === 429) limited += 1;
+}
+ok(limited === 5, "one address gets 30 messages a minute: " + limited);
+const other = await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.8" : null) },
+	async json() { return { message: "hi" }; },
+}, aiEnv);
+ok(other.status === 200, "someone else isn't slowed down");
+let ttsLimited = 0;
+for (let i = 0; i < 22; i++) {
+	const r = await worker.fetch({
+		url: "https://relay.test/aiko/tts",
+		method: "POST",
+		headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.7" : null) },
+		async json() { return { text: "hey" }; },
+	}, aiEnv);
+	if (r.status === 429) ttsLimited += 1;
+}
+ok(ttsLimited === 2, "the voice has its own limit of 20 a minute: " + ttsLimited);
+const bound = { ...aiEnv, AIKO_CHAT_LIMIT: { async limit() { return { success: false }; } } };
+const boundRes = await worker.fetch({
+	url: "https://relay.test/aiko/chat",
+	method: "POST",
+	headers: { get: (k) => (k === "CF-Connecting-IP" ? "10.0.0.6" : null) },
+	async json() { return { message: "hi" }; },
+}, bound);
+ok(boundRes.status === 429, "a Cloudflare rate limit binding is used when there is one");
 
 globalThis.Response = RealResponse;
 console.log(passes + " passed, " + fails + " failed");

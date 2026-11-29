@@ -2,16 +2,16 @@ local Aiko = {}
 
 Aiko.NAME = "Aiko"
 Aiko.SPEAKER = "luna"
-Aiko.MAX_HISTORY = 10
 Aiko.VOICE_FILE = "aiko_reply.mp3"
+Aiko.MEMORY_FILE = "aiko.json"
+Aiko.ROOM_LEN = 16
+Aiko.LOW_HP = 0.25
 
 local ctx
+local brain
 local state = {
 	alive = false,
 	busy = false,
-	history = {},
-	lastCmd = nil,
-	lastArg = nil,
 	followTarget = nil,
 	followConn = nil,
 	voiceSound = nil,
@@ -23,6 +23,12 @@ local state = {
 	wsStatus = "off",
 	recentAt = 0,
 	recentText = "",
+	said = {},
+	conns = {},
+	gameName = nil,
+	greeted = false,
+	lowSince = nil,
+	savedMet = 0,
 }
 
 local function trim(s)
@@ -32,6 +38,11 @@ end
 
 local function lower(s)
 	return string.lower(tostring(s or ""))
+end
+
+local function keep(conn)
+	if conn then state.conns[#state.conns + 1] = conn end
+	return conn
 end
 
 local function httpUrl(url)
@@ -67,7 +78,8 @@ function Aiko.baseUrl()
 	end
 	local R = ctx.Core and ctx.Core.Relay
 	if R and type(R.url) == "function" then
-		local u = httpUrl(R.url())
+		local ok, got = pcall(R.url)
+		local u = ok and httpUrl(got) or nil
 		if u then return u end
 	end
 	if R and type(R.fetchShared) == "function" then
@@ -80,14 +92,34 @@ function Aiko.baseUrl()
 	return nil
 end
 
-function Aiko.ensureRoom()
-	if not ctx or not ctx.S then return "aiko-0000" end
-	local code = trim(tostring(ctx.S.voiceRoom or ""))
-	code = string.gsub(code, "[^%w%-]", "")
-	if code == "" then
-		local id = ctx.LP and tonumber(ctx.LP.UserId) or 1000
-		local tag = math.abs(id) % 10000
-		code = string.format("aiko-%04d", tag)
+function Aiko.newRoomCode()
+	local hex = ""
+	pcall(function()
+		local g = game:GetService("HttpService"):GenerateGUID(false)
+		hex = string.lower((string.gsub(tostring(g), "[^%x]", "")))
+	end)
+	if #hex < Aiko.ROOM_LEN or string.match(hex, "^0+$") then
+		local t = {}
+		for i = 1, Aiko.ROOM_LEN do
+			t[i] = string.format("%x", math.random(0, 15))
+		end
+		hex = table.concat(t)
+	end
+	return "aiko-" .. string.sub(hex, 1, Aiko.ROOM_LEN)
+end
+
+function Aiko.weakRoom(code)
+	code = tostring(code or "")
+	if #code < 12 then return true end
+	if string.match(code, "^aiko%-%d%d%d%d$") then return true end
+	return false
+end
+
+function Aiko.ensureRoom(fresh)
+	if not ctx or not ctx.S then return nil end
+	local code = string.gsub(trim(tostring(ctx.S.voiceRoom or "")), "[^%w%-]", "")
+	if fresh or code == "" or Aiko.weakRoom(code) then
+		code = Aiko.newRoomCode()
 		ctx.S.voiceRoom = code
 		if ctx.saveSettings then pcall(ctx.saveSettings) end
 	end
@@ -104,21 +136,36 @@ end
 function Aiko.parseWake(text)
 	local clean = trim(text)
 	if clean == "" then return nil end
-	local low = lower(clean)
-	if low == "aiko" or low == "hey aiko" or low == "hi aiko" or low == "hey ai" or low == "ok aiko" then
+	local low = string.gsub(lower(clean), "[%s%p]+$", "")
+	if low == "aiko" or low == "hey aiko" or low == "hi aiko" or low == "hey ai" or low == "ok aiko" or low == "okay aiko" then
 		return ""
 	end
-	local rest = string.match(clean, "^[Hh][Ee][Yy]%s+[Aa][Ii][Kk][Oo][%s,:;!%-]+(.+)$")
-		or string.match(clean, "^[Hh][Ii]%s+[Aa][Ii][Kk][Oo][%s,:;!%-]+(.+)$")
-		or string.match(clean, "^[Oo][Kk]%s+[Aa][Ii][Kk][Oo][%s,:;!%-]+(.+)$")
-		or string.match(clean, "^[Aa][Ii][Kk][Oo][%s,:;!%-]+(.+)$")
-		or string.match(clean, "^[Hh][Ee][Yy]%s+[Aa][Ii][%s,:;!%-]+(.+)$")
-		or string.match(clean, "^[Oo][Kk]%s+[Aa][Ii][%s,:;!%-]+(.+)$")
+	local rest = string.match(clean, "^[Hh][Ee][Yy]%s+[Aa][Ii][Kk][Oo][%s,:;!%-%.]+(.+)$")
+		or string.match(clean, "^[Hh][Ii]%s+[Aa][Ii][Kk][Oo][%s,:;!%-%.]+(.+)$")
+		or string.match(clean, "^[Oo][Kk][Aa]?[Yy]?%s+[Aa][Ii][Kk][Oo][%s,:;!%-%.]+(.+)$")
+		or string.match(clean, "^[Aa][Ii][Kk][Oo][%s,:;!%-%.]+(.+)$")
+		or string.match(clean, "^[Hh][Ee][Yy]%s+[Aa][Ii][%s,:;!%-%.]+(.+)$")
+		or string.match(clean, "^[Oo][Kk]%s+[Aa][Ii][%s,:;!%-%.]+(.+)$")
 		or string.match(clean, "^[Aa][Ii][,:;!]+%s*(.+)$")
 	if rest then
 		return trim(rest)
 	end
 	return nil
+end
+
+function Aiko.claims(text)
+	if not ctx or not ctx.S or not state.alive then return false end
+	if not (ctx.S.voiceBeta and ctx.S.voiceWake ~= false) then return false end
+	return Aiko.parseWake(text) ~= nil
+end
+
+local function charHum()
+	local lp = ctx and ctx.LP
+	local char = lp and lp.Character
+	if not char then return nil, nil, nil end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+	return char, hum, root
 end
 
 local function findPlayer(query)
@@ -142,13 +189,9 @@ local function findPlayer(query)
 	return best
 end
 
-local function charHum()
-	local lp = ctx and ctx.LP
-	local char = lp and lp.Character
-	if not char then return nil, nil, nil end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
-	return char, hum, root
+local function rootOf(p)
+	local c = p and p.Character
+	return c and (c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart) or nil
 end
 
 local function stopFollow()
@@ -175,13 +218,9 @@ local function startFollow(target)
 		if now - lastMove < 0.2 then return end
 		lastMove = now
 		local _, hum, root = charHum()
-		local tc = target.Character
-		local tr = tc and (tc:FindFirstChild("HumanoidRootPart") or tc.PrimaryPart)
-		if hum and root and tr then
-			local dist = (tr.Position - root.Position).Magnitude
-			if dist > 5 then
-				pcall(function() hum:MoveTo(tr.Position) end)
-			end
+		local tr = rootOf(target)
+		if hum and root and tr and (tr.Position - root.Position).Magnitude > 5 then
+			pcall(function() hum:MoveTo(tr.Position) end)
 		end
 	end)
 	return true
@@ -203,6 +242,8 @@ end
 local function sendRobloxChat(msg)
 	msg = trim(msg)
 	if msg == "" then return false end
+	if #msg > 200 then msg = string.sub(msg, 1, 200) end
+	state.said[msg] = os.clock()
 	local ok1 = pcall(function()
 		local tcs = game:GetService("TextChatService")
 		local ch = tcs:FindFirstChild("TextChannels")
@@ -214,46 +255,56 @@ local function sendRobloxChat(msg)
 		end
 	end)
 	if ok1 then return true end
-	local ok2 = pcall(function()
+	local ok2, sent = pcall(function()
 		local rs = game:GetService("ReplicatedStorage")
 		local ev = rs:FindFirstChild("DefaultChatSystemChatEvents")
 		local say = ev and ev:FindFirstChild("SayMessageRequest")
-		if say then say:FireServer(msg, "All") end
+		if say then
+			say:FireServer(msg, "All")
+			return true
+		end
+		return false
 	end)
-	return ok2
+	return ok2 and sent == true
+end
+
+local function cmdDef(name)
+	local Cmd = ctx and ctx.Cmd
+	return Cmd and Cmd.by and Cmd.by[lower(name)] or nil
 end
 
 local function runCmd(name, arg, wantState)
 	local Core = ctx and ctx.Core
-	local D = Core and Core.Dispatch
-	if not D then return false end
-	local cmd = trim(tostring(name or ""))
-	if cmd == "" then return false end
+	local cmd = lower(trim(tostring(name or "")))
+	if cmd == "" or string.find(cmd, "[^%w_]") then return false end
+	local def = cmdDef(cmd)
+	local off = wantState == false
 	local prefix = (ctx.S and ctx.S.prefix) or ";"
 	local line = prefix .. cmd
-	if wantState == false and string.sub(lower(cmd), 1, 2) ~= "un" then
-		local Cmd = ctx.Cmd
-		if Cmd and Cmd.by and Cmd.by[lower(cmd)] and Cmd.by[lower(cmd)].kind == "toggle" then
+	if off then
+		if def and def.kind == "toggle" then
+			line = prefix .. "un" .. def.id
+		elseif string.sub(cmd, 1, 2) ~= "un" then
 			line = prefix .. "un" .. cmd
 		end
+	elseif arg ~= nil and trim(tostring(arg)) ~= "" then
+		line = line .. " " .. string.sub(string.gsub(trim(tostring(arg)), "[\r\n]", " "), 1, 120)
 	end
-	if arg ~= nil and trim(tostring(arg)) ~= "" and wantState ~= false then
-		line = line .. " " .. trim(tostring(arg))
+	local D = Core and Core.Dispatch
+	if D then
+		local ok, handled = pcall(function()
+			return D:handle(line, "aiko")
+		end)
+		if ok and handled then return true end
 	end
-	local ok, handled = pcall(function()
-		return D:handle(line, "aiko")
-	end)
-	if ok and handled then
-		state.lastCmd = cmd
-		state.lastArg = arg
-		return true
-	end
-	if ctx.Cmd and type(ctx.Cmd.run) == "function" then
-		local ok2, res = pcall(ctx.Cmd.run, lower(cmd), arg)
-		if ok2 and res ~= false then
-			state.lastCmd = cmd
-			state.lastArg = arg
-			return true
+	local Cmd = ctx.Cmd
+	if def and Cmd then
+		if def.kind == "toggle" and type(Cmd.set) == "function" then
+			local ok, res = pcall(Cmd.set, def.id, not off, (not off) and arg or nil)
+			return ok and res ~= false
+		elseif not off and type(Cmd.run) == "function" then
+			local ok, res = pcall(Cmd.run, def.id, arg)
+			return ok and res ~= false
 		end
 	end
 	return false
@@ -264,195 +315,178 @@ function Aiko.execPlayer(act)
 	local kind = lower(act.action or "")
 	local target = trim(tostring(act.target or ""))
 	local val = tonumber(act.value)
-	local char, hum, root = charHum()
+	local _, hum, root = charHum()
 
 	if kind == "jump" then
-		if hum then
-			pcall(function()
-				hum.Jump = true
-				hum:ChangeState(Enum.HumanoidStateType.Jumping)
-			end)
-			return true
-		end
-		return false
+		if not hum then return false end
+		pcall(function()
+			hum.Jump = true
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end)
+		return true
 	elseif kind == "sit" then
-		if hum then
-			pcall(function() hum.Sit = true end)
-			return true
-		end
-		return false
+		if not hum then return false end
+		pcall(function() hum.Sit = true end)
+		return true
 	elseif kind == "stand" then
-		if hum then
-			pcall(function()
-				hum.Sit = false
-				hum.Jump = true
-			end)
-			return true
-		end
-		return false
+		if not hum then return false end
+		pcall(function()
+			hum.Sit = false
+			hum.Jump = true
+		end)
+		return true
 	elseif kind == "reset" then
-		if ctx and ctx.Runner and ctx.Runner.respawn then
-			pcall(ctx.Runner.respawn)
-			return true
-		elseif hum then
-			pcall(function() hum.Health = 0 end)
-			return true
-		end
-		return false
+		if cmdDef("reset") and runCmd("reset") then return true end
+		if not hum then return false end
+		pcall(function() hum.Health = 0 end)
+		return true
 	elseif kind == "speed" then
-		if hum and val then
-			pcall(function() hum.WalkSpeed = math.clamp(val, 0, 500) end)
-			return true
-		end
-		return false
+		if not (hum and val) then return false end
+		pcall(function() hum.WalkSpeed = math.clamp(val, 0, 500) end)
+		return true
 	elseif kind == "jump_power" then
-		if hum and val then
-			pcall(function()
-				if hum.UseJumpPower ~= false then
-					hum.JumpPower = math.clamp(val, 0, 500)
-				else
-					hum.JumpHeight = math.clamp(val, 0, 200)
-				end
-			end)
-			return true
-		end
-		return false
+		if not (hum and val) then return false end
+		pcall(function()
+			if hum.UseJumpPower ~= false then
+				hum.JumpPower = math.clamp(val, 0, 500)
+			else
+				hum.JumpHeight = math.clamp(val, 0, 200)
+			end
+		end)
+		return true
 	elseif kind == "walk_to" then
-		local p = findPlayer(target)
-		local tr = p and p.Character and (p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart)
-		if hum and tr then
-			stopFollow()
-			pcall(function() hum:MoveTo(tr.Position) end)
-			return true
-		end
-		return false
+		local tr = rootOf(findPlayer(target))
+		if not (hum and tr) then return false end
+		stopFollow()
+		pcall(function() hum:MoveTo(tr.Position) end)
+		return true
 	elseif kind == "follow" then
-		local p = findPlayer(target)
-		return startFollow(p)
+		return startFollow(findPlayer(target))
 	elseif kind == "unfollow" then
 		stopFollow()
 		return true
 	elseif kind == "look_at" then
-		local p = findPlayer(target)
-		local tr = p and p.Character and (p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart)
-		if root and tr then
-			pcall(function()
-				local pos = tr.Position
-				root.CFrame = CFrame.lookAt(root.Position, Vector3.new(pos.X, root.Position.Y, pos.Z))
-			end)
-			return true
-		end
-		return false
+		local tr = rootOf(findPlayer(target))
+		if not (root and tr) then return false end
+		pcall(function()
+			local pos = tr.Position
+			root.CFrame = CFrame.lookAt(root.Position, Vector3.new(pos.X, root.Position.Y, pos.Z))
+		end)
+		return true
 	elseif kind == "teleport" then
 		local p = findPlayer(target)
-		local tr = p and p.Character and (p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart)
-		if root and tr then
-			pcall(function()
-				root.CFrame = tr.CFrame * CFrame.new(0, 0, 3)
-			end)
-			return true
-		end
-		return false
+		if cmdDef("goto") and p and runCmd("goto", p.Name) then return true end
+		local tr = rootOf(p)
+		if not (root and tr) then return false end
+		pcall(function()
+			root.CFrame = tr.CFrame * CFrame.new(0, 0, 3)
+		end)
+		return true
 	elseif kind == "equip" then
 		local lp = ctx and ctx.LP
 		local bp = lp and lp:FindFirstChildOfClass("Backpack")
-		if hum and bp then
-			local q = lower(target)
-			for _, item in ipairs(bp:GetChildren()) do
-				if item:IsA("Tool") and (q == "" or string.find(lower(item.Name), q, 1, true)) then
-					pcall(function() hum:EquipTool(item) end)
-					return true
-				end
+		if not (hum and bp) then return false end
+		local q = lower(target)
+		for _, item in ipairs(bp:GetChildren()) do
+			if item:IsA("Tool") and (q == "" or q == "tool" or string.find(lower(item.Name), q, 1, true)) then
+				pcall(function() hum:EquipTool(item) end)
+				return true
 			end
 		end
 		return false
 	elseif kind == "unequip" then
-		if hum then
-			pcall(function() hum:UnequipTools() end)
-			return true
-		end
-		return false
+		if not hum then return false end
+		pcall(function() hum:UnequipTools() end)
+		return true
 	elseif kind == "say" then
 		return sendRobloxChat(target)
 	end
 	return false
 end
 
+Aiko.PAGE_IDS = {
+	home = "home", main = "home",
+	scripts = "scripts", script = "scripts",
+	commands = "commands", command = "commands", cmds = "commands",
+	music = "player", songs = "player", player = "player",
+	ai = "ai", chat = "ai",
+	running = "running",
+	players = "players", people = "players",
+	settings = "settings",
+	emotes = "emotes",
+	editor = "editor",
+}
+
 function Aiko.execHub(act)
 	if type(act) ~= "table" or not ctx then return false end
 	local kind = lower(act.action or "")
 	local target = trim(tostring(act.target or ""))
 	if kind == "page" then
-		local map = {
-			home = "home", main = "home",
-			scripts = "scripts", script = "scripts",
-			commands = "commands", command = "commands", cmds = "commands",
-			music = "music", songs = "music", player = "music",
-			ai = "ai", chat = "ai",
-			running = "running",
-			players = "players",
-			settings = "settings",
-			emotes = "emotes",
-		}
-		local id = map[lower(target)] or lower(target)
-		if ctx.Panel and ctx.Panel.go then
-			pcall(ctx.Panel.show)
-			pcall(ctx.Panel.go, id)
-			return true
-		end
+		local id = Aiko.PAGE_IDS[lower(target)]
+		if not id or not (ctx.Panel and ctx.Panel.go) then return false end
+		if ctx.Panel.show then pcall(ctx.Panel.show) end
+		return (pcall(ctx.Panel.go, id))
 	elseif kind == "run_script" then
 		local e = findScript(target)
 		if e and ctx.Runner and ctx.Runner.run then
-			pcall(ctx.Runner.run, e)
-			return true
+			return (pcall(ctx.Runner.run, e))
 		end
+		return false
 	elseif kind == "stop_scripts" then
 		stopFollow()
 		if ctx.Runner and ctx.Runner.stopAll then pcall(ctx.Runner.stopAll) end
 		if ctx.Cmd and ctx.Cmd.stopAll then pcall(ctx.Cmd.stopAll) end
+		if ctx.Cmd and type(ctx.Cmd.on) == "table" and type(ctx.Cmd.set) == "function" then
+			local ids = {}
+			for id, on in pairs(ctx.Cmd.on) do
+				if on then ids[#ids + 1] = id end
+			end
+			for _, id in ipairs(ids) do
+				pcall(ctx.Cmd.set, id, false)
+			end
+		end
 		return true
 	elseif kind == "reanimate" then
 		local R = ctx.Core and ctx.Core.Reanim
-		if R and R.toggle then
-			pcall(R.toggle)
-			return true
-		end
+		if R and R.toggle then return (pcall(R.toggle)) end
+		return false
 	elseif kind == "deanimate" then
 		local R = ctx.Core and ctx.Core.Reanim
-		if R and R.stop then
-			pcall(R.stop)
-			return true
-		end
+		if R and R.stop then return (pcall(R.stop)) end
+		return false
 	elseif kind == "music" then
 		local MP = ctx.Player
-		if not MP then return false end
 		local op = lower(target)
-		if op == "pause" then
-			pcall(MP.pause)
-			return true
-		elseif op == "resume" or op == "play" then
-			if act.arg and trim(tostring(act.arg)) ~= "" and MP.command then
-				pcall(MP.command, trim(tostring(act.arg)))
-			else
-				pcall(MP.resume)
-			end
-			return true
-		elseif op == "toggle" then
-			pcall(MP.toggle)
-			return true
-		elseif op == "next" or op == "skip" then
-			pcall(MP.next)
-			return true
-		elseif op == "prev" or op == "previous" or op == "back" then
-			pcall(MP.prev)
-			return true
-		elseif op == "stop" then
-			pcall(MP.stop)
-			return true
-		elseif target ~= "" and MP.command then
-			pcall(MP.command, target)
-			return true
+		local arg = trim(tostring(act.arg or ""))
+		if (op == "play" or op == "resume") and arg ~= "" then
+			return runCmd("play", arg)
 		end
+		if not MP then
+			if op == "next" or op == "skip" then return runCmd("skip") end
+			return runCmd("play")
+		end
+		local fn
+		if op == "pause" or op == "stop" then
+			fn = op == "stop" and MP.stop or MP.pause
+		elseif op == "resume" or op == "play" or op == "toggle" then
+			if MP.state == "paused" and MP.resume then
+				fn = MP.resume
+			elseif MP.state == "playing" and op == "toggle" then
+				fn = MP.pause
+			elseif MP.state ~= "playing" then
+				return runCmd("play") or (MP.toggle and pcall(MP.toggle)) or false
+			else
+				return true
+			end
+		elseif op == "next" or op == "skip" then
+			fn = MP.next
+		elseif op == "prev" or op == "previous" or op == "back" then
+			fn = MP.prev
+		elseif target ~= "" then
+			return runCmd("play", target)
+		end
+		if type(fn) ~= "function" then return false end
+		return (pcall(fn))
 	end
 	return false
 end
@@ -478,153 +512,254 @@ function Aiko.execActions(actions)
 	return ran
 end
 
-function Aiko.collectContext()
-	local char, hum = charHum()
-	local players = {}
-	if ctx and ctx.Players then
-		for _, p in ipairs(ctx.Players:GetPlayers()) do
-			if p ~= ctx.LP then
-				players[#players + 1] = p.DisplayName ~= p.Name and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name
-			end
-			if #players >= 20 then break end
+local function gameName()
+	if state.gameName ~= nil then return state.gameName or nil end
+	state.gameName = false
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+		end)
+		if ok and type(info) == "table" and type(info.Name) == "string" and info.Name ~= "" then
+			state.gameName = info.Name
 		end
+	end)
+	return nil
+end
+
+function Aiko.world()
+	local _, hum = charHum()
+	local function num(v)
+		v = tonumber(v)
+		return v and math.floor(v + 0.5) or nil
 	end
-	local cmds, active = {}, {}
-	if ctx and ctx.Cmd and type(ctx.Cmd.list) == "table" then
-		for _, def in ipairs(ctx.Cmd.list) do
-			if def and def.id then
-				cmds[#cmds + 1] = def.id
-			end
-			if #cmds >= 100 then break end
-		end
+	local jp = nil
+	if hum then
+		local okJ, got = pcall(function()
+			if hum.UseJumpPower ~= false then return hum.JumpPower end
+			return hum.JumpHeight
+		end)
+		jp = okJ and num(got) or nil
 	end
-	if ctx and ctx.Cmd and type(ctx.Cmd.active) == "table" then
-		for id, on in pairs(ctx.Cmd.active) do
-			if on then active[#active + 1] = id end
-		end
-	end
-	local scripts = {}
-	if ctx and ctx.Repo and type(ctx.Repo.entries) == "table" then
-		for _, e in ipairs(ctx.Repo.entries) do
-			if e and e.name then scripts[#scripts + 1] = e.name end
-			if #scripts >= 40 then break end
-		end
-	end
-	return {
-		placeId = game and game.PlaceId or 0,
-		player = {
-			name = ctx and ctx.LP and ctx.LP.DisplayName or "Player",
-			hp = hum and math.floor(hum.Health + 0.5) or nil,
-			maxHp = hum and math.floor(hum.MaxHealth + 0.5) or nil,
-			speed = hum and math.floor(hum.WalkSpeed + 0.5) or nil,
+	local w = {
+		me = {
+			name = ctx and ctx.LP and (ctx.LP.DisplayName or ctx.LP.Name) or "Player",
+			hp = hum and num(hum.Health) or nil,
+			maxHp = hum and num(hum.MaxHealth) or nil,
+			speed = hum and num(hum.WalkSpeed) or nil,
+			jump = jp,
 			sit = hum and hum.Sit == true or false,
 		},
+		people = {},
+		cmds = {},
+		on = {},
+		scripts = {},
+		tools = nil,
+		placeId = game and game.PlaceId or 0,
+		game = gameName(),
+		prefix = ctx and ctx.S and ctx.S.prefix or ";",
+	}
+	if ctx and ctx.Players then
+		pcall(function()
+			for _, p in ipairs(ctx.Players:GetPlayers()) do
+				if p ~= ctx.LP then
+					w.people[#w.people + 1] = { name = p.Name, display = p.DisplayName or p.Name }
+				end
+				if #w.people >= 40 then break end
+			end
+		end)
+	end
+	local Cmd = ctx and ctx.Cmd
+	if Cmd and type(Cmd.list) == "table" then
+		for _, def in ipairs(Cmd.list) do
+			if type(def) == "table" and def.id and not def.hidden then
+				w.cmds[#w.cmds + 1] = {
+					id = def.id, kind = def.kind, name = def.name, aliases = def.aliases, offNames = def.offNames,
+					needsPlayer = def.needsPlayer == true, usage = def.usage,
+				}
+			end
+		end
+	end
+	if Cmd and type(Cmd.on) == "table" then
+		for id, on in pairs(Cmd.on) do
+			if on then w.on[id] = true end
+		end
+	end
+	if ctx and ctx.Repo and type(ctx.Repo.entries) == "table" then
+		for _, e in ipairs(ctx.Repo.entries) do
+			if e and e.name then w.scripts[#w.scripts + 1] = { name = e.name, path = e.path } end
+			if #w.scripts >= 200 then break end
+		end
+	end
+	local lp = ctx and ctx.LP
+	if lp then
+		pcall(function()
+			local bp = lp:FindFirstChildOfClass("Backpack")
+			if bp then
+				w.tools = {}
+				for _, item in ipairs(bp:GetChildren()) do
+					if item:IsA("Tool") then w.tools[#w.tools + 1] = item.Name end
+				end
+			end
+		end)
+	end
+	local MP = ctx and ctx.Player
+	if MP and type(MP.cur) == "table" then
+		w.song = tostring(MP.cur.name or MP.cur.title or "")
+		w.playing = MP.state == "playing"
+	end
+	return w
+end
+
+function Aiko.collectContext(world)
+	world = world or Aiko.world()
+	local players, cmds, active, scripts = {}, {}, {}, {}
+	for _, p in ipairs(world.people) do
+		players[#players + 1] = p.display ~= p.name and (p.display .. " (@" .. p.name .. ")") or p.name
+		if #players >= 20 then break end
+	end
+	for _, def in ipairs(world.cmds) do
+		cmds[#cmds + 1] = def.id
+		if #cmds >= 100 then break end
+	end
+	for id in pairs(world.on) do
+		active[#active + 1] = id
+	end
+	table.sort(active)
+	for _, e in ipairs(world.scripts) do
+		scripts[#scripts + 1] = e.name
+		if #scripts >= 40 then break end
+	end
+	return {
+		placeId = world.placeId,
+		game = world.game,
+		player = world.me,
+		callMe = brain and brain.mem.callMe or "",
 		players = players,
 		commands = cmds,
 		activeCmds = active,
 		scripts = scripts,
+		song = world.song,
+		pages = { "home", "scripts", "commands", "player", "ai", "running", "players", "settings", "emotes" },
 	}
 end
 
-function Aiko.localThink(text)
-	local low = lower(trim(text))
-	if low == "" then
-		return "Hey! Aiko here. What do you want me to do?", {}
-	end
-	local num = string.match(low, "(%d+)")
+local function memPath()
+	return ((ctx and ctx.Core and ctx.Core.LOCAL_DIR) or "Atsuko Hub") .. "/" .. Aiko.MEMORY_FILE
+end
 
-	if string.find(low, "stop everything") or string.find(low, "turn everything off") or low == "stop all" then
-		return "Stopping everything right now!", { { type = "hub", action = "stop_scripts" } }
+local function loadMemory()
+	if not (ctx and ctx.FS and ctx.FS.read and ctx.jsonDecode) then return {} end
+	local ok, raw = pcall(ctx.FS.read, memPath())
+	local data = ok and type(raw) == "string" and ctx.jsonDecode(raw) or nil
+	return type(data) == "table" and data or {}
+end
+
+local function saveMemory()
+	if not (brain and ctx and ctx.FS and ctx.FS.write and ctx.jsonEncode) then return end
+	state.savedMet = brain.mem.met
+	state.savedName = brain.mem.callMe
+	local enc = ctx.jsonEncode({ callMe = brain.mem.callMe, met = brain.mem.met })
+	if enc then pcall(ctx.FS.write, memPath(), enc) end
+end
+
+local function maybeSave()
+	if not brain then return end
+	if brain.mem.callMe ~= state.savedName or state.savedMet == 0 or brain.mem.met - state.savedMet >= 10 then
+		saveMemory()
 	end
-	if string.find(low, "stop follow") or string.find(low, "unfollow") then
-		return "Okay, I'll stop following them.", { { type = "player", action = "unfollow" } }
+end
+
+function Aiko.brain()
+	return brain
+end
+
+function Aiko.localThink(text)
+	if not brain then
+		return "My brain didn't load. Check your internet, then reload the hub.", {}
 	end
-	local followWho = string.match(low, "follow%s+([%w_]+)")
-	if followWho then
-		return "Following " .. followWho .. " now!", { { type = "player", action = "follow", target = followWho } }
-	end
-	local walkWho = string.match(low, "walk to%s+([%w_]+)") or string.match(low, "go to%s+([%w_]+)")
-	if walkWho then
-		return "Walking over to " .. walkWho .. "!", { { type = "player", action = "walk_to", target = walkWho } }
-	end
-	local tpWho = string.match(low, "teleport to%s+([%w_]+)") or string.match(low, "tp to%s+([%w_]+)")
-	if tpWho then
-		return "Zipping you over to " .. tpWho .. "!", { { type = "player", action = "teleport", target = tpWho } }
-	end
-	if string.find(low, "turn it off") or string.find(low, "stop that") or low == "off" then
-		if state.lastCmd then
-			return "Turning " .. state.lastCmd .. " off!", { { type = "cmd", name = state.lastCmd, state = false } }
+	local reply, actions = brain:think(text, Aiko.world())
+	maybeSave()
+	return reply, actions
+end
+
+function Aiko.cloudOn()
+	if not ctx or not ctx.S then return false end
+	return ctx.S.aikoCloud ~= false and Aiko.baseUrl() ~= nil and ctx.Net ~= nil and ctx.Net.request ~= nil
+end
+
+local function cleanActions(list)
+	local out = {}
+	if type(list) ~= "table" then return out end
+	for i = 1, math.min(#list, 5) do
+		local a = list[i]
+		if type(a) == "table" and (a.type == "cmd" or a.type == "player" or a.type == "hub") then
+			local c = { type = a.type }
+			for _, k in ipairs({ "name", "action", "target", "arg" }) do
+				if a[k] ~= nil then c[k] = string.sub(tostring(a[k]), 1, 200) end
+			end
+			if tonumber(a.value) then c.value = tonumber(a.value) end
+			if a.state == true or a.state == false then c.state = a.state end
+			out[#out + 1] = c
 		end
 	end
-	if (string.find(low, "faster") or string.find(low, "speed up")) and state.lastCmd then
-		local nextVal = (tonumber(state.lastArg) or 50) + 25
-		return "Boosting " .. state.lastCmd .. " to " .. nextVal .. "!", { { type = "cmd", name = state.lastCmd, arg = tostring(nextVal), state = true } }
+	return out
+end
+
+function Aiko.cloudThink(text, world)
+	local base = Aiko.baseUrl()
+	if not (base and ctx.Net and ctx.Net.request and ctx.jsonEncode) then return nil end
+	local payload = ctx.jsonEncode({
+		message = text,
+		botName = Aiko.NAME,
+		history = brain and brain:history() or {},
+		context = Aiko.collectContext(world),
+	})
+	if not payload then return nil end
+	local ok, code, raw = pcall(ctx.Net.request, "POST", base .. "/aiko/chat", { ["Content-Type"] = "application/json" }, payload)
+	if not ok or type(code) ~= "number" or code < 200 or code >= 300 or type(raw) ~= "string" then return nil end
+	local decoded = ctx.jsonDecode(raw)
+	if type(decoded) ~= "table" or decoded.ok ~= true or type(decoded.reply) ~= "string" or trim(decoded.reply) == "" then return nil end
+	return string.sub(trim(decoded.reply), 1, 400), cleanActions(decoded.actions)
+end
+
+function Aiko.reply(text, opts)
+	opts = opts or {}
+	text = trim(tostring(text or ""))
+	if not ctx or not state.alive then return nil, {}, "off", 0 end
+	local world = Aiko.world()
+	local reply, actions, via
+	if brain then
+		reply, actions = brain:tryAct(text, world)
+		if reply then via = "local" end
 	end
-	if string.find(low, "stop fly") or string.find(low, "unfly") then
-		return "Turning off fly!", { { type = "cmd", name = "fly", state = false } }
-	end
-	if string.find(low, "fly") then
-		return "Sure! Turning on fly for you!", { { type = "cmd", name = "fly", arg = num, state = true } }
-	end
-	if string.find(low, "noclip") then
-		local off = string.find(low, "stop") or string.find(low, "off")
-		return off and "Noclip is off now!" or "Noclip on! Try not to fall through the floor.", { { type = "cmd", name = "noclip", state = not off } }
-	end
-	if string.find(low, "sprint") or string.find(low, "walkspeed") or (string.find(low, "speed") and num) then
-		if num then
-			return "Setting your speed to " .. num .. "!", { { type = "player", action = "speed", value = tonumber(num) } }
-		end
-		return "Speed boost on!", { { type = "cmd", name = "sprint", state = true } }
-	end
-	if string.find(low, "jump") then
-		if num then
-			return "Setting jump power to " .. num .. "!", { { type = "player", action = "jump_power", value = tonumber(num) } }
-		end
-		return "Boing!", { { type = "player", action = "jump" } }
-	end
-	if string.find(low, "sit") then
-		return "Taking a seat!", { { type = "player", action = "sit" } }
-	end
-	if string.find(low, "stand") then
-		return "Back on your feet!", { { type = "player", action = "stand" } }
-	end
-	if string.find(low, "reset") or string.find(low, "respawn") then
-		return "Resetting your character!", { { type = "player", action = "reset" } }
-	end
-	if string.find(low, "reanimate") then
-		return "Starting reanimation!", { { type = "hub", action = "reanimate" } }
-	end
-	if string.find(low, "deanimate") then
-		return "Stopping reanimation!", { { type = "hub", action = "deanimate" } }
-	end
-	if string.find(low, "next song") or string.find(low, "skip song") then
-		return "Skipping to the next track!", { { type = "hub", action = "music", target = "next" } }
-	end
-	if string.find(low, "pause music") or string.find(low, "stop music") then
-		return "Pausing the music.", { { type = "hub", action = "music", target = "pause" } }
-	end
-	if string.find(low, "play music") or string.find(low, "resume music") then
-		return "Playing music!", { { type = "hub", action = "music", target = "play" } }
-	end
-	for _, pageId in ipairs({ "home", "scripts", "commands", "music", "ai", "running", "players", "settings", "emotes" }) do
-		if string.find(low, "open " .. pageId) or string.find(low, "show " .. pageId) then
-			return "Opening " .. pageId .. "!", { { type = "hub", action = "page", target = pageId } }
+	if not reply and text ~= "" and opts.cloud ~= false and Aiko.cloudOn() then
+		reply, actions = Aiko.cloudThink(text, world)
+		if reply then
+			via = "cloud"
+			if brain then brain:note(text, reply) end
 		end
 	end
-	local sayTxt = string.match(text, "^[Ss]ay%s+(.+)$")
-	if sayTxt then
-		return "Saying that in chat!", { { type = "player", action = "say", target = sayTxt } }
+	if not reply then
+		if brain then
+			reply, actions = brain:chat(text, world)
+		else
+			reply, actions = Aiko.localThink(text)
+		end
+		via = "local"
+	elseif via == "local" and brain then
+		brain:note(text, reply)
 	end
-	if string.find(low, "how are you") then
-		return "Running at full brainpower and ready to cause harmless chaos! What should we do?", {}
+	if not state.alive then return nil, {}, "off", 0 end
+	actions = actions or {}
+	local ran = 0
+	if #actions > 0 and opts.exec ~= false then
+		ran = Aiko.execActions(actions)
+		if ran == 0 then
+			reply = brain and brain:fail() or "That didn't work."
+		end
 	end
-	if string.find(low, "who are you") or string.find(low, "your name") then
-		return "I'm Aiko, your Atsuko Hub AI! Tell me what to do or just hang out with me.", {}
-	end
-	if string.find(low, "hello") or string.find(low, "hi") or string.find(low, "hey") then
-		return "Hey! Tell me a command, a player action, or just chat with me.", {}
-	end
-	return "I heard you, though my online AI relay isn't connected yet. Try a command like make me fly, follow someone, or deploy your Relay!", {}
+	maybeSave()
+	return reply, actions, via, ran
 end
 
 local function isAudioBytes(data)
@@ -652,18 +787,18 @@ function Aiko.speak(text)
 	if #text > 300 then text = string.sub(text, 1, 300) end
 	local base = Aiko.baseUrl()
 	local X, FS = ctx.X, ctx.FS
-	if not (base and ctx.Net and ctx.Net.request and ctx.HAS_FS and X and X.getcustomasset) then
+	if not (base and ctx.Net and ctx.Net.request and ctx.HAS_FS and X and X.getcustomasset and FS) then
 		return false
 	end
 	state.voiceGen = state.voiceGen + 1
 	local gen = state.voiceGen
 	task.spawn(function()
-		local code, body = ctx.Net.request("POST", base .. "/aiko/tts", { ["Content-Type"] = "application/json" }, ctx.jsonEncode({
+		local okR, code, body = pcall(ctx.Net.request, "POST", base .. "/aiko/tts", { ["Content-Type"] = "application/json" }, ctx.jsonEncode({
 			text = text,
 			speaker = Aiko.SPEAKER,
 		}))
-		if not state.alive or gen ~= state.voiceGen then return end
-		if code < 200 or code >= 300 or not isAudioBytes(body) then return end
+		if not okR or not state.alive or gen ~= state.voiceGen then return end
+		if type(code) ~= "number" or code < 200 or code >= 300 or not isAudioBytes(body) then return end
 		local dir = (ctx.Core and ctx.Core.LOCAL_DIR or "Atsuko Hub") .. "/sounds"
 		if FS.mkdir then pcall(FS.mkdir, dir) end
 		local path = dir .. "/" .. Aiko.VOICE_FILE
@@ -699,13 +834,6 @@ function Aiko.speak(text)
 	return true
 end
 
-local function pushHistory(role, content)
-	state.history[#state.history + 1] = { role = role, content = content }
-	while #state.history > Aiko.MAX_HISTORY do
-		table.remove(state.history, 1)
-	end
-end
-
 local function replyBack(text)
 	if state.ws then
 		pcall(function()
@@ -714,68 +842,112 @@ local function replyBack(text)
 	end
 end
 
+function Aiko.say(text, kind, dur)
+	if not ctx or not state.alive or type(text) ~= "string" or text == "" then return end
+	if ctx.notify then ctx.notify(Aiko.NAME, text, kind or "info", dur or 4.5) end
+	Aiko.speak(text)
+	replyBack(text)
+end
+
 function Aiko.ask(text, source)
 	if not ctx or not state.alive then return false end
 	text = trim(tostring(text or ""))
-	if text == "" then
-		local greet = "Hey! I'm Aiko. Tell me what you want me to do!"
-		if ctx.notify then ctx.notify(Aiko.NAME, greet, "info", 3) end
-		Aiko.speak(greet)
-		replyBack(greet)
-		return true
-	end
 	if state.busy then
 		if ctx.notify then ctx.notify(Aiko.NAME, "Hold on, still thinking...", "info", 1.5) end
 		return false
 	end
 	state.busy = true
 	task.spawn(function()
-		local reply, actions
-		local base = Aiko.baseUrl()
-		if base and ctx.Net and ctx.Net.request then
-			local payload = ctx.jsonEncode({
-				message = text,
-				botName = Aiko.NAME,
-				history = state.history,
-				context = Aiko.collectContext(),
-			})
-			local code, raw = ctx.Net.request("POST", base .. "/aiko/chat", { ["Content-Type"] = "application/json" }, payload)
-			if code >= 200 and code < 300 and type(raw) == "string" then
-				local decoded = ctx.jsonDecode(raw)
-				if type(decoded) == "table" and decoded.ok == true and type(decoded.reply) == "string" and decoded.reply ~= "" then
-					reply = decoded.reply
-					actions = type(decoded.actions) == "table" and decoded.actions or {}
-				end
-			end
-		end
-		if not reply then
-			reply, actions = Aiko.localThink(text)
-		end
+		local ok, reply, actions = pcall(Aiko.reply, text, { source = source })
 		state.busy = false
 		if not state.alive then return end
-		pushHistory("user", text)
-		pushHistory("assistant", reply)
-		if type(actions) == "table" and #actions > 0 then
-			Aiko.execActions(actions)
+		if not ok then
+			Aiko.say("Something went wrong in my head. Try again?", "error", 3)
+			return
 		end
-		if ctx.notify then ctx.notify(Aiko.NAME, reply, "ok", 4.5) end
-		Aiko.speak(reply)
-		replyBack(reply)
+		if reply then
+			Aiko.say(reply, (type(actions) == "table" and #actions > 0) and "ok" or "info")
+		end
 	end)
 	return true
 end
 
 function Aiko.handleChat(msg)
-	if not ctx or not ctx.S then return false end
+	if not ctx or not ctx.S or type(msg) ~= "string" then return false end
+	local now = os.clock()
+	local mine = state.said[trim(msg)]
+	if mine and now - mine < 5 then return true end
 	if not (ctx.S.voiceBeta and ctx.S.voiceWake ~= false) then return false end
 	local prompt = Aiko.parseWake(msg)
 	if prompt == nil then return false end
-	local now = os.clock()
 	if msg == state.recentText and now - state.recentAt < 0.8 then return true end
 	state.recentText = msg
 	state.recentAt = now
 	Aiko.ask(prompt, "chat")
 	return true
+end
+
+function Aiko.reactOn()
+	return ctx and ctx.S and ctx.S.voiceBeta == true and ctx.S.aikoReact ~= false and state.alive
+end
+
+function Aiko.react(event)
+	if not brain or not Aiko.reactOn() then return nil end
+	local line = brain:react(event, Aiko.world())
+	if line then Aiko.say(line, event == "died" and "warn" or "info", 3.5) end
+	return line
+end
+
+local function watchHumanoid(hum)
+	if not hum then return end
+	keep(hum.HealthChanged:Connect(function(hp)
+		if not state.alive then return end
+		local max = tonumber(hum.MaxHealth) or 100
+		if max <= 0 or hp <= 0 then return end
+		if hp / max <= Aiko.LOW_HP then
+			if not state.lowSince then
+				state.lowSince = os.clock()
+				Aiko.react("low_hp")
+			end
+		elseif hp / max > 0.5 then
+			state.lowSince = nil
+		end
+	end))
+	keep(hum.Died:Connect(function()
+		if not state.alive then return end
+		state.lowSince = nil
+		Aiko.react("died")
+	end))
+end
+
+local function watchCharacter(char)
+	if not char then return end
+	task.spawn(function()
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum and char.WaitForChild then
+			local ok, got = pcall(char.WaitForChild, char, "Humanoid", 10)
+			hum = ok and got or nil
+		end
+		if state.alive and hum then pcall(watchHumanoid, hum) end
+	end)
+end
+
+function Aiko.watch()
+	local lp = ctx and ctx.LP
+	if not lp then return end
+	pcall(function()
+		keep(lp.CharacterAdded:Connect(watchCharacter))
+	end)
+	if lp.Character then watchCharacter(lp.Character) end
+end
+
+function Aiko.greet()
+	if state.greeted or not Aiko.reactOn() then return end
+	state.greeted = true
+	gameName()
+	task.delay(4, function()
+		if Aiko.reactOn() then Aiko.react("joined") end
+	end)
 end
 
 function Aiko.disconnectVoice()
@@ -796,6 +968,7 @@ function Aiko.syncVoice()
 		Aiko.stopVoice()
 		return
 	end
+	Aiko.greet()
 	local base = Aiko.baseUrl()
 	local wsBase = wsUrl(base)
 	local room = Aiko.ensureRoom()
@@ -823,7 +996,11 @@ function Aiko.syncVoice()
 				if not state.alive or gen ~= state.wsGen then return end
 				local msg = ctx.jsonDecode(raw)
 				if type(msg) == "table" and msg.k == "voice" and type(msg.text) == "string" then
-					Aiko.ask(msg.text, "voice")
+					local t = trim(msg.text)
+					if t ~= "" and #t <= 400 then
+						local woke = Aiko.parseWake(t)
+						Aiko.ask(woke ~= nil and woke or t, "voice")
+					end
 				end
 			end)
 		end
@@ -842,25 +1019,37 @@ function Aiko.status()
 	if not (ctx and ctx.S and ctx.S.voiceBeta) then return "Off", false end
 	local base = Aiko.baseUrl()
 	if not base then
-		return "On (offline brain only; set Relay link to enable full AI + voice)", false
+		return "On. Using Aiko's own brain on this device. Add your Relay link for her bigger brain and her voice", false
 	end
 	if state.wsStatus == "connected" then
-		return "Connected (room " .. Aiko.ensureRoom() .. ")", true
+		return "Connected. Your phone mic can talk to her now", true
 	elseif state.wsStatus == "no websocket" then
-		return "AI + TTS ready (no WebSocket for phone mic)", true
+		return "On with her bigger brain and voice. This executor can't do the phone mic", true
 	end
-	return "AI + TTS ready (room " .. Aiko.ensureRoom() .. ")", true
+	return "On with her bigger brain and voice", true
 end
 
 function Aiko.init(c)
 	ctx = c
 	state.alive = true
+	local B = ctx.AikoBrain
+	if not B and ctx.Core and type(ctx.Core.loadModule) == "function" then
+		local ok, got = pcall(ctx.Core.loadModule, "aiko_brain")
+		if ok and type(got) == "table" then B = got end
+	end
+	if type(B) == "table" and type(B.new) == "function" then
+		local mem = loadMemory()
+		brain = B.new({ callMe = mem.callMe, met = mem.met })
+		state.savedMet = brain.mem.met
+		state.savedName = brain.mem.callMe
+	end
 	if ctx.Core then
 		ctx.Core.Aiko = Aiko
 	end
 	if ctx.Bus and ctx.Bus.on then
 		ctx.Bus.on("relay", function() Aiko.syncVoice() end)
 	end
+	Aiko.watch()
 	if not (ctx.Core and ctx.Core.Boot and ctx.Core.Boot.safe) then
 		task.delay(2, function()
 			if state.alive then Aiko.syncVoice() end
@@ -874,10 +1063,15 @@ function Aiko.destroy()
 	stopFollow()
 	Aiko.disconnectVoice()
 	Aiko.stopVoice()
+	for _, conn in ipairs(state.conns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	state.conns = {}
 	if state.voiceSound then
 		pcall(function() state.voiceSound:Destroy() end)
 		state.voiceSound = nil
 	end
+	if brain then saveMemory() end
 end
 
 return Aiko
