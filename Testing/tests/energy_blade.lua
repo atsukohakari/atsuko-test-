@@ -392,6 +392,26 @@ do
 	frames(w, "idle", 2)
 	T.ok(U.Blade.equipped, "it starts held")
 	T.ok(U.Blade.model ~= nil and U.Blade.model:FindFirstChild("Handle") ~= nil, "the real blade is built on your side")
+	frames(w, "idle", 10)
+	T.eq(U.Blade.usingHat, true, "with a blade accessory on, the accessory is your blade")
+	local handle = U.Blade.model:FindFirstChild("Handle")
+	T.eq(handle.LocalTransparencyModifier, 1, "the client sword itself is hidden on your screen")
+	T.eq(rawget(w.sword[1], "p").LocalTransparencyModifier or 0, 0, "and your accessory shows")
+	local emitters = 0
+	for _, item in ipairs(U.Blade.model:GetDescendants()) do
+		if item:IsA("ParticleEmitter") or item:IsA("Trail") then
+			emitters += 1
+		end
+	end
+	T.ok(emitters > 0, "its effects stay on, sitting on your accessory")
+	cmdOf("eb", "clientbladeoveryouraccessory").run(nil, { state = true })
+	frames(w, "idle", 10)
+	T.eq(U.Blade.usingHat, false, "you can still pick the client blade instead")
+	T.eq(handle.LocalTransparencyModifier, 0)
+	T.eq(rawget(w.sword[1], "p").LocalTransparencyModifier, 1, "hiding the accessory on your screen")
+	cmdOf("eb", "clientbladeoveryouraccessory").run(nil, { state = false })
+	frames(w, "idle", 10)
+	T.eq(U.Blade.usingHat, true)
 	T.ok(U.Blade.anim ~= nil and U.Blade.anim.Tracks["EB.Idle"] ~= nil and U.Blade.anim.Tracks["EB.Idle"].IsPlaying, "its idle animation plays")
 
 	local before = dummyHum.Health
@@ -698,7 +718,7 @@ do
 	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys
 end
 
-T.section("energy_blade: X keeps its beats with the blade open, no cooldown, and skill cutscenes")
+T.section("energy_blade: X keeps its beats with the blade open, impact frames, and no cooldown")
 do
 	local w = start("Scripts/Hat/EnergyBlade.lua")
 	frames(w, "idle", 90)
@@ -711,14 +731,6 @@ do
 			end
 		end
 		return nil
-	end
-	local function play(n)
-		for _ = 1, n do
-			frames(w, "idle", 1)
-			if U.Cutscene.playing then
-				U.Cutscene.step()
-			end
-		end
 	end
 	local energy = U.Blade.handle and U.Blade.handle:FindFirstChild("Energy", true)
 	T.ok(energy ~= nil, "the real blade has its energy part")
@@ -741,21 +753,53 @@ do
 
 	local cam = workspace.CurrentCamera
 	local fov = cam.FieldOfView
+	local sawFlash, sawInk, sawLines, sawPunch, sawBusy = false, false, false, false, false
 	key(Enum.KeyCode.R)
-	play(15)
-	T.eq(attr("CWEBSkillBusy"), true, "R starts Ball Slam")
-	local bars = findGui("EBCutsceneBars")
-	T.ok(bars ~= nil, "with a cutscene")
-	T.eq(bars and bars:FindFirstChild("Title") and bars.Title.Text, "BALL SLAM", "titled with the skill")
-	T.ok(bars and bars.Top.Size.Y.Scale > 0.05, "and cinema bars")
-	T.ok(math.abs(cam.FieldOfView - fov) > 1, "the camera takes its shots")
-	play(120)
-	T.eq(findGui("EBCutsceneBars"), nil, "the cutscene ends by itself")
-	T.eq(U.Cutscene.playing, nil)
-	T.ok(math.abs(cam.FieldOfView - fov) < 1e-6, "and hands the camera back as it was")
+	for _ = 1, 150 do
+		frames(w, "idle", 1)
+		if attr("CWEBSkillBusy") == true then
+			sawBusy = true
+		end
+		local g = findGui("EBImpactFrame")
+		local cc = cam:FindFirstChild("EBImpactGrade")
+		if g and g.Enabled then
+			sawFlash = true
+			for _, line in ipairs(g.Lines:GetChildren()) do
+				if line.Visible then
+					sawLines = true
+				end
+			end
+		end
+		if cc and cc.Enabled and cc.Saturation == -1 and cc.Contrast > 2 then
+			sawInk = true
+		end
+		if cam.FieldOfView < fov - 1 then
+			sawPunch = true
+		end
+	end
+	T.eq(sawBusy, true, "R starts Ball Slam")
+	T.eq(sawFlash, true, "the slam lands with an impact frame")
+	T.eq(sawInk, true, "an inked black and white frame")
+	T.eq(sawLines, true, "speed lines burst from the hit")
+	T.eq(sawPunch, true, "and the camera punches in")
+	frames(w, "idle", 20)
+	local g = findGui("EBImpactFrame")
+	T.ok(g == nil or g.Enabled == false, "then the screen goes back to normal")
+	local cc = cam:FindFirstChild("EBImpactGrade")
+	T.ok(cc == nil or cc.Enabled == false, "with no color change left over")
+	T.ok(math.abs(cam.FieldOfView - fov) < 1e-6, "and the camera exactly as it was")
+	T.eq(findGui("EBCutsceneBars"), nil, "there are no cutscenes anymore")
 	frames(w, "idle", 600)
 	T.eq(attr("CWEBSkillBusy"), nil, "Ball Slam ends")
 
+	local AL = genv.AtsukoAlign
+	T.ok(AL and AL.optList and AL.optList[1] and AL.optList[1][1] == "nocooldown", "no cooldown is a toggle in the align window")
+	T.eq(AL.opts().nocooldown, false)
+	AL.setOpt("nocooldown", true)
+	T.eq(U.Blade.Settings.NoCooldown, true, "turning it on there turns it on")
+	T.eq(AL.opts().nocooldown, true)
+	AL.setOpt("nocooldown", false)
+	T.eq(U.Blade.Settings.NoCooldown, false, "and off")
 	local open = cmdOf("eb", "nocooldown")
 	T.ok(open ~= nil, "no cooldown is a switch")
 	open.run(nil, { state = true })
@@ -771,10 +815,17 @@ do
 	T.ok(U.Move.dash ~= nil, "dashes go back to back")
 	frames(w, "idle", 60)
 
-	cmdOf("eb", "skillcutscenes").run(nil, { state = false })
+	cmdOf("eb", "impactframes").run(nil, { state = false })
+	local flashed = false
 	key(Enum.KeyCode.R)
-	play(15)
-	T.eq(findGui("EBCutsceneBars"), nil, "cutscenes can be turned off")
+	for _ = 1, 120 do
+		frames(w, "idle", 1)
+		local fg = findGui("EBImpactFrame")
+		if fg and fg.Enabled then
+			flashed = true
+		end
+	end
+	T.eq(flashed, false, "impact frames can be turned off")
 	frames(w, "idle", 600)
 	open.run(nil, { state = false })
 	noWarns("cutscenes and no cooldown")

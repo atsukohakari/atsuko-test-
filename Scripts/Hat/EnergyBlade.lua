@@ -7536,10 +7536,10 @@ end)()
 local Settings = {
 	Sounds = true,
 	HitboxVisual = false,
-	RealBlade = true,
+	ClientBlade = false,
 	StayOpen = true,
 	NoCooldown = false,
-	Cutscenes = true,
+	ImpactFrames = true,
 	FlipBladeHat = false,
 	ScreenShake = true,
 	Lighter = false,
@@ -8284,6 +8284,9 @@ local function openHitbox(id)
 							hitOverlay("start", result, result.Instance.Color, materialName(result))
 							playSound(soundIn(EBSounds, "Hits"), Blade.handle)
 							goreHit(model, result, delta)
+							if Blade.onVictimHit then
+								pcall(Blade.onVictimHit, result.Position)
+							end
 						end
 					elseif not hitParts[result.Instance] then
 						hitParts[result.Instance] = true
@@ -9034,7 +9037,7 @@ function Blade.start()
 		end)
 	end)
 	Blade.holstered = nil
-	showRealBlade(Settings.RealBlade)
+	showRealBlade(true)
 	return anim ~= nil
 end
 
@@ -10923,7 +10926,12 @@ local function hideBladeHat()
 	if typeof(part) ~= "Instance" then
 		part = nil
 	end
-	local want = Settings.RealBlade and Blade.model ~= nil and part or nil
+	local useHat = part ~= nil and Blade.model ~= nil and not Settings.ClientBlade
+	if Blade.usingHat ~= useHat then
+		Blade.usingHat = useHat
+		Blade.showRealBlade(not useHat)
+	end
+	local want = (not useHat) and Blade.model ~= nil and part or nil
 	if hiddenHat and hiddenHat ~= want then
 		showHat(hiddenHat, true)
 		hiddenHat = nil
@@ -10937,7 +10945,7 @@ local function hideBladeHat()
 	if typeof(hpart) ~= "Instance" then
 		hpart = nil
 	end
-	local hwant = Settings.RealBlade and Blade.model ~= nil and hpart or nil
+	local hwant = (not useHat) and Blade.model ~= nil and hpart or nil
 	if hiddenHilt and hiddenHilt ~= hwant then
 		showHat(hiddenHilt, true)
 		hiddenHilt = nil
@@ -11024,85 +11032,58 @@ local BINDINGS = {
 	end },
 }
 
-local Cutscene = { playing = nil, gui = nil, was = {} }
-local CUT_BIND = "EBSkillCutscene"
-local V3 = Vector3.new
-local CUTSCENES = {
-	["BallSlam.Slam"] = {
-		title = "BALL SLAM",
-		shots = {
-			{ dur = 0.55, p0 = V3(2.6, -1.4, -5.5), p1 = V3(2, -1.2, -4.6), l0 = V3(0, 0.8, 0), l1 = V3(0, 1, 0), f0 = 50, f1 = 46 },
-			{ dur = 0.75, p0 = V3(-6, 2, -6), p1 = V3(-8, 8, -3), l0 = V3(0, 2, 0), l1 = V3(0, 6, 0), f0 = 58, f1 = 68 },
-			{ dur = 0.75, p0 = V3(0, 14, 8), p1 = V3(0, 11, 10), l0 = V3(0, 0, -2), l1 = V3(0, -1, -3), f0 = 72, f1 = 78 },
-		},
-	},
-	["ThunderStrikes.Shoot"] = {
-		title = "THUNDER STRIKES",
-		shots = {
-			{ dur = 0.6, p0 = V3(-3.5, -1.6, -6), p1 = V3(-3, -1.8, -5), l0 = V3(0, 1.5, 0), l1 = V3(0, 3, 0), f0 = 55, f1 = 50 },
-			{ dur = 1.2, arc = { 10, 4, math.rad(140), math.rad(230) }, l0 = V3(0, 3, 0), l1 = V3(0, 4, 0), f0 = 62, f1 = 66 },
-			{ dur = 0.6, p0 = V3(0, 9, 14), p1 = V3(0, 10, 16), l0 = V3(0, 2, -4), l1 = V3(0, 2, -6), f0 = 70, f1 = 74 },
-		},
-	},
-	["BallShot.Shoot"] = {
-		title = "BALL SHOT",
-		shots = {
-			{ dur = 0.45, p0 = V3(1.8, 1.2, 3.2), p1 = V3(1.6, 1.1, 2.6), l0 = V3(0, 1, -20), l1 = V3(0, 1, -24), f0 = 55, f1 = 48 },
-			{ dur = 0.9, p0 = V3(3.5, 0.5, -6), p1 = V3(4, 1, -16), l0 = V3(0, 1, -10), l1 = V3(0, 1, -24), f0 = 60, f1 = 66 },
-		},
-	},
+local Impact = { active = nil, gui = nil, cc = nil, lines = {}, flash = nil, fovBase = nil, lastAt = 0, conn = nil }
+local IMPACT_STYLES = {
+	big = { frames = { { 0.05, "white" }, { 0.06, "ink" }, { 0.045, "white" } }, fade = 0.26, fov = 9, lines = 30, rank = 3 },
+	medium = { frames = { { 0.045, "white" }, { 0.05, "ink" } }, fade = 0.18, fov = 5, lines = 22, rank = 2 },
+	small = { frames = { { 0.04, "ink" } }, fade = 0.12, fov = 2.5, lines = 14, rank = 1 },
 }
+local SKILL_IMPACTS = { slamExplosion = "big", ballExplosion = "big", zzJumpExplode = "big", zzWall = "medium", thunder = "medium", slamPullOut = "small", zzPullOut = "small" }
+local BLADE_IMPACTS = { GKStab = "small", GKHit = "small", GKArmCut = "small", GKLeftArmCut = "small", GKLightningHit = "medium", FinishPullOut = "medium", GKFinalHit = "big", FinishExplosion = "big" }
 
-local function cutEase(a)
-	a = math.clamp(a, 0, 1)
-	return a * a * (3 - 2 * a)
+local function impactAccent()
+	local glow = Blade.handle and Blade.handle:FindFirstChild("Glow", true)
+	local c = glow and glow:IsA("BasePart") and glow.Color or Color3.fromRGB(255, 70, 70)
+	return c:Lerp(Color3.new(1, 1, 1), 0.3)
 end
 
-local function flatRoot()
-	local root = U.parts.HumanoidRootPart.CFrame
-	local look = root.LookVector * V3(1, 0, 1)
-	if look.Magnitude < 1e-3 then
-		look = V3(0, 0, -1)
+local function impactGui()
+	if Impact.gui and Impact.gui.Parent then
+		return Impact.gui
 	end
-	return CFrame.lookAt(root.Position, root.Position + look.Unit)
-end
-
-local function cutsceneGui(title)
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "EBCutsceneBars"
+	gui.Name = "EBImpactFrame"
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 50
+	gui.DisplayOrder = 60
+	gui.Enabled = false
 	pcall(function()
 		gui.IgnoreGuiInset = true
 	end)
-	local bars = {}
-	for i, y in ipairs({ 0, 1 }) do
-		local bar = Instance.new("Frame")
-		bar.Name = i == 1 and "Top" or "Bottom"
-		bar.BorderSizePixel = 0
-		bar.BackgroundColor3 = Color3.new(0, 0, 0)
-		bar.AnchorPoint = Vector2.new(0, y)
-		bar.Position = UDim2.fromScale(0, y)
-		bar.Size = UDim2.fromScale(1, 0)
-		bar.Parent = gui
-		bars[i] = bar
+	local flash = Instance.new("Frame")
+	flash.Name = "Flash"
+	flash.BorderSizePixel = 0
+	flash.Size = UDim2.fromScale(1, 1)
+	flash.BackgroundTransparency = 1
+	flash.Parent = gui
+	local holder = Instance.new("Frame")
+	holder.Name = "Lines"
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.Parent = gui
+	Impact.lines = {}
+	for i = 1, 30 do
+		local line = Instance.new("Frame")
+		line.Name = "Line"
+		line.BorderSizePixel = 0
+		line.AnchorPoint = Vector2.new(0, 0.5)
+		line.BackgroundColor3 = Color3.new(0, 0, 0)
+		line.Visible = false
+		local grad = Instance.new("UIGradient")
+		grad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.35, 0.2), NumberSequenceKeypoint.new(1, 0) })
+		grad.Parent = line
+		line.Parent = holder
+		Impact.lines[i] = line
 	end
-	local label = Instance.new("TextLabel")
-	label.Name = "Title"
-	label.BackgroundTransparency = 1
-	label.AnchorPoint = Vector2.new(0, 1)
-	label.Position = UDim2.fromScale(0.05, 0.86)
-	label.Size = UDim2.fromScale(0.6, 0.07)
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextScaled = true
-	label.Text = title or ""
-	label.TextColor3 = Color3.fromRGB(255, 244, 236)
-	label.TextTransparency = 1
-	label.TextStrokeTransparency = 1
-	pcall(function()
-		label.Font = Enum.Font.GothamBlack
-	end)
-	label.Parent = gui
 	local parent = nil
 	pcall(function()
 		parent = gethui and gethui() or nil
@@ -11117,116 +11098,232 @@ local function cutsceneGui(title)
 	end) or not gui.Parent then
 		gui.Parent = Player:FindFirstChildOfClass("PlayerGui")
 	end
-	return gui, bars, label
+	Impact.gui, Impact.flash = gui, flash
+	return gui
 end
 
-function Cutscene.stop()
-	local s = Cutscene.playing
-	if not s then
-		return
-	end
-	Cutscene.playing = nil
-	pcall(function()
-		RunService:UnbindFromRenderStep(CUT_BIND)
-	end)
+local function impactGrade()
 	local cam = workspace.CurrentCamera
-	if cam and s.fov0 then
-		cam.FieldOfView = s.fov0
+	if not cam then
+		return nil
 	end
-	if s.gui then
-		s.gui:Destroy()
-	end
-end
-
-local function shotAt(s, t)
-	local acc = 0
-	for _, shot in ipairs(s.shots) do
-		if t < acc + shot.dur then
-			return shot, (t - acc) / shot.dur
+	if not (Impact.cc and Impact.cc.Parent == cam) then
+		if Impact.cc then
+			Impact.cc:Destroy()
 		end
-		acc += shot.dur
+		local cc = Instance.new("ColorCorrectionEffect")
+		cc.Name = "EBImpactGrade"
+		cc.Enabled = false
+		cc.Parent = cam
+		Impact.cc = cc
 	end
-	return s.shots[#s.shots], 1
+	return Impact.cc
 end
 
-function Cutscene.step()
-	local s = Cutscene.playing
-	local cam = workspace.CurrentCamera
-	if not s or not cam then
-		return
-	end
-	local t = os.clock() - s.t0
-	if t >= s.total + s.blendOut or not U.parts.HumanoidRootPart.Parent then
-		Cutscene.stop()
-		return
-	end
-	local shot, a = shotAt(s, t)
-	a = cutEase(a)
-	local base = flatRoot()
-	local pos
-	if shot.arc then
-		local angle = shot.arc[3] + (shot.arc[4] - shot.arc[3]) * a
-		pos = base:PointToWorldSpace(V3(math.sin(angle) * shot.arc[1], shot.arc[2], math.cos(angle) * shot.arc[1]))
+local function impactLook(kind, accent)
+	local cc, flash = Impact.cc, Impact.flash
+	if kind == "white" then
+		if cc then
+			cc.Enabled = true
+			cc.Saturation, cc.Contrast, cc.Brightness, cc.TintColor = -1, 1.6, 0.45, Color3.new(1, 1, 1)
+		end
+		flash.BackgroundColor3, flash.BackgroundTransparency = Color3.new(1, 1, 1), 0.55
+		for _, line in ipairs(Impact.lines) do
+			line.BackgroundColor3, line.BackgroundTransparency = Color3.new(0, 0, 0), 0
+		end
 	else
-		pos = base:PointToWorldSpace(shot.p0:Lerp(shot.p1, a))
+		if cc then
+			cc.Enabled = true
+			cc.Saturation, cc.Contrast, cc.Brightness, cc.TintColor = -1, 2.6, -0.25, accent
+		end
+		flash.BackgroundColor3, flash.BackgroundTransparency = Color3.new(0, 0, 0), 0.72
+		for _, line in ipairs(Impact.lines) do
+			line.BackgroundColor3, line.BackgroundTransparency = Color3.new(1, 1, 1), 0
+		end
 	end
-	local look = base:PointToWorldSpace(shot.l0:Lerp(shot.l1, a))
-	local fov = shot.f0 + (shot.f1 - shot.f0) * a
-	local w = 1
-	if t < s.blendIn then
-		w = cutEase(t / s.blendIn)
-	elseif t > s.total then
-		w = 1 - cutEase((t - s.total) / s.blendOut)
-	end
-	local live = cam.CFrame
-	cam.CFrame = live:Lerp(CFrame.lookAt(pos, look), w)
-	cam.FieldOfView = s.fov0 + (fov - s.fov0) * w
-	for _, bar in ipairs(s.bars) do
-		bar.Size = UDim2.fromScale(1, 0.11 * w)
-	end
-	local titleIn = math.clamp((t - 0.15) / 0.3, 0, 1) * w
-	s.label.TextTransparency = 1 - titleIn
-	s.label.TextStrokeTransparency = 1 - titleIn * 0.6
 end
 
-function Cutscene.start(key)
-	local def = CUTSCENES[key]
+local function impactClear()
+	local s = Impact.active
+	Impact.active = nil
+	if Impact.cc then
+		Impact.cc.Enabled = false
+	end
+	if Impact.gui then
+		Impact.gui.Enabled = false
+	end
 	local cam = workspace.CurrentCamera
-	if not def or not Settings.Cutscenes or Cutscene.playing or Blade.executing or not cam then
+	if cam and Impact.fovBase then
+		cam.FieldOfView = Impact.fovBase
+	end
+	Impact.fovBase = nil
+	return s
+end
+
+function Impact.play(style, at)
+	local def = IMPACT_STYLES[style]
+	local cam = workspace.CurrentCamera
+	if not def or not Settings.ImpactFrames or not cam then
 		return false
+	end
+	local now = os.clock()
+	local cur = Impact.active
+	if cur and cur.def.rank > def.rank and now - cur.t0 < cur.total then
+		return false
+	end
+	if now - Impact.lastAt < 0.09 and cur and cur.def.rank >= def.rank then
+		return false
+	end
+	Impact.lastAt = now
+	local gui = impactGui()
+	impactGrade()
+	if not Impact.fovBase then
+		Impact.fovBase = cam.FieldOfView
+	end
+	local vp = cam.ViewportSize
+	local center = Vector2.new(vp.X / 2, vp.Y / 2)
+	if typeof(at) == "Vector3" then
+		local ok, p, onScreen = pcall(function()
+			return cam:WorldToViewportPoint(at)
+		end)
+		if ok and typeof(p) == "Vector3" and onScreen then
+			center = Vector2.new(p.X, p.Y)
+		end
+	end
+	local short = math.min(vp.X, vp.Y)
+	local long = math.max(vp.X, vp.Y)
+	local count = math.floor(def.lines * (Settings.Lighter and 0.6 or 1))
+	for i, line in ipairs(Impact.lines) do
+		if i <= count then
+			local angle = (i / count) * math.pi * 2 + (math.random() - 0.5) * 0.35
+			local r0 = short * (0.16 + math.random() * 0.16)
+			local len = long * (0.6 + math.random() * 0.6)
+			line.Position = UDim2.fromOffset(center.X + math.cos(angle) * r0, center.Y + math.sin(angle) * r0)
+			line.Size = UDim2.fromOffset(len, 2 + math.random() * (style == "big" and 7 or 4))
+			line.Rotation = math.deg(angle)
+			line.Visible = true
+		else
+			line.Visible = false
+		end
 	end
 	local total = 0
-	for _, shot in ipairs(def.shots) do
-		total += shot.dur
+	for _, f in ipairs(def.frames) do
+		total += f[1]
 	end
-	local gui, bars, label = cutsceneGui(def.title)
-	Cutscene.playing = { key = key, t0 = os.clock(), shots = def.shots, total = total, blendIn = 0.3, blendOut = 0.45, fov0 = cam.FieldOfView, gui = gui, bars = bars, label = label }
-	local ok = pcall(function()
-		RunService:BindToRenderStep(CUT_BIND, Enum.RenderPriority.Camera.Value + 3, Cutscene.step)
-	end)
-	if not ok then
-		Cutscene.stop()
-		return false
-	end
+	Impact.active = { def = def, t0 = now, total = total, accent = impactAccent(), phase = nil, center = center }
+	gui.Enabled = true
+	Impact.step()
 	return true
 end
 
-function Cutscene.watch()
-	local s = Cutscene.playing
-	if s and os.clock() - s.t0 > s.total + s.blendOut + 1 then
-		Cutscene.stop()
-	end
-	local anim = Blade.anim
-	if not anim or not anim.Tracks then
+function Impact.step()
+	local s = Impact.active
+	if not s then
 		return
 	end
-	for key in pairs(CUTSCENES) do
-		local track = anim.Tracks[key]
-		local on = track ~= nil and track.IsPlaying == true
-		if on and not Cutscene.was[key] then
-			Cutscene.start(key)
+	local cam = workspace.CurrentCamera
+	local t = os.clock() - s.t0
+	local def = s.def
+	if t >= s.total + def.fade or not cam then
+		impactClear()
+		return
+	end
+	local base = Impact.fovBase or cam.FieldOfView
+	if t < s.total then
+		local acc, kind = 0, def.frames[#def.frames][2]
+		for _, f in ipairs(def.frames) do
+			if t < acc + f[1] then
+				kind = f[2]
+				break
+			end
+			acc += f[1]
 		end
-		Cutscene.was[key] = on
+		if s.phase ~= kind then
+			s.phase = kind
+			impactLook(kind, s.accent)
+		end
+		cam.FieldOfView = base - def.fov
+		return
+	end
+	if s.phase ~= "fade" then
+		s.phase = "fade"
+		s.fadeFrom = { cc = Impact.cc and { Impact.cc.Saturation, Impact.cc.Contrast, Impact.cc.Brightness, Impact.cc.TintColor } or nil, flash = Impact.flash.BackgroundTransparency }
+	end
+	local a = math.clamp((t - s.total) / def.fade, 0, 1)
+	local e = 1 - (1 - a) * (1 - a)
+	local from = s.fadeFrom
+	if Impact.cc and from.cc then
+		Impact.cc.Saturation = from.cc[1] * (1 - e)
+		Impact.cc.Contrast = from.cc[2] * (1 - e)
+		Impact.cc.Brightness = from.cc[3] * (1 - e)
+		Impact.cc.TintColor = from.cc[4]:Lerp(Color3.new(1, 1, 1), e)
+	end
+	Impact.flash.BackgroundTransparency = from.flash + (1 - from.flash) * e
+	for _, line in ipairs(Impact.lines) do
+		if line.Visible then
+			line.BackgroundTransparency = e
+		end
+	end
+	cam.FieldOfView = base - def.fov * (1 - e)
+end
+
+function Impact.stop()
+	impactClear()
+	if Impact.conn then
+		Impact.conn:Disconnect()
+		Impact.conn = nil
+	end
+	if Impact.skillConn then
+		Impact.skillConn:Disconnect()
+		Impact.skillConn = nil
+	end
+	if Impact.gui then
+		Impact.gui:Destroy()
+		Impact.gui = nil
+	end
+	if Impact.cc then
+		Impact.cc:Destroy()
+		Impact.cc = nil
+	end
+end
+
+function Impact.start()
+	Impact.conn = RunService.RenderStepped:Connect(Impact.step)
+	Impact.skillConn = EBRemote("SkillEffectEvent").OnClientEvent:Connect(function(kind, character, a)
+		local style = SKILL_IMPACTS[kind]
+		if not style or (character ~= nil and character ~= EBChar()) then
+			return
+		end
+		local at = typeof(a) == "Vector3" and a or (typeof(a) == "CFrame" and a.Position) or U.parts.HumanoidRootPart.Position
+		Impact.play(style, at)
+	end)
+	for name, style in pairs(BLADE_IMPACTS) do
+		local original = Blade.Effects[name]
+		if type(original) == "function" then
+			Blade.Effects[name] = function(...)
+				Impact.play(style, U.parts.HumanoidRootPart.Position)
+				return original(...)
+			end
+		end
+	end
+	Blade.onVictimHit = function(position)
+		Impact.play("small", position)
+	end
+end
+
+local noCooldownSwitch = nil
+local function setNoCooldown(on, fromSwitch)
+	Settings.NoCooldown = on == true
+	EBFlags.noCooldown = Settings.NoCooldown
+	if Settings.NoCooldown then
+		Move.dashReadyAt = 0
+		Blade.clearCooldowns()
+	end
+	if not fromSwitch and noCooldownSwitch then
+		noCooldownSwitch.value = Settings.NoCooldown
+		if U.saveConfig then
+			pcall(U.saveConfig)
+		end
 	end
 end
 
@@ -11249,26 +11346,22 @@ U.add(function()
 		Util_CreateSwitch(parent, "Blade stays open", Settings.StayOpen).Changed:Connect(function(val)
 			Blade.setStayOpen(val)
 		end)
-		Util_CreateSwitch(parent, "No cooldown", Settings.NoCooldown).Changed:Connect(function(val)
-			Settings.NoCooldown = val
-			EBFlags.noCooldown = val
-			if val then
-				Move.dashReadyAt = 0
-				Blade.clearCooldowns()
-			end
+		noCooldownSwitch = Util_CreateSwitch(parent, "No cooldown", Settings.NoCooldown)
+		noCooldownSwitch.Changed:Connect(function(val)
+			setNoCooldown(val, true)
 		end)
-		Util_CreateSwitch(parent, "Skill cutscenes", Settings.Cutscenes).Changed:Connect(function(val)
-			Settings.Cutscenes = val
+		Util_CreateSwitch(parent, "Impact frames", Settings.ImpactFrames).Changed:Connect(function(val)
+			Settings.ImpactFrames = val
 			if not val then
-				Cutscene.stop()
+				impactClear()
 			end
 		end)
 		Util_CreateSwitch(parent, "Flip the blade hat", Settings.FlipBladeHat).Changed:Connect(function(val)
 			Settings.FlipBladeHat = val
 		end)
-		Util_CreateSwitch(parent, "Show the real blade", Settings.RealBlade).Changed:Connect(function(val)
-			Settings.RealBlade = val
-			Blade.showRealBlade(val)
+		Util_CreateSwitch(parent, "Client blade over your accessory", Settings.ClientBlade).Changed:Connect(function(val)
+			Settings.ClientBlade = val
+			hatCheckAt = 0
 		end)
 		Util_CreateSwitch(parent, "Screen effects", Settings.ScreenShake).Changed:Connect(function(val)
 			Settings.ScreenShake = val
@@ -11287,12 +11380,12 @@ U.add(function()
 	m.LoadConfig = function(save)
 		Settings.Sounds = not save.Muted
 		Settings.HitboxVisual = save.ShowHitbox == true and not Blade.touchOnly
-		Settings.RealBlade = save.HideBlade ~= true
 		Settings.StayOpen = save.BladeCloses ~= true
 		Settings.FlipBladeHat = save.FlipBladeHat == true
 		Settings.NoCooldown = save.NoCooldown == true
 		EBFlags.noCooldown = Settings.NoCooldown
-		Settings.Cutscenes = save.NoCutscenes ~= true
+		Settings.ImpactFrames = save.NoImpactFrames ~= true
+		Settings.ClientBlade = save.ClientBlade == true
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
 		Settings.ExecutionCamera = save.NoExecCam ~= true
@@ -11302,7 +11395,7 @@ U.add(function()
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, HideBlade = not Settings.RealBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoCutscenes = not Settings.Cutscenes, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoImpactFrames = not Settings.ImpactFrames, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
@@ -11324,7 +11417,22 @@ U.add(function()
 		if EBSkills then
 			EBSkills.start()
 		end
-		U.Blade, U.Skills, U.Move, U.Cutscene = Blade, EBSkills, Move, Cutscene
+		U.Blade, U.Skills, U.Move, U.Impact = Blade, EBSkills, Move, Impact
+		Impact.start()
+		local AL = U.K and U.K.AL
+		if AL then
+			AL.optTitle = "Energy Blade"
+			AL.optsSaved = true
+			AL.optList = { { "nocooldown", "No cooldown" } }
+			function AL.opts()
+				return { nocooldown = Settings.NoCooldown == true }
+			end
+			function AL.setOpt(key, value)
+				if key == "nocooldown" then
+					setNoCooldown(value == true, false)
+				end
+			end
+		end
 		if U.fromModel then
 			U.K.say("Using the real Energy Blade model", "ok", 3)
 		else
@@ -11362,7 +11470,6 @@ U.add(function()
 		bladeHat.C1 = bladeHatFit()
 		hideBladeHat()
 		ignoreEffectsForGround(false)
-		Cutscene.watch()
 	end
 	m.Destroy = function(figure)
 		for _, b in ipairs(BINDINGS) do
@@ -11387,7 +11494,7 @@ U.add(function()
 			hiddenHilt = nil
 		end
 		forgetGroundIgnores()
-		Cutscene.stop()
+		Impact.stop()
 		Blade.stop()
 		for i = #EBStops, 1, -1 do
 			pcall(EBStops[i])

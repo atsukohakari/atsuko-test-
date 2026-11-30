@@ -1,7 +1,6 @@
 v1.6.12
 - energy blade: x (flourish) fits the open blade. where the original turned the blade off, it now flickers out for a split second with the shut-off sound and flares back up with a burst, and the spinning blade leaves light trails the whole time
 - energy blade: a no cooldown switch in its settings brings ball slam, ball shot, thunder strikes, zig zag, dash, parry and stomp back right away. it's only for energy blade
-- energy blade: ball slam, thunder strikes and ball shot have cutscenes now. the camera cuts between cinematic shots with black bars and the skill's name, then eases back to you. turn off skill cutscenes to skip them
 
 v1.6.11.5
 - phones: dragging the camera or holding a finger on the screen doesn't attack anymore. only a quick tap does, so you can look around freely

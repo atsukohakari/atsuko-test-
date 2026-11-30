@@ -1195,6 +1195,7 @@ function Uhh.new(cfg)
 		end)
 		pcall(writefile, configFile(), HttpService:JSONEncode(data))
 	end
+	U.saveConfig = saveConfig
 	local function loadConfig()
 		if not (mod and type(mod.LoadConfig) == "function" and isfile and readfile) then
 			return

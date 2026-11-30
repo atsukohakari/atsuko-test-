@@ -195,6 +195,9 @@ for _, path in ipairs({
 	"Scripts/_TEMPLATE_LIMB.lua",
 	"README.md",
 	"Scripts/Hat/readme.txt",
+	"AikoAI/persona.lua",
+	"AikoAI/knowledge/hub.lua",
+	"AikoAI/knowledge/luau.lua",
 }) do
 	T.eq(Repo.isScript(path), false, path)
 end
