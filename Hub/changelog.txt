@@ -1,3 +1,7 @@
+v1.6.9
+- energy blade: the red hitbox box and lines never show on phones anymore, which was what froze your game on m1. it also stays off on pc unless you turn it on yourself (it used to switch itself on)
+- lighter hits on phones: less blood per hit, no screen flash or shake on every hit, and no shock voice spam
+
 v1.6.8.5
 - energy blade: no more floating up on the dash, glory kill, finish, ball slam, zig zag's hit and slashes. the rig's ground check stood you on top of the skill's own crater rocks, debris and blood, and now it ignores every energy blade effect
 - zig zag: your body vanishes while you dash through the zig zag and comes back for the leap and the hit, like in the original

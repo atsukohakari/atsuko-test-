@@ -572,3 +572,41 @@ do
 	stopAll(w)
 	T.eq(w.api.characters[U.K.fxFolder], nil, "stopping takes it out again")
 end
+
+T.section("energy_blade: on a phone the hitbox view never shows and effects are lighter")
+do
+	local touch, keys = UIS.TouchEnabled, UIS.KeyboardEnabled
+	UIS.TouchEnabled, UIS.KeyboardEnabled = true, false
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 90)
+	local U = genv.AtsukoEnergyBlade
+	T.eq(U.Blade.touchOnly, true, "it knows it's on a phone")
+	T.eq(U.Blade.Settings.Lighter, true, "lighter effects are on")
+	U.Blade.Settings.HitboxVisual = true
+	local made = 0
+	local watch = U.K.fxFolder.DescendantAdded:Connect(function(item)
+		if item.Name == "Part" and item.Material == Enum.Material.Neon then
+			made += 1
+		end
+	end)
+	click(true)
+	frames(w, "idle", 30)
+	click(false)
+	frames(w, "idle", 30)
+	watch:Disconnect()
+	T.eq(U.Blade.hitView.Transparency, 1, "the red hitbox box stays hidden even if the setting was on")
+	T.eq(made, 0, "and no hitbox lines are drawn")
+	noWarns("slashing on a phone")
+	U.Blade.Settings.HitboxVisual = false
+	stopAll(w)
+	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys
+end
+
+T.section("energy_blade: the hitbox view starts off")
+do
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 90)
+	local U = genv.AtsukoEnergyBlade
+	T.eq(U.Blade.Settings.HitboxVisual, false, "the hitbox view is off unless you turn it on")
+	stopAll(w)
+end

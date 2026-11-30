@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.8.5"
+local HUB_VERSION = "1.6.9"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8065,6 +8065,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.9", notes = { "energy blade: the red hitbox box and lines never show on phones anymore, which was what froze your game on m1. it also stays off on pc unless you turn it on yourself (it used to switch itself on)", "lighter hits on phones: less blood per hit, no screen flash or shake on every hit, and no shock voice spam" } },
 	{ version = "1.6.8.5", notes = { "energy blade: no more floating up on the dash, glory kill, finish, ball slam, zig zag's hit and slashes. the rig's ground check stood you on top of the skill's own crater rocks, debris and blood, and now it ignores every energy blade effect", "zig zag: your body vanishes while you dash through the zig zag and comes back for the leap and the hit, like in the original", "energy blade has a second hat slot, hilt, for a two-piece blade: wear one hat for the handle and one for the blade" } },
 	{ version = "1.6.8", notes = { "energy blade skills don't lift you anymore: no skill pushes you up, and nothing left over from a dash, slide or skill keeps you floating or drifting around in the air", "skill effect parts are never solid, so your body can't end up standing on top of them", "zig zag works like the original: you steer at full speed while it zig-zags with all its effects, a wall knocks you back with a slam, and letting go does the leap and the explosion. every skill now shows its effects on your blade too (they were looking for a tool you don't have)", "smoother on medium phones: lighter effects halve the lightning and crater pieces too, keep fewer blood pools, and the unused animations from the model are dropped after loading" } },
 	{ version = "1.6.7.5", notes = { "only one energy blade in the script list: its data moved to a hidden folder, so it no longer showed up as a second script", "energy blade's walk, run, jump and other moving animations load again with the real model (they live inside its movement script, which was being removed). anything the model is missing now comes from the backup data" } },

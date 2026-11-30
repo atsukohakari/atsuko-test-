@@ -7553,11 +7553,14 @@ local Settings = {
 	Damage = 43,
 }
 
+local touchOnly = false
 pcall(function()
-	Settings.Lighter = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end)
+Settings.Lighter = touchOnly
 
 local Blade = {
+	touchOnly = touchOnly,
 	equipped = false,
 	ready = false,
 	swinging = false,
@@ -7768,7 +7771,7 @@ local function shock(model)
 			if not model.Parent then
 				break
 			end
-			if torso and Settings.Sounds then
+			if torso and Settings.Sounds and not Settings.Lighter then
 				local s = Instance.new("Sound")
 				s.SoundId = "rbxasset://sounds/uuhhh.mp3"
 				s.Parent = torso
@@ -7829,8 +7832,9 @@ local function goreHit(model, result, delta)
 		return
 	end
 	local dir = delta and delta.Magnitude > 0.001 and delta.Unit or nil
-	EBFire("GoreEvent", "Hit", result.Position, dir, Settings.Damage, result.Instance, model, Player)
-	EBFire("GoreEvent", "Feedback", Settings.Damage, nil)
+	local amount = Settings.Lighter and Settings.Damage * 0.35 or Settings.Damage
+	EBFire("GoreEvent", "Hit", result.Position, dir, amount, result.Instance, model, Player)
+	EBFire("GoreEvent", "Feedback", Settings.Damage, Settings.Lighter and { noFlash = true, noShake = true } or nil)
 	shock(model)
 end
 
@@ -8204,7 +8208,7 @@ end
 
 local function openHitbox(id)
 	stopHitbox()
-	local show = Settings.HitboxVisual
+	local show = Settings.HitboxVisual and not touchOnly
 	glowHitbox(show)
 	local params = rayParams()
 	local hits, hitParts = {}, {}
@@ -8752,7 +8756,7 @@ function Blade.stomp()
 			EBFire("HitOverlayEvent", "dust", CFrame.lookAt(result.Position, result.Position + result.Normal), color, materialName(result), 18)
 			materialSound(result)
 		end
-		if Settings.HitboxVisual then
+		if Settings.HitboxVisual and not touchOnly then
 			local view = Instance.new("Part")
 			view.Anchored = true
 			view.CanCollide = false
@@ -10874,9 +10878,11 @@ U.add(function()
 		Util_CreateSwitch(parent, "Sounds", Settings.Sounds).Changed:Connect(function(val)
 			Settings.Sounds = val
 		end)
-		Util_CreateSwitch(parent, "Hitbox Visual", Settings.HitboxVisual).Changed:Connect(function(val)
-			Settings.HitboxVisual = val
-		end)
+		if not Blade.touchOnly then
+			Util_CreateSwitch(parent, "Hitbox Visual", Settings.HitboxVisual).Changed:Connect(function(val)
+				Settings.HitboxVisual = val
+			end)
+		end
 		Util_CreateSwitch(parent, "Show the real blade", Settings.RealBlade).Changed:Connect(function(val)
 			Settings.RealBlade = val
 			Blade.showRealBlade(val)
@@ -10897,17 +10903,18 @@ U.add(function()
 	end
 	m.LoadConfig = function(save)
 		Settings.Sounds = not save.Muted
-		Settings.HitboxVisual = save.NoHitbox ~= true
+		Settings.HitboxVisual = save.ShowHitbox == true and not Blade.touchOnly
 		Settings.RealBlade = save.HideBlade ~= true
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
 		Settings.ExecutionCamera = save.NoExecCam ~= true
-		if save.Lighter ~= nil then
-			Settings.Lighter = save.Lighter == true
+		local lighterKey = Blade.touchOnly and "LighterPhone" or "Lighter"
+		if save[lighterKey] ~= nil then
+			Settings.Lighter = save[lighterKey] == true
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, NoHitbox = not Settings.HitboxVisual, HideBlade = not Settings.RealBlade, NoShake = not Settings.ScreenShake, Lighter = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, HideBlade = not Settings.RealBlade, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
