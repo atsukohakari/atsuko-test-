@@ -624,6 +624,75 @@ do
 	T.eq(U.Blade.hitView.Transparency, 1, "the red hitbox box stays hidden even if the setting was on")
 	T.eq(made, 0, "and no hitbox lines are drawn")
 	noWarns("slashing on a phone")
+	local function findPad()
+		for _, root in ipairs({ gethui and gethui() or nil, game:GetService("CoreGui"), Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") }) do
+			local g = root and root:FindFirstChild("AtsukoMovesetPad")
+			if g then
+				return g
+			end
+		end
+		return nil
+	end
+	local function touch(from, to, seconds)
+		local input = { UserInputType = Enum.UserInputType.Touch, UserInputState = Enum.UserInputState.Begin, Position = Vector3.new(from.X, from.Y, 0) }
+		UIS.InputBegan:Fire(input, false)
+		if to then
+			input.UserInputState = Enum.UserInputState.Change
+			input.Position = Vector3.new(to.X, to.Y, 0)
+			UIS.InputChanged:Fire(input, false)
+		end
+		if seconds then
+			frames(w, "idle", math.floor(seconds * 30))
+		end
+		input.UserInputState = Enum.UserInputState.End
+		UIS.InputEnded:Fire(input, false)
+		frames(w, "idle", 30)
+	end
+	local id = U.Blade.attackId
+	touch(Vector2.new(600, 300), Vector2.new(760, 340))
+	T.eq(U.Blade.attackId, id, "dragging the camera with your finger never attacks")
+	touch(Vector2.new(600, 300), nil, 1)
+	T.eq(U.Blade.attackId, id, "neither does holding a finger on the screen")
+	touch(Vector2.new(600, 300), Vector2.new(604, 302))
+	T.eq(U.Blade.attackId, id + 1, "a quick tap still slashes")
+	local pad = findPad()
+	T.ok(pad ~= nil, "skill buttons show up on a touch screen")
+	local labels = {}
+	for _, b in ipairs(pad and pad:GetChildren() or {}) do
+		if b:IsA("TextButton") then
+			labels[b.Text] = b
+		end
+	end
+	T.ok(labels.Attack and labels.Parry and labels["Zig Zag"] and labels["Ball Shot"] and labels.Dash and labels.Run, "one for every skill, with its name")
+	local parry = labels.Parry
+	if parry then
+		local press = { UserInputType = Enum.UserInputType.Touch, UserInputState = Enum.UserInputState.Begin, Position = Vector3.new(10, 10, 0) }
+		parry.InputBegan:Fire(press)
+		frames(w, "idle", 2)
+		T.eq(attr("CWParrying"), true, "pressing Parry parries")
+		press.UserInputState = Enum.UserInputState.End
+		UIS.InputEnded:Fire(press, true)
+		frames(w, "idle", 60)
+		T.ok(attr("CWParrying") ~= true, "and letting go ends it")
+	end
+	local attack = labels.Attack
+	if attack then
+		local before = U.Blade.attackId
+		local press = { UserInputType = Enum.UserInputType.Touch, UserInputState = Enum.UserInputState.Begin }
+		attack.InputBegan:Fire(press)
+		frames(w, "idle", 60)
+		T.ok(U.Blade.attackId >= before + 2, "holding Attack keeps slashing: " .. (U.Blade.attackId - before))
+		press.UserInputState = Enum.UserInputState.End
+		attack.InputEnded:Fire(press)
+		local after = U.Blade.attackId
+		frames(w, "idle", 40)
+		T.eq(U.Blade.attackId, after, "and stops when you let go")
+	end
+	cmdOf("eb", "skillbuttons").run(nil, { state = false })
+	T.eq(findPad(), nil, "skill buttons can be hidden")
+	cmdOf("eb", "skillbuttons").run(nil, { state = true })
+	T.ok(findPad() ~= nil, "and shown again")
+	noWarns("touch controls")
 	U.Blade.Settings.HitboxVisual = false
 	stopAll(w)
 	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys

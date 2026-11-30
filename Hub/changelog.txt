@@ -1,3 +1,7 @@
+v1.6.11.5
+- phones: dragging the camera or holding a finger on the screen doesn't attack anymore. only a quick tap does, so you can look around freely
+- phones get skill buttons in every hat moveset (energy blade, r6 gore, ak-47 and the rest): one button per skill with its name, tap or hold them just like the keys, and hold attack to keep slashing. skill buttons in the hub hides them
+
 v1.6.11
 - energy blade: m1 doesn't freeze phones anymore. every time a swing touched a wall or the floor, the check for what it was made of called itself over and over until the game choked, which froze it for a moment
 - smoother on low and medium phones: ball slam, zig zag, craters and the execution camera stopped searching the whole map for characters (the camera did it five times a second), so big maps don't stutter during skills

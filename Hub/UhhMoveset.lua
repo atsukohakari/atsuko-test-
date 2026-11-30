@@ -495,6 +495,12 @@ Uhh.SIZES = {
 	["Left Leg"] = V3(1, 2, 1),
 }
 Uhh.GROUP_OF_SLOT = { gun = "Gun", sword = "Sword", bullet = "Bullet" }
+Uhh.TAP_MOVE = 18
+Uhh.TAP_TIME = 0.35
+Uhh.TAP_HOLD = 0.06
+Uhh.PAD_SIZE = 48
+Uhh.PAD_IDLE = 0.35
+Uhh.PAD_PRESSED = 0.05
 Uhh.GRIP = { Gun = 0.65, Sword = 0.4 }
 
 function Uhh.RandomString(length)
@@ -917,13 +923,14 @@ function Uhh.new(cfg)
 		table.clear(actionsmap)
 		table.clear(CA.held)
 	end
-	function CA:BindAction(name, callback, _, ...)
+	function CA:BindAction(name, callback, touch, ...)
 		assert(type(name) == "string")
 		assert(type(callback) == "function")
 		CA:UnbindAction(name)
-		local caac = { Name = name, Callback = callback, Inputs = { ... } }
+		local caac = { Name = name, Callback = callback, Inputs = { ... }, Touch = touch ~= false }
 		table.insert(actions, caac)
 		actionsmap[name] = caac
+		CA.dirty = true
 	end
 	function CA:UnbindAction(name)
 		local caac = actionsmap[name]
@@ -934,16 +941,24 @@ function Uhh.new(cfg)
 			end
 			actionsmap[name] = nil
 			CA.held[name] = nil
+			CA.dirty = true
 		end
 	end
 	function CA:SetTitle(name, title)
 		local caac = actionsmap[name]
 		if caac then
 			caac.Title = title
+			CA.dirty = true
 		end
 	end
 	function CA:SetImage() end
-	function CA:SetPosition() end
+	function CA:SetPosition(name, position)
+		local caac = actionsmap[name]
+		if caac and typeof(position) == "UDim2" then
+			caac.Position = position
+			CA.dirty = true
+		end
+	end
 	function CA:Tap(input)
 		for _, caac in ipairs(table.clone(actions)) do
 			if caac.Title == "M1" then
@@ -981,6 +996,38 @@ function Uhh.new(cfg)
 		CA:OnInput(input, gpe)
 	end
 	local taps = {}
+	local pad = { gui = nil, on = true, pressed = {}, built = false }
+	local function posOf(input)
+		local ok, p = pcall(function()
+			return input.Position
+		end)
+		if ok and typeof(p) == "Vector3" then
+			return Vector2.new(p.X, p.Y)
+		end
+		return nil
+	end
+	local function fakeInput(state, pos, code)
+		return { UserInputType = Enum.UserInputType.Touch, UserInputState = state, Position = pos and Vector3.new(pos.X, pos.Y, 0) or nil, KeyCode = code or Enum.KeyCode.Unknown }
+	end
+	local function fireTap(pos)
+		CA:Tap(fakeInput(Enum.UserInputState.Begin, pos))
+		task.delay(Uhh.TAP_HOLD, function()
+			CA:Tap(fakeInput(Enum.UserInputState.End, pos))
+		end)
+	end
+	local function releasePad(input)
+		local hold = pad.pressed[input]
+		if not hold then
+			return
+		end
+		pad.pressed[input] = nil
+		pcall(function()
+			hold.button.BackgroundTransparency = Uhh.PAD_IDLE
+		end)
+		if actionsmap[hold.caac.Name] == hold.caac then
+			CA:RunBinding(hold.caac, fakeInput(Enum.UserInputState.End, posOf(input), hold.code))
+		end
+	end
 	on(UserInputService.InputBegan, function(input, gpe)
 		local kind = input.UserInputType
 		if kind == Enum.UserInputType.MouseButton1 and not gpe then
@@ -988,19 +1035,33 @@ function Uhh.new(cfg)
 		end
 		onInput(input, gpe)
 		if kind == Enum.UserInputType.Touch and not gpe then
-			taps[input] = true
-			CA:Tap(input)
+			taps[input] = { t = os.clock(), pos = posOf(input), moved = false }
 		end
 	end)
-	on(UserInputService.InputChanged, onInput)
+	on(UserInputService.InputChanged, function(input, gpe)
+		onInput(input, gpe)
+		local tp = taps[input]
+		if tp and not tp.moved and tp.pos then
+			local p = posOf(input)
+			if p and (p - tp.pos).Magnitude > Uhh.TAP_MOVE then
+				tp.moved = true
+			end
+		end
+	end)
 	on(UserInputService.InputEnded, function(input, gpe)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			mouseDown = false
 		end
 		onInput(input, gpe)
-		if taps[input] then
+		releasePad(input)
+		local tp = taps[input]
+		if tp then
 			taps[input] = nil
-			CA:Tap(input)
+			local p = posOf(input)
+			local far = p and tp.pos and (p - tp.pos).Magnitude > Uhh.TAP_MOVE
+			if not tp.moved and not far and os.clock() - tp.t <= Uhh.TAP_TIME then
+				fireTap(p or tp.pos)
+			end
 		end
 	end)
 	local jumpTick = 0
@@ -1212,15 +1273,143 @@ function Uhh.new(cfg)
 		end
 	end
 
-	local function skills()
+	local function skillNames()
 		local names = {}
-		for line in string.gmatch(type(mod.Description) == "string" and mod.Description or "", "[^\n]+") do
+		for line in string.gmatch(type(mod) == "table" and type(mod.Description) == "string" and mod.Description or "", "[^\n]+") do
 			local k, n = string.match(line, "^%s*(.-)%s+%-%s+(.-)%s*$")
 			if k and n then
 				names[string.lower(k)] = { key = k, name = n }
 				names[string.lower(n)] = { key = k, name = n }
 			end
 		end
+		return names
+	end
+	local function keyOf(caac)
+		for _, v in ipairs(caac.Inputs) do
+			if typeof(v) == "EnumItem" and v.EnumType == Enum.KeyCode then
+				return v
+			end
+		end
+		return Enum.KeyCode.Unknown
+	end
+	local function touchScreen()
+		local ok, t = pcall(function()
+			return UserInputService.TouchEnabled == true
+		end)
+		return ok and t
+	end
+	local function destroyPad()
+		for input in pairs(pad.pressed) do
+			releasePad(input)
+		end
+		if pad.gui then
+			pcall(function()
+				pad.gui:Destroy()
+			end)
+		end
+		pad.gui = nil
+	end
+	local function buildPad()
+		destroyPad()
+		CA.dirty = false
+		pad.built = true
+		if not pad.on or not touchScreen() then
+			return
+		end
+		local names = skillNames()
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "AtsukoMovesetPad"
+		gui.ResetOnSpawn = false
+		pcall(function()
+			gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		end)
+		gui.DisplayOrder = 5
+		local shown = 0
+		for _, caac in ipairs(actions) do
+			if caac.Touch then
+				shown += 1
+				local title = caac.Title or ""
+				local info = names[string.lower(title)]
+				local text = title == "M1" and "Attack" or (info and info.name) or (title ~= "" and title or caac.Name)
+				local col, row = (shown - 1) % 5, math.floor((shown - 1) / 5)
+				local b = Instance.new("TextButton")
+				b.Name = caac.Name
+				b.AutoButtonColor = false
+				b.Text = text
+				b.TextScaled = true
+				b.TextWrapped = true
+				pcall(function()
+					b.Font = Enum.Font.GothamBold
+				end)
+				b.TextColor3 = Color3.fromRGB(242, 242, 248)
+				b.BackgroundColor3 = title == "M1" and Color3.fromRGB(120, 24, 32) or Color3.fromRGB(22, 22, 30)
+				b.BackgroundTransparency = Uhh.PAD_IDLE
+				b.AnchorPoint = Vector2.new(0.5, 0.5)
+				b.Size = UDim2.fromOffset(Uhh.PAD_SIZE, Uhh.PAD_SIZE)
+				b.Position = caac.Position or UDim2.new(1, -130 - col * 52, 1, -130 - row * 52)
+				local corner = Instance.new("UICorner")
+				corner.CornerRadius = UDim.new(0.28, 0)
+				corner.Parent = b
+				local stroke = Instance.new("UIStroke")
+				stroke.Color = Color3.fromRGB(255, 255, 255)
+				stroke.Transparency = 0.7
+				stroke.Thickness = 1
+				pcall(function()
+					stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				end)
+				stroke.Parent = b
+				local padding = Instance.new("UIPadding")
+				padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
+				padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4)
+				padding.Parent = b
+				local limit = Instance.new("UITextSizeConstraint")
+				limit.MaxTextSize = 13
+				limit.Parent = b
+				b.Parent = gui
+				b.InputBegan:Connect(function(input)
+					local kind = input.UserInputType
+					if kind ~= Enum.UserInputType.Touch and kind ~= Enum.UserInputType.MouseButton1 then
+						return
+					end
+					if pad.pressed[input] or actionsmap[caac.Name] ~= caac then
+						return
+					end
+					local code = keyOf(caac)
+					pad.pressed[input] = { caac = caac, button = b, code = code }
+					b.BackgroundTransparency = Uhh.PAD_PRESSED
+					CA:RunBinding(caac, fakeInput(Enum.UserInputState.Begin, posOf(input), code))
+				end)
+				b.InputEnded:Connect(function(input)
+					releasePad(input)
+				end)
+			end
+		end
+		if shown == 0 then
+			gui:Destroy()
+			return
+		end
+		local parent = nil
+		pcall(function()
+			parent = gethui and gethui() or nil
+		end)
+		if typeof(parent) ~= "Instance" then
+			pcall(function()
+				parent = game:GetService("CoreGui")
+			end)
+		end
+		local ok = pcall(function()
+			gui.Parent = parent
+		end)
+		if not ok or not gui.Parent then
+			gui.Parent = LP:FindFirstChildOfClass("PlayerGui")
+		end
+		pad.gui = gui
+	end
+	U.pad = pad
+	U.buildPad = buildPad
+
+	local function skills()
+		local names = skillNames()
 		for _, caac in ipairs(actions) do
 			local title = caac.Title or ""
 			if title ~= "M1" then
@@ -1873,6 +2062,23 @@ function Uhh.new(cfg)
 			end
 		end
 		skills()
+		if touchScreen() then
+			K.command({ id = idOf("skillbuttons"), name = "Skill buttons", desc = "Shows or hides the skill buttons on your touch screen", usage = "skillbuttons", kind = "toggle", run = function(_, ctx)
+				if ctx and ctx.state ~= nil then
+					pad.on = ctx.state == true
+				else
+					pad.on = not pad.on
+				end
+				buildPad()
+				K.say(pad.on and "Skill buttons on" or "Skill buttons off", "info", 2)
+			end })
+		end
+		buildPad()
+		on(RunService.Heartbeat, function()
+			if CA.dirty and pad.built then
+				buildPad()
+			end
+		end)
 		ready = true
 		K.frame(function(_, s)
 			step(s.dt, s.kind, true)
@@ -1898,6 +2104,8 @@ function Uhh.new(cfg)
 
 	K.onStop(function()
 		ready = false
+		pad.on = false
+		destroyPad()
 		if mod and type(mod.Destroy) == "function" then
 			pcall(mod.Destroy, F)
 		end
