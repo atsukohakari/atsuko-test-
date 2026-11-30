@@ -89,6 +89,15 @@ end
 
 local EBSlideLines = nil
 local EBBladeModel = nil
+local EBEffects = nil
+local function EBEffectsFolder()
+	if not EBEffects or not EBEffects.Parent then
+		EBEffects = Instance.new("Folder")
+		EBEffects.Name = "EnergyBladeEffects"
+		EBEffects.Parent = workspace
+	end
+	return EBEffects
+end
 local EBFlags = { lighter = false }
 pcall(function()
 	EBFlags.lighter = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -1198,10 +1207,10 @@ local EBAnimatorModule = (function()
 			if motor then
 				local t = acc[name] or CFrame.identity
 				self._pose[name] = t
-				if self._last[name] ~= t then
+				if self._last[name] ~= t or self._force then
 					self._last[name] = t
 					if self.UseC0 then
-						motor.C0 = self._defaults[name] * t
+						motor.C0 = (name == "Torso" and self.RootOffset or CFrame.identity) * self._defaults[name] * t
 					else
 						motor.Transform = t
 					end
@@ -1209,6 +1218,7 @@ local EBAnimatorModule = (function()
 			end
 		end
 
+		self._force = nil
 		if self._publish then
 			self:_watchChanges()
 		end
@@ -2844,7 +2854,11 @@ local EBCameraShake = (function()
 end)()
 
 EBOnStop(function()
-	for _, name in ipairs({ "EBBoltParts", "EBCraterParts", "EffectsJunk", "IFrameLandedVfx" }) do
+	if EBEffects then
+		EBEffects:Destroy()
+		EBEffects = nil
+	end
+	for _, name in ipairs({ "EBBoltParts", "EBCraterParts", "EffectsJunk", "EBGoreJunk", "IFrameLandedVfx" }) do
 		local item = workspace:FindFirstChild(name)
 		if item then
 			item:Destroy()
@@ -3053,7 +3067,7 @@ local EBGeneralFx = (function()
 		local clone = template:Clone()
 		solid(clone)
 		setCFrame(clone, cframe)
-		clone.Parent = workspace
+		clone.Parent = EBEffectsFolder()
 		Debris:AddItem(clone, seconds)
 		return clone
 	end
@@ -5036,7 +5050,7 @@ local EBVfx = (function()
 		weld.Part1 = part
 		weld.C0 = cframe
 		weld.Parent = part
-		part.Parent = workspace
+		part.Parent = EBEffectsFolder()
 
 		local began = os.clock()
 		local connection
@@ -5165,7 +5179,7 @@ local EBVfx = (function()
 		container.CanCollide = false
 		container.CanQuery = false
 		container.CanTouch = false
-		container.Parent = workspace
+		container.Parent = EBEffectsFolder()
 		state.container = container
 
 		local function place()
@@ -5374,7 +5388,7 @@ local EBVfx = (function()
 		part.CanCollide = false
 		part.CanQuery = false
 		part.CanTouch = false
-		part.Parent = workspace
+		part.Parent = EBEffectsFolder()
 		dodgeEvent.OnClientEvent:Connect(function(character)
 			local torso = typeof(character) == "Instance" and character:FindFirstChild("Torso")
 			if torso then
@@ -10097,7 +10111,22 @@ do
 		pcall(EBSkillsServer.Event, ctx, goal, a, b)
 	end
 
+	local function setHidden(on)
+		local anim = Blade.anim
+		if not anim then
+			return
+		end
+		local want = on and CFrame.new(0, -60, 0) or nil
+		if anim.RootOffset ~= want then
+			anim.RootOffset = want
+			anim._force = true
+		end
+		Blade.hiddenBody = on and true or nil
+	end
+	EBSkills.setHidden = setHidden
+
 	local function finish()
+		setHidden(false)
 		if run then
 			run.finished = true
 		end
@@ -10200,6 +10229,7 @@ do
 		end
 		run.phase = "jump"
 		run.jumpAt = os.clock()
+		setHidden(false)
 		U.model:SetAttribute("CWEBSkillSpeed", 12)
 		event("ZigJump")
 	end
@@ -10244,6 +10274,7 @@ do
 			end
 			event("ZigStart", floorUnder())
 			U.model:SetAttribute("CWEBSkillSpeed", 96)
+			setHidden(true)
 			run.flag = math.random(0, 1) == 0
 			run.steps = 0
 			run.lastStep = 0
@@ -10338,6 +10369,7 @@ do
 			local wall = workspace:Raycast(root.Position + Vector3.new(0, 0.5, 0), look * 3, Blade.rayParams())
 			if wall and wall.Normal:Dot(Vector3.new(0, 1, 0)) < 0.5 and not isCharacterPart(wall.Instance) then
 				run.phase = "wall"
+				setHidden(false)
 				U.model:SetAttribute("CWEBSkillSpeed", nil)
 				U.model:SetAttribute("CWEBZigZagSlam", true)
 				local cf = CFrame.lookAt(wall.Position, wall.Position + wall.Normal) * CFrame.Angles(-math.pi / 2, 0, 0)
@@ -10679,6 +10711,43 @@ local function showHat(part, on)
 		part.LocalTransparencyModifier = on and 0 or 1
 	end)
 end
+local groundIgnored = {}
+local groundCheckAt = 0
+local function ignoreEffectsForGround(force)
+	local now = os.clock()
+	if not force and now < groundCheckAt then
+		return
+	end
+	groundCheckAt = now + 2
+	local fd = U.K and U.K.fd
+	if type(fd) ~= "table" or type(fd.characters) ~= "table" then
+		return
+	end
+	for _, item in ipairs({ U.K.fxFolder, EBEffects, workspace:FindFirstChild("EBBoltParts"), workspace:FindFirstChild("EBCraterParts"), workspace:FindFirstChild("EffectsJunk"), workspace:FindFirstChild("EBGoreJunk") }) do
+		if typeof(item) == "Instance" and item.Parent then
+			fd.characters[item] = item
+			groundIgnored[item] = true
+		end
+	end
+	if type(fd.refreshrayfilter) == "function" then
+		pcall(fd.refreshrayfilter)
+	end
+end
+local function forgetGroundIgnores()
+	local fd = U.K and U.K.fd
+	if type(fd) == "table" and type(fd.characters) == "table" then
+		for item in pairs(groundIgnored) do
+			if fd.characters[item] == item then
+				fd.characters[item] = nil
+			end
+		end
+		if type(fd.refreshrayfilter) == "function" then
+			pcall(fd.refreshrayfilter)
+		end
+	end
+	table.clear(groundIgnored)
+end
+
 local hatCheckAt = 0
 local function hideBladeHat()
 	local now = os.clock()
@@ -10877,6 +10946,7 @@ U.add(function()
 		bladeHat.Offset = offset
 		bladeHat.Disable = false
 		hideBladeHat()
+		ignoreEffectsForGround(false)
 	end
 	m.Destroy = function(figure)
 		for _, b in ipairs(BINDINGS) do
@@ -10894,6 +10964,7 @@ U.add(function()
 			showHat(hiddenHat, true)
 			hiddenHat = nil
 		end
+		forgetGroundIgnores()
 		Blade.stop()
 		for i = #EBStops, 1, -1 do
 			pcall(EBStops[i])

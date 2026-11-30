@@ -455,6 +455,7 @@ do
 	frames(w, "idle", 50)
 	T.eq(attr("CWEBSkillSpeed"), 96, "Zig Zag dashes at its own speed while you steer")
 	T.eq(attr("CWEBZigZagCamera"), true, "with its camera")
+	T.ok(U.Blade.anim.RootOffset ~= nil, "and your body vanishes into the zig zag")
 	frames(w, "idle", 40)
 	UIS.InputEnded:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.V, UserInputState = Enum.UserInputState.End }, false)
 	local highest = -math.huge
@@ -463,6 +464,7 @@ do
 		highest = math.max(highest, U.state.extra.Y)
 	end
 	T.ok(highest <= 0, "and never lifts you up: " .. tostring(highest))
+	T.eq(U.Blade.anim.RootOffset, nil, "then comes back for the hit")
 	frames(w, "idle", 400)
 	T.eq(attr("CWEBSkillBusy"), nil, "Zig Zag ends")
 	noWarns("Zig Zag")
@@ -552,4 +554,21 @@ do
 	T.eq(seen, 1, "one Energy Blade in the script list")
 	local src = readsource("Scripts/Hat/EnergyBlade.lua")
 	T.eq(string.find(src, "Scripts/Data/", 1, true), nil, "the script reads its data from the hidden folder")
+end
+
+T.section("energy_blade: the rig's ground check ignores the blade's effects")
+do
+	local refreshed = 0
+	local w = start("Scripts/Hat/EnergyBlade.lua", function(_, api)
+		api.characters = {}
+		api.refreshrayfilter = function()
+			refreshed += 1
+		end
+	end)
+	frames(w, "idle", 120)
+	local U = genv.AtsukoEnergyBlade
+	T.eq(w.api.characters[U.K.fxFolder], U.K.fxFolder, "the moveset folder is ignored like a character")
+	T.ok(refreshed > 0, "and the rig is told to refresh its filter")
+	stopAll(w)
+	T.eq(w.api.characters[U.K.fxFolder], nil, "stopping takes it out again")
 end
