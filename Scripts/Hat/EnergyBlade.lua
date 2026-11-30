@@ -29,10 +29,10 @@ end
 local U = Uhh.new({
 	title = TITLE,
 	short = "eb",
-	jobs = { { "blade", "Blade" } },
-	groups = { Sword = "blade" },
+	jobs = { { "blade", "Blade" }, { "hilt", "Hilt" } },
+	groups = { Sword = "blade", Hilt = "hilt" },
 	need = "blade",
-	hint = "Blade is the hat that becomes your Energy Blade. Everything else, the glow, the sparks and the skills, only you can see.",
+	hint = "Blade is the hat that becomes your Energy Blade. Hilt is an optional second hat for the handle, if your blade comes in two pieces. Everything else, the glow, the sparks and the skills, only you can see.",
 	global = "AtsukoEnergyBlade",
 })
 if not U then
@@ -10705,7 +10705,9 @@ end
 
 
 local bladeHat = { Group = "Sword", Limb = "Right Arm", Offset = CFrame.identity }
+local hiltHat = { Group = "Hilt", Limb = "Right Arm", Offset = CFrame.identity }
 local hiddenHat = nil
+local hiddenHilt = nil
 local function showHat(part, on)
 	pcall(function()
 		part.LocalTransparencyModifier = on and 0 or 1
@@ -10768,6 +10770,20 @@ local function hideBladeHat()
 	if want then
 		hiddenHat = want
 		showHat(want, false)
+	end
+	local hrec = U.firstOf and U.firstOf("hilt")
+	local hpart = hrec and type(hrec.e) == "table" and rawget(hrec.e, "p") or nil
+	if typeof(hpart) ~= "Instance" then
+		hpart = nil
+	end
+	local hwant = Settings.RealBlade and Blade.model ~= nil and hpart or nil
+	if hiddenHilt and hiddenHilt ~= hwant then
+		showHat(hiddenHilt, true)
+		hiddenHilt = nil
+	end
+	if hwant then
+		hiddenHilt = hwant
+		showHat(hwant, false)
 	end
 end
 local holding = false
@@ -10901,6 +10917,7 @@ U.add(function()
 		end
 		setupMoveTracks()
 		table.insert(HatReanimator.HatCFrameOverride, bladeHat)
+		table.insert(HatReanimator.HatCFrameOverride, hiltHat)
 		for i, b in ipairs(BINDINGS) do
 			local fn = b[4]
 			ContextActions:BindAction(b[1], function(_, state)
@@ -10944,6 +10961,8 @@ U.add(function()
 		local _, limb, offset = Blade.handleCFrame()
 		bladeHat.Limb = limb
 		bladeHat.Offset = offset
+		hiltHat.Limb = limb
+		hiltHat.Offset = offset
 		bladeHat.Disable = false
 		hideBladeHat()
 		ignoreEffectsForGround(false)
@@ -10952,9 +10971,11 @@ U.add(function()
 		for _, b in ipairs(BINDINGS) do
 			ContextActions:UnbindAction(b[1])
 		end
-		local i = table.find(HatReanimator.HatCFrameOverride, bladeHat)
-		if i then
-			table.remove(HatReanimator.HatCFrameOverride, i)
+		for _, entry in ipairs({ bladeHat, hiltHat }) do
+			local i = table.find(HatReanimator.HatCFrameOverride, entry)
+			if i then
+				table.remove(HatReanimator.HatCFrameOverride, i)
+			end
 		end
 		if EBSkills then
 			EBSkills.stop()
@@ -10963,6 +10984,10 @@ U.add(function()
 		if hiddenHat then
 			showHat(hiddenHat, true)
 			hiddenHat = nil
+		end
+		if hiddenHilt then
+			showHat(hiddenHilt, true)
+			hiddenHilt = nil
 		end
 		forgetGroundIgnores()
 		Blade.stop()

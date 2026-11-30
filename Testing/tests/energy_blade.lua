@@ -372,7 +372,7 @@ do
 	noWarns("Energy Blade")
 	T.ok(toastHas("Lolbitter's Energy Blade"), "it shows its own description")
 	T.ok(toastHas("backup effects"), "it says when it can't load the model")
-	T.same(genv.AtsukoAlign.tabs, { "Blade" }, "one hat job, the blade")
+	T.same(genv.AtsukoAlign.tabs, { "Blade", "Hilt" }, "a hat job for the blade and one for an optional hilt")
 	local blade, bj = hatWorld(w, w.sword[1])
 	T.eq(bj.Part1, w.api.V.HumanoidRootPart, "the blade hat is in use")
 	T.ok((blade.Position - U.world["Right Arm"].Position).Magnitude < 5, "in the right hand")
