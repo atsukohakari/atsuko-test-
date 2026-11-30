@@ -951,7 +951,7 @@ def clean_rbxm(src_path, out_path):
 
 def main():
     if len(sys.argv) != 3:
-        raise SystemExit("usage: build_energy_blade.py MainModule.rbxm Scripts/Data")
+        raise SystemExit("usage: build_energy_blade.py MainModule.rbxm Scripts/_data")
     world = World(sys.argv[1])
     out_dir = sys.argv[2]
     anim_lines, raw, kept = emit_anims(world)

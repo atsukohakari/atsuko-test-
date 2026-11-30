@@ -1,3 +1,7 @@
+v1.6.7.5
+- only one energy blade in the script list: its data moved to a hidden folder, so it no longer showed up as a second script
+- energy blade's walk, run, jump and other moving animations load again with the real model (they live inside its movement script, which was being removed). anything the model is missing now comes from the backup data
+
 v1.6.7
 - energy blade walks again: the walk and run animations play when you move (the stand-in body read as standing still before)
 - shift turns running on and off now instead of holding it, and the run button on phones does the same

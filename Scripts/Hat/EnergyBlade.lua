@@ -237,7 +237,7 @@ do
 	local TREE = nil
 	local function tree()
 		if TREE == nil then
-			local src = hubRead("Scripts/Data/EnergyBladeTree.lua")
+			local src = hubRead("Scripts/_data/EnergyBladeTree.lua")
 			local fn = src and loadstring(src, "=EnergyBladeTree")
 			local ok, got = false, nil
 			if fn then
@@ -284,7 +284,7 @@ local function loadModel()
 				pcall(makefolder, "Atsuko Hub")
 				pcall(makefolder, "Atsuko Hub/assets")
 			end
-			local bytes = hubRead("Scripts/Data/EnergyBlade.rbxm")
+			local bytes = hubRead("Scripts/_data/EnergyBlade.rbxm")
 			if type(bytes) ~= "string" or string.sub(bytes, 1, 8) ~= "<roblox!" then
 				return nil
 			end
@@ -297,9 +297,9 @@ local function loadModel()
 		return nil
 	end
 	for _, item in ipairs(root:GetDescendants()) do
-		if item:IsA("LuaSourceContainer") then
+		if item:IsA("Script") or item:IsA("LocalScript") then
 			pcall(function()
-				item:Destroy()
+				item.Disabled = true
 			end)
 		end
 	end
@@ -375,14 +375,27 @@ if EBModel then
 		end
 		return nil
 	end
+	local backup = nil
+	local function backupSequence(key)
+		if backup == nil then
+			local src = hubRead("Scripts/_data/EnergyBlade.lua")
+			local fn = src and loadstring(src, "=EnergyBladeData")
+			local ok, got = false, nil
+			if fn then
+				ok, got = pcall(fn)
+			end
+			backup = ok and type(got) == "table" and type(got.anims) == "table" and got.anims or false
+		end
+		return backup and backup[key] or nil
+	end
 	DATA = { anims = setmetatable({}, { __index = function(_, key)
 		if cache[key] == nil then
-			cache[key] = modelSequence(key) or false
+			cache[key] = modelSequence(key) or backupSequence(key) or false
 		end
 		return cache[key] or nil
 	end }) }
 else
-	local src = hubRead("Scripts/Data/EnergyBlade.lua")
+	local src = hubRead("Scripts/_data/EnergyBlade.lua")
 	local fn = src and loadstring(src, "=EnergyBladeData")
 	local ok, got = false, nil
 	if fn then

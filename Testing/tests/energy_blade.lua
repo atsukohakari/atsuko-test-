@@ -497,6 +497,12 @@ do
 		local tool = Instance.new("Tool")
 		tool.Name = "Energy Blade"
 		tool.Parent = eb
+		local movement = Instance.new("ModuleScript")
+		movement.Name = "CustomMovement"
+		movement.Parent = root
+		local anims = Instance.new("Folder")
+		anims.Name = "Anims"
+		anims.Parent = movement
 		local handle = Instance.new("Part")
 		handle.Name = "Handle"
 		handle.Size = Vector3.new(0.123, 1.5, 4)
@@ -513,7 +519,25 @@ do
 	T.ok(files["Atsuko Hub/assets/EnergyBlade2.rbxm"] ~= nil and string.sub(files["Atsuko Hub/assets/EnergyBlade2.rbxm"], 1, 8) == "<roblox!", "and keeps that file for next time")
 	local handle = U.Blade.model and U.Blade.model:FindFirstChild("Handle")
 	T.ok(handle ~= nil and math.abs(handle.Size.X - 0.123) < 1e-6, "the blade you see is the model's own blade")
+	T.ok(U.Blade.anim.Tracks["Move.Walk"] ~= nil, "animations the model doesn't have come from the backup, so walking always animates")
+	T.ok(U.Blade.anim.Tracks["EB.Idle"] ~= nil and U.Blade.anim.Tracks["EB.Idle"].IsPlaying, "and the blade's idle plays")
 	noWarns("Energy Blade from the model")
 	stopAll(w)
 	game.GetObjects = nil
+end
+
+T.section("energy_blade: its data never shows up as a second script")
+do
+	for _, path in ipairs({ "Scripts/_data/EnergyBlade.lua", "Scripts/_data/EnergyBladeTree.lua", "Scripts/_data/EnergyBlade.rbxm" }) do
+		T.ok(readsource(path) ~= nil, path .. " is there")
+	end
+	local seen = 0
+	for path in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
+		if string.find(path, "EnergyBlade", 1, true) then
+			seen += 1
+		end
+	end
+	T.eq(seen, 1, "one Energy Blade in the script list")
+	local src = readsource("Scripts/Hat/EnergyBlade.lua")
+	T.eq(string.find(src, "Scripts/Data/", 1, true), nil, "the script reads its data from the hidden folder")
 end
