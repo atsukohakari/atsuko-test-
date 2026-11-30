@@ -339,6 +339,7 @@ Instance.new = function(class, parent)
 	local o = plainNew(class, parent)
 	if class == "ParticleEmitter" then
 		o.Emit = function() end
+		o.Clear = function() end
 		o.Rate, o.TimeScale, o.Enabled = 20, 1, true
 		o.Lifetime = NumberRange.new(5, 10)
 	end
@@ -450,7 +451,18 @@ do
 	noWarns("Thunder Strikes")
 
 	frames(w, "idle", 660)
-	hold(Enum.KeyCode.V, 1.5, w)
+	UIS.InputBegan:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.V, UserInputState = Enum.UserInputState.Begin }, false)
+	frames(w, "idle", 50)
+	T.eq(attr("CWEBSkillSpeed"), 96, "Zig Zag dashes at its own speed while you steer")
+	T.eq(attr("CWEBZigZagCamera"), true, "with its camera")
+	frames(w, "idle", 40)
+	UIS.InputEnded:Fire({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.V, UserInputState = Enum.UserInputState.End }, false)
+	local highest = -math.huge
+	for _ = 1, 120 do
+		frames(w, "idle", 1)
+		highest = math.max(highest, U.state.extra.Y)
+	end
+	T.ok(highest <= 0, "and never lifts you up: " .. tostring(highest))
 	frames(w, "idle", 400)
 	T.eq(attr("CWEBSkillBusy"), nil, "Zig Zag ends")
 	noWarns("Zig Zag")

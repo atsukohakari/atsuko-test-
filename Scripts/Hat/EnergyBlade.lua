@@ -88,7 +88,11 @@ local function EBChar()
 end
 
 local EBSlideLines = nil
+local EBBladeModel = nil
 local EBFlags = { lighter = false }
+pcall(function()
+	EBFlags.lighter = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end)
 local EBJoints = { Torso = true, Head = true, ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true, Handle = true }
 
 local function EBQuat(x, y, z, qx, qy, qz, qw)
@@ -351,6 +355,48 @@ if not EBModel then
 	EBBladeTool = Assets.get("Blade")
 end
 U.fromModel = EBModel ~= nil
+
+do
+	local keep = { Blood = true, LimbDismemberment = true }
+	local function calm(root)
+		for _, item in ipairs(root:GetDescendants()) do
+			if item:IsA("BasePart") then
+				item.CanCollide = false
+				item.CanTouch = false
+			end
+		end
+	end
+	if EBBladeFolder then
+		calm(EBBladeFolder)
+	end
+	if EBGeneral then
+		for _, child in ipairs(EBGeneral:GetChildren()) do
+			if not keep[child.Name] then
+				calm(child)
+			end
+		end
+	end
+	if EBModel then
+		local used = {
+			EBAnims = { Equip = true, Flourish = true, Idle = true, IdlePose = true, IdlePoseTransition = true, Slash1 = true, Slash2 = true, Slash3 = true, GKAttacker = true, Finish = true, Parry = true },
+			Anims = { Idle = true, Jump = true, Sprint = true, Walk = true, Falling = true, Land = true, Sliding = true, Stomp = true },
+			Dash = { FDash = true, BDash = true, LDash = true, RDash = true },
+			Crouched = { CrouchedIdle = true, CrouchedWalk = true, CrouchedLand = true },
+		}
+		local skills = { BallShot = true, ThunderStrikes = true, ZigZag = true, BallSlam = true }
+		for _, item in ipairs(EBModel:GetDescendants()) do
+			if item:IsA("KeyframeSequence") and item.Parent then
+				local folder = item.Parent.Name
+				local list = used[folder]
+				if not skills[folder] and not (list and list[item.Name]) then
+					pcall(function()
+						item:Destroy()
+					end)
+				end
+			end
+		end
+	end
+end
 
 if EBModel then
 	local cache = {}
@@ -2821,6 +2867,37 @@ EBOnStop(function()
 	end
 end)
 
+do
+	local newBolt = EBLightningBolt.new
+	EBLightningBolt.new = function(a0, a1, count, ...)
+		if EBFlags.lighter and type(count) == "number" then
+			count = math.max(3, math.floor(count * 0.5))
+		end
+		return newBolt(a0, a1, count, ...)
+	end
+	local function thinner(settings)
+		if EBFlags.lighter and type(settings) == "table" and type(settings.PartCount) == "number" and not settings.EBThinned then
+			local copy = table.clone(settings)
+			copy.EBThinned = true
+			copy.PartCount = math.max(3, math.floor(settings.PartCount * 0.5))
+			return copy
+		end
+		return settings
+	end
+	local newCrater = EBForbCrater.new
+	if type(newCrater) == "function" then
+		EBForbCrater.new = function(style, cframe, settings, ...)
+			return newCrater(style, cframe, thinner(settings), ...)
+		end
+	end
+	local fromStyle = EBForbCrater.FromStyle
+	if type(fromStyle) == "function" then
+		EBForbCrater.FromStyle = function(style, cframe, settings, ...)
+			return fromStyle(style, cframe, thinner(settings), ...)
+		end
+	end
+end
+
 local EBGeneralFx = (function()
 	local Debris = game:GetService("Debris")
 	local Players = game:GetService("Players")
@@ -3403,6 +3480,9 @@ local EBSkillFx = (function()
 	end
 
 	local function bladeOf(character)
+		if character == EBChar() and EBBladeModel then
+			return EBBladeModel
+		end
 		for _, child in character:GetChildren() do
 			if child:IsA("Tool") and child:FindFirstChild("Energy", true) then
 				return child
@@ -5675,8 +5755,8 @@ local EBGoreFx = (function()
 	local localPlayer = Players.LocalPlayer
 	local rng = Random.new()
 
-	local MaxBloodTrails = 25
-	local MaxBloodPools = 250
+	local MaxBloodTrails = EBFlags.lighter and 8 or 25
+	local MaxBloodPools = EBFlags.lighter and 40 or 250
 	local RenderDistance = 50
 	local LingerSeconds = 3
 	local PoolSeconds = 10
@@ -7780,6 +7860,7 @@ local function buildBlade()
 	local holsterWeld = handle:FindFirstChild("Weld")
 	Blade.boxToHandle = holsterWeld and holsterWeld.C1 or CFrame.new(0, 0.0015, 2.01021)
 	Blade.model, Blade.handle = model, handle
+	EBBladeModel = model
 	Blade.trails, Blade.trailParticles, Blade.burst, Blade.burstSet, Blade.instantStop = {}, {}, nil, {}, {}
 	for _, item in ipairs(handle:GetDescendants()) do
 		if item:IsA("Trail") then
@@ -8845,6 +8926,7 @@ function Blade.stop()
 		Blade.model:Destroy()
 		Blade.model = nil
 	end
+	EBBladeModel = nil
 	if Blade.motor then
 		Blade.motor:Destroy()
 	end
@@ -10022,6 +10104,7 @@ do
 		run = nil
 		U.model:SetAttribute("CWEBSkillSpeed", nil)
 		U.model:SetAttribute("CWEBZigZagCamera", nil)
+		U.model:SetAttribute("CWEBZigZagSlam", nil)
 	end
 
 	local function faceTowards(position)
@@ -10092,13 +10175,56 @@ do
 		end)
 	end
 
+	local function flatCameraLook(root)
+		local camera = workspace.CurrentCamera
+		local look = camera and camera.CFrame.LookVector or root.CFrame.LookVector
+		look = Vector3.new(look.X, 0, look.Z)
+		if look.Magnitude < 0.01 then
+			look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+		end
+		return look.Magnitude > 0.01 and look.Unit or Vector3.new(0, 0, -1)
+	end
+
+	local function zigFinishSoon(mine, seconds)
+		task.delay(seconds, function()
+			if run == mine then
+				event("SkillEnd")
+				finish()
+			end
+		end)
+	end
+
 	local function zigJump()
 		if not run or run.phase ~= "dash" then
 			return
 		end
 		run.phase = "jump"
 		run.jumpAt = os.clock()
+		U.model:SetAttribute("CWEBSkillSpeed", 12)
 		event("ZigJump")
+	end
+
+	local function zigExplode(early)
+		if not run or run.exploded then
+			return
+		end
+		run.exploded = true
+		U.model:SetAttribute("CWEBSkillSpeed", nil)
+		U.model:SetAttribute("CWEBZigZagSlam", true)
+		local root = U.parts.HumanoidRootPart
+		local params = Blade.rayParams()
+		local hit = workspace:Raycast(root.Position, Vector3.new(0, -16, 0), params)
+		local cf = hit and (CFrame.lookAt(hit.Position, hit.Position + hit.Normal) * CFrame.Angles(-math.pi / 2, 0, 0)) or (CFrame.new(root.Position) * CFrame.new(0, -16, 0))
+		event("ZigJumpExplode", { cframe = cf, early = early == true })
+		local mine = run
+		if not early then
+			task.delay(0.7, function()
+				if run == mine then
+					event("ZigPullOut", Blade.groundCFrame(U.parts.HumanoidRootPart.CFrame, 2))
+				end
+			end)
+		end
+		zigFinishSoon(mine, 1.45)
 	end
 
 	local function startZig()
@@ -10117,11 +10243,7 @@ do
 				U.model:SetAttribute("CWEBZigZagCamera", true)
 			end
 			event("ZigStart", floorUnder())
-			local root = U.parts.HumanoidRootPart
-			local camera = workspace.CurrentCamera
-			local look = camera and camera.CFrame.LookVector or root.CFrame.LookVector
-			look = Vector3.new(look.X, 0, look.Z)
-			run.look = look.Magnitude > 0.01 and look.Unit or Vector3.new(0, 0, -1)
+			U.model:SetAttribute("CWEBSkillSpeed", 96)
 			run.flag = math.random(0, 1) == 0
 			run.steps = 0
 			run.lastStep = 0
@@ -10192,10 +10314,17 @@ do
 		end
 	end
 
+	local function isCharacterPart(part)
+		local model = part and part:FindFirstAncestorOfClass("Model")
+		return model ~= nil and model:FindFirstChildOfClass("Humanoid") ~= nil
+	end
+
 	local function updateZig(root)
 		local def = Defs.ZigZag
+		local now = os.clock()
 		if run.phase == "dash" then
-			local now = os.clock()
+			local look = flatCameraLook(root)
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
 			if now - run.lastStep >= def.stepGap then
 				run.steps += 1
 				event("ZigStep", run.flag, run.steps == 1)
@@ -10206,56 +10335,37 @@ do
 					return
 				end
 			end
-			local right = run.look:Cross(Vector3.new(0, 1, 0))
-			local dir = (run.look + right * (run.flag and 0.6 or -0.6)).Unit
-			U.state.extra = Vector3.new(dir.X * def.dashSpeed, 0, dir.Z * def.dashSpeed)
-			root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
-			local params = Blade.rayParams()
-			local wall = workspace:Raycast(root.Position + Vector3.new(0, 0.5, 0), dir * 3, params)
-			if wall and wall.Normal:Dot(Vector3.new(0, 1, 0)) < 0.5 then
+			local wall = workspace:Raycast(root.Position + Vector3.new(0, 0.5, 0), look * 3, Blade.rayParams())
+			if wall and wall.Normal:Dot(Vector3.new(0, 1, 0)) < 0.5 and not isCharacterPart(wall.Instance) then
 				run.phase = "wall"
-				U.state.extra = Vector3.new(0, 0, 0)
-				local cf = CFrame.lookAt(wall.Position, wall.Position + wall.Normal)
-				event("ZigWall", { cframe = cf, water = false, floor = floorUnder() })
-				local mine = run
-				task.delay(1, function()
-					if run == mine then
-						event("SkillEnd")
-						finish()
-					end
-				end)
+				U.model:SetAttribute("CWEBSkillSpeed", nil)
+				U.model:SetAttribute("CWEBZigZagSlam", true)
+				local cf = CFrame.lookAt(wall.Position, wall.Position + wall.Normal) * CFrame.Angles(-math.pi / 2, 0, 0)
+				event("ZigWall", { cframe = cf, water = wall.Material == Enum.Material.Water, floor = floorUnder() })
+				run.knockFrom = now
+				run.knockDir = -look
+				zigFinishSoon(run, 1.5)
 				return
 			end
 			if run.keyUp and now - run.started >= def.minHold then
 				zigJump()
 			end
+		elseif run.phase == "wall" then
+			local x = math.clamp((now - run.knockFrom) / 1.5, 0, 1)
+			local speed = 18 * 4 * (1 - x) ^ 3 / 1.5
+			U.state.extra = Vector3.new(run.knockDir.X * speed, 0, run.knockDir.Z * speed)
 		elseif run.phase == "jump" then
-			local age = os.clock() - run.jumpAt
-			if age < 0.95 then
-				local up = 55 * (1 - age / 0.475)
-				U.state.extra = Vector3.new(run.look.X * 30, math.max(up, 0), run.look.Z * 30)
-			elseif not run.exploded then
-				run.exploded = true
-				U.state.extra = Vector3.new(0, 0, 0)
-				local ground = Blade.groundCFrame(root.CFrame, 0)
-				event("ZigJumpExplode", { cframe = ground, early = false })
-				local mine = run
-				task.delay(0.3, function()
-					if run == mine then
-						event("ZigPullOut", Blade.groundCFrame(U.parts.HumanoidRootPart.CFrame, 2))
-					end
-				end)
-				task.delay(1.2, function()
-					if run == mine then
-						event("SkillEnd")
-						finish()
-					end
-				end)
+			if not run.exploded and now - run.jumpAt >= 1.05 then
+				zigExplode(false)
 			end
-		elseif run.phase == "hold" and run.keyUp and os.clock() - run.started > def.maxHold then
+		elseif run.phase == "hold" and run.keyUp and now - run.started > def.maxHold then
 			event("SkillEnd")
 			finish()
 		end
+	end
+
+	function EBSkills.moving()
+		return run ~= nil and run.id == "ZigZag" and run.phase == "wall"
 	end
 
 	function EBSkills.update(dt, hum, root)
@@ -10427,6 +10537,9 @@ local function stopSlide()
 	end
 	Move.slide = nil
 	Blade.sliding = false
+	if U.state and U.state.extra then
+		U.state.extra = Vector3.new(0, math.min(U.state.extra.Y, 0), 0)
+	end
 	U.model:SetAttribute("CWSliding", nil)
 	if s.sound then
 		s.sound:Destroy()
@@ -10499,6 +10612,7 @@ function Move.update(dt, hum, root)
 		if age >= Move.DashSeconds then
 			Move.dash = nil
 			Blade.dashing = false
+			U.state.extra = Vector3.new(0, math.min(U.state.extra.Y, 0), 0)
 		else
 			local left = Move.DashSeconds - age
 			local k = left < Move.DashEase and left / Move.DashEase or 1
@@ -10546,6 +10660,12 @@ function Move.update(dt, hum, root)
 		end
 	else
 		playLoco("Move.Idle")
+	end
+	local driving = Move.dash or Move.slide or (EBSkills and EBSkills.moving and EBSkills.moving())
+	if not driving and U.state.extra then
+		local e = U.state.extra
+		local k = onground and 1 or math.exp(-6 * dt)
+		U.state.extra = Vector3.new(e.X * k, math.min(e.Y, 0), e.Z * k)
 	end
 	local moving = (U.state.dir and U.state.dir.Magnitude > 0.1) or speed > 0.5
 	Blade.idleWatch(moving, not onground)

@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.7.5"
+local HUB_VERSION = "1.6.8"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8065,6 +8065,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.8", notes = { "energy blade skills don't lift you anymore: no skill pushes you up, and nothing left over from a dash, slide or skill keeps you floating or drifting around in the air", "skill effect parts are never solid, so your body can't end up standing on top of them", "zig zag works like the original: you steer at full speed while it zig-zags with all its effects, a wall knocks you back with a slam, and letting go does the leap and the explosion. every skill now shows its effects on your blade too (they were looking for a tool you don't have)", "smoother on medium phones: lighter effects halve the lightning and crater pieces too, keep fewer blood pools, and the unused animations from the model are dropped after loading" } },
 	{ version = "1.6.7.5", notes = { "only one energy blade in the script list: its data moved to a hidden folder, so it no longer showed up as a second script", "energy blade's walk, run, jump and other moving animations load again with the real model (they live inside its movement script, which was being removed). anything the model is missing now comes from the backup data" } },
 	{ version = "1.6.7", notes = { "energy blade walks again: the walk and run animations play when you move (the stand-in body read as standing still before)", "shift turns running on and off now instead of holding it, and the run button on phones does the same", "hold skills work from phone buttons and taps: tap y, b or v once to start and tap again to let go, or hold them like before. a skill on cooldown says how long is left", "every effect from the model: blood, wounds and energy shock on whoever the blade hits, explosion hits on people near your blasts, and the execution camera during glory kill, finish and zig zag. only you see them, nobody is hurt. each has its own switch", "lighter effects for phones, on by default on touch screens: fewer particles and no blur", "fdless and the hub rig don't float anymore: anti-void is off, so your body falls when there's no ground under it" } },
 	{ version = "1.6.6.5", notes = { "energy blade now loads the real model you sent (Scripts/Data/EnergyBlade.rbxm, its script code removed) and uses its own effects, sounds, animations and blade. the file is saved once in Atsuko Hub/assets", "the blade you see is the model's own energy blade, and your blade hat is hidden on your screen so it doesn't double up. turn off show the real blade to see the hat again", "much lighter on phones: the hitbox view is off by default like the original, hits check far fewer points, and the backup effects only load when your executor can't load the model", "hits on players and in the air use the blade's own energy hit effect" } },

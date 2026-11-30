@@ -1,3 +1,9 @@
+v1.6.8
+- energy blade skills don't lift you anymore: no skill pushes you up, and nothing left over from a dash, slide or skill keeps you floating or drifting around in the air
+- skill effect parts are never solid, so your body can't end up standing on top of them
+- zig zag works like the original: you steer at full speed while it zig-zags with all its effects, a wall knocks you back with a slam, and letting go does the leap and the explosion. every skill now shows its effects on your blade too (they were looking for a tool you don't have)
+- smoother on medium phones: lighter effects halve the lightning and crater pieces too, keep fewer blood pools, and the unused animations from the model are dropped after loading
+
 v1.6.7.5
 - only one energy blade in the script list: its data moved to a hidden folder, so it no longer showed up as a second script
 - energy blade's walk, run, jump and other moving animations load again with the real model (they live inside its movement script, which was being removed). anything the model is missing now comes from the backup data
