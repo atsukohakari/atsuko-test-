@@ -84,6 +84,10 @@ local FX = {
 local BLOOD_A, BLOOD_B = Color3.fromRGB(128, 6, 10), Color3.fromRGB(58, 0, 3)
 local FLESH, FLESH_DARK, FAT = Color3.fromRGB(132, 24, 28), Color3.fromRGB(70, 3, 7), Color3.fromRGB(214, 186, 140)
 local BONE, MARROW, POOL = Color3.fromRGB(234, 226, 206), Color3.fromRGB(150, 34, 38), Color3.fromRGB(84, 0, 5)
+local BONE_EDGE, SKIN, TENDON = Color3.fromRGB(222, 212, 186), Color3.fromRGB(234, 184, 146), Color3.fromRGB(232, 222, 210)
+local MUSCLE, MUSCLE_DARK, ARTERY = Color3.fromRGB(128, 22, 26), Color3.fromRGB(88, 8, 12), Color3.fromRGB(150, 18, 26)
+local BLOOD_WET, INTESTINE = Color3.fromRGB(92, 0, 6), Color3.fromRGB(214, 140, 136)
+local BRUISE, BRUISE_OLD = Color3.fromRGB(74, 36, 92), Color3.fromRGB(122, 112, 60)
 local SND = {
 	cut = { "rbxassetid://3744368365", "rbxassetid://3744368077" },
 	rip = "rbxassetid://4678745096",
@@ -123,11 +127,11 @@ local JOINTS = {
 	{ "Left Hip", "Torso", "Left Leg" },
 }
 local STUMP = {
-	Head = { body = { V3(0, 1, 0), V3(0, 1, 0), 0.42 }, limb = { V3(0, -0.5, 0), V3(0, -1, 0), 0.42 } },
-	["Right Arm"] = { body = { V3(1, 0.5, 0), V3(1, 0, 0), 0.45 }, limb = { V3(0, 1, 0), V3(0, 1, 0), 0.45 } },
-	["Left Arm"] = { body = { V3(-1, 0.5, 0), V3(-1, 0, 0), 0.45 }, limb = { V3(0, 1, 0), V3(0, 1, 0), 0.45 } },
-	["Right Leg"] = { body = { V3(0.5, -1, 0), V3(0, -1, 0), 0.45 }, limb = { V3(0, 1, 0), V3(0, 1, 0), 0.45 } },
-	["Left Leg"] = { body = { V3(-0.5, -1, 0), V3(0, -1, 0), 0.45 }, limb = { V3(0, 1, 0), V3(0, 1, 0), 0.45 } },
+	Head = { body = { V3(0, 1, 0), V3(0, 1, 0), 0.62, 0.6, "neck" }, limb = { V3(0, -0.5, 0), V3(0, -1, 0), 0.62, 0.6, "neck" } },
+	["Right Arm"] = { body = { V3(1, 0.5, 0), V3(1, 0, 0), 0.95, 0.95, "socket" }, limb = { V3(0, 1, 0), V3(0, 1, 0), 1, 1, "limb" } },
+	["Left Arm"] = { body = { V3(-1, 0.5, 0), V3(-1, 0, 0), 0.95, 0.95, "socket" }, limb = { V3(0, 1, 0), V3(0, 1, 0), 1, 1, "limb" } },
+	["Right Leg"] = { body = { V3(0.5, -1, 0), V3(0, -1, 0), 0.95, 0.95, "socket" }, limb = { V3(0, 1, 0), V3(0, 1, 0), 1, 1, "limb" } },
+	["Left Leg"] = { body = { V3(-0.5, -1, 0), V3(0, -1, 0), 0.95, 0.95, "socket" }, limb = { V3(0, 1, 0), V3(0, 1, 0), 1, 1, "limb" } },
 }
 local RAGJ = {
 	Head = { V3(0, 1, 0), V3(0, -0.5, 0), true, 40, 45 },
@@ -147,37 +151,80 @@ local SHOULDER = { ["Right Arm"] = V3(1.5, 0.5, 0), ["Left Arm"] = V3(-1.5, 0.5,
 local VERT = ANG(PI / 2, 0, 0)
 local SKELETON = {
 	Head = {
-		{ "Sphere", CF(0, 0.08, 0.02), 0.4 },
-		{ "Box", CF(0, -0.3, -0.12), V3(0.5, 0.14, 0.34) },
-		{ "Sphere", CF(0.15, 0.1, -0.34), 0.085, true },
-		{ "Sphere", CF(-0.15, 0.1, -0.34), 0.085, true },
-		{ "Box", CF(0, -0.05, -0.38), V3(0.08, 0.12, 0.04), true },
+		{ "Sphere", CF(0, 0.1, 0.04), 0.4 },
+		{ "Box", CF(0, -0.12, -0.2), V3(0.46, 0.3, 0.32) },
+		{ "Box", CF(0, -0.36, -0.14), V3(0.44, 0.1, 0.36) },
+		{ "Box", CF(0, -0.27, -0.335), V3(0.32, 0.06, 0.03), "teeth" },
+		{ "Sphere", CF(0.14, 0.04, -0.33), 0.09, true },
+		{ "Sphere", CF(-0.14, 0.04, -0.33), 0.09, true },
+		{ "Box", CF(0, -0.1, -0.37), V3(0.08, 0.12, 0.03), true },
+		{ "Box", CF(0.23, -0.05, -0.12), V3(0.06, 0.08, 0.26) },
+		{ "Box", CF(-0.23, -0.05, -0.12), V3(0.06, 0.08, 0.26) },
+		{ "Cyl", CF(0, -0.45, 0.12) * VERT, 0.07, 0.16 },
 	},
 	Torso = {
-		{ "Cyl", CF(0, 0, 0.3) * VERT, 0.085, 1.95 },
-		{ "Ring", CF(0, 0.62, -0.02) * VERT, 0.6, 0.06 },
-		{ "Ring", CF(0, 0.38, -0.02) * VERT, 0.62, 0.06 },
-		{ "Ring", CF(0, 0.14, -0.02) * VERT, 0.6, 0.06 },
-		{ "Ring", CF(0, -0.1, -0.02) * VERT, 0.56, 0.06 },
-		{ "Ring", CF(0, -0.32, -0.02) * VERT, 0.5, 0.06 },
-		{ "Box", CF(0, 0.3, -0.44), V3(0.12, 0.78, 0.05) },
-		{ "Box", CF(0, 0.9, -0.12), V3(1.75, 0.07, 0.07) },
-		{ "Box", CF(0, -0.78, 0.05), V3(1.45, 0.32, 0.55) },
+		{ "Box", CF(0, 0.9, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, 0.88, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, 0.7, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, 0.68, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, 0.5, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, 0.48, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, 0.3, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, 0.28, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, 0.1, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, 0.08, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, -0.1, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, -0.12, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, -0.3, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, -0.32, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, -0.5, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, -0.52, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, -0.7, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, -0.72, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Box", CF(0, -0.9, 0.3), V3(0.17, 0.13, 0.15) },
+		{ "Box", CF(0, -0.92, 0.41), V3(0.05, 0.08, 0.09) },
+		{ "Ring", CF(0, 0.66, 0.02) * VERT, 0.64, 0.05 },
+		{ "Ring", CF(0, 0.49, 0.02) * VERT, 0.64, 0.05 },
+		{ "Ring", CF(0, 0.32, 0.02) * VERT, 0.64, 0.05 },
+		{ "Ring", CF(0, 0.15, 0.02) * VERT, 0.64, 0.05 },
+		{ "Ring", CF(0, -0.02, 0.02) * VERT, 0.64, 0.05 },
+		{ "Ring", CF(0, -0.19, 0.02) * VERT, 0.57, 0.05 },
+		{ "Ring", CF(0, -0.36, 0.02) * VERT, 0.5, 0.05 },
+		{ "Box", CF(0, 0.32, -0.45), V3(0.12, 0.8, 0.04) },
+		{ "Box", CF(0.42, 0.9, -0.22) * ANG(0, 0.35, 0.12), V3(0.8, 0.06, 0.06) },
+		{ "Box", CF(-0.42, 0.9, -0.22) * ANG(0, -0.35, -0.12), V3(0.8, 0.06, 0.06) },
+		{ "Box", CF(0.55, 0.55, 0.43) * ANG(0, 0, 0.15), V3(0.45, 0.55, 0.04) },
+		{ "Box", CF(-0.55, 0.55, 0.43) * ANG(0, 0, -0.15), V3(0.45, 0.55, 0.04) },
+		{ "Box", CF(0.45, -0.72, 0.05) * ANG(0, 0.35, -0.3), V3(0.5, 0.42, 0.06) },
+		{ "Box", CF(-0.45, -0.72, 0.05) * ANG(0, -0.35, 0.3), V3(0.5, 0.42, 0.06) },
+		{ "Box", CF(0, -0.78, 0.32), V3(0.28, 0.3, 0.1) },
+		{ "Box", CF(0, -0.92, -0.25), V3(0.36, 0.08, 0.08) },
+		{ "Sphere", CF(0.5, -0.95, 0), 0.12 },
+		{ "Sphere", CF(-0.5, -0.95, 0), 0.12 },
 	},
 	Arm = {
-		{ "Sphere", CF(0, 0.88, 0), 0.14 },
-		{ "Cyl", CF(0, 0.44, 0) * VERT, 0.085, 0.9 },
-		{ "Sphere", CF(0, -0.02, 0), 0.12 },
-		{ "Cyl", CF(0.07, -0.45, 0) * VERT, 0.055, 0.85 },
-		{ "Cyl", CF(-0.07, -0.45, 0) * VERT, 0.05, 0.85 },
-		{ "Box", CF(0, -0.9, 0), V3(0.34, 0.2, 0.12) },
+		{ "Sphere", CF(0, 0.85, 0), 0.15 },
+		{ "Cyl", CF(0, 0.42, 0) * VERT, 0.075, 0.82 },
+		{ "Sphere", CF(0, 0, 0), 0.12 },
+		{ "Cyl", CF(0.08, -0.42, 0) * VERT, 0.05, 0.8 },
+		{ "Cyl", CF(-0.07, -0.42, 0.03) * VERT, 0.045, 0.82 },
+		{ "Box", CF(0, -0.84, 0), V3(0.26, 0.08, 0.1) },
+		{ "Cyl", CF(-0.1, -0.96, 0) * VERT, 0.022, 0.18 },
+		{ "Cyl", CF(-0.033, -0.96, 0) * VERT, 0.022, 0.18 },
+		{ "Cyl", CF(0.034, -0.96, 0) * VERT, 0.022, 0.18 },
+		{ "Cyl", CF(0.101, -0.96, 0) * VERT, 0.022, 0.18 },
+		{ "Cyl", CF(0, -0.9, -0.1) * VERT, 0.024, 0.14 },
 	},
 	Leg = {
-		{ "Sphere", CF(0, 0.9, 0), 0.15 },
-		{ "Cyl", CF(0, 0.45, 0) * VERT, 0.11, 0.92 },
-		{ "Sphere", CF(0, -0.02, -0.06), 0.14 },
-		{ "Cyl", CF(0, -0.47, 0) * VERT, 0.085, 0.88 },
-		{ "Box", CF(0, -0.93, -0.18), V3(0.32, 0.12, 0.62) },
+		{ "Sphere", CF(0, 0.88, 0), 0.15 },
+		{ "Cyl", CF(0, 0.45, 0) * VERT, 0.1, 0.86 },
+		{ "Sphere", CF(0, 0, 0), 0.13 },
+		{ "Sphere", CF(0, 0.02, -0.16), 0.07 },
+		{ "Cyl", CF(0, -0.46, 0) * VERT, 0.08, 0.84 },
+		{ "Cyl", CF(0.12, -0.46, 0.04) * VERT, 0.035, 0.82 },
+		{ "Sphere", CF(0, -0.9, 0), 0.08 },
+		{ "Box", CF(0, -0.95, -0.12), V3(0.3, 0.08, 0.42) },
+		{ "Box", CF(0, -0.97, -0.38), V3(0.3, 0.04, 0.14) },
 	},
 }
 local KNIFE = {
@@ -396,30 +443,323 @@ local function mark(list, item)
 	return item
 end
 
-local function woundGfx(part, pos, n, r, deep, tag)
-	local rot = zTo(n)
-	local list = {}
-	mark(list, adorn("CylinderHandleAdornment", part, { Name = "GoreFlesh", Radius = r, Height = 0.08, CFrame = CF(pos + n * 0.035) * rot, Color3 = FLESH, Transparency = 0, ZIndex = 0 }))
-	mark(list, adorn("CylinderHandleAdornment", part, { Name = "GoreFat", Radius = r * 1.02, InnerRadius = r * 0.88, Height = 0.085, CFrame = CF(pos + n * 0.036) * rot, Color3 = FAT, Transparency = 0.1, ZIndex = 0 }))
-	mark(list, adorn("CylinderHandleAdornment", part, { Name = "GoreMeat", Radius = r * 0.62, Height = 0.1, CFrame = CF(pos + n * 0.045) * rot, Color3 = FLESH_DARK, Transparency = 0, ZIndex = 0 }))
-	if deep ~= false then
-		local tan1 = math.abs(n.Y) > 0.5 and V3(1, 0, 0) or V3(0, 1, 0)
-		local tan2 = n:Cross(tan1)
-		for i = 1, S.Lighter and 2 or 4 do
-			local ang = (i / 4) * PI * 2 + rr(-0.4, 0.4)
-			local spot = pos + (tan1 * math.cos(ang) + tan2 * math.sin(ang)) * r * rr(0.35, 0.75)
-			local len = rr(0.18, 0.42)
-			local dir = (n + tan1 * rr(-0.6, 0.6) + tan2 * rr(-0.6, 0.6)).Unit
-			mark(list, adorn("CylinderHandleAdornment", part, { Name = "GoreSinew", Radius = rr(0.025, 0.045), Height = len, CFrame = CFrame.lookAt(spot + dir * (len * 0.5 + 0.03), spot + dir * 2), Color3 = i % 2 == 0 and FLESH or Color3.fromRGB(168, 44, 46), Transparency = 0, ZIndex = 0 }))
+local function mat(name)
+	local ok, m = pcall(function()
+		return Enum.Material[name]
+	end)
+	return ok and m or nil
+end
+
+local BODY_COLOR_KEYS = { Head = "HeadColor3", Torso = "TorsoColor3", ["Right Arm"] = "RightArmColor3", ["Left Arm"] = "LeftArmColor3", ["Right Leg"] = "RightLegColor3", ["Left Leg"] = "LeftLegColor3" }
+local skinCache = {}
+local function skinOf(name)
+	if skinCache[name] then
+		return skinCache[name]
+	end
+	local c = nil
+	pcall(function()
+		local chars = {}
+		if type(K.fd.realCharacter) == "function" then
+			chars[#chars + 1] = K.fd.realCharacter()
 		end
-		local br = math.max(r * 0.26, 0.1)
-		mark(list, adorn("CylinderHandleAdornment", part, { Name = "GoreBone", Radius = br, Height = 0.42, CFrame = CF(pos + n * 0.2) * rot, Color3 = BONE, Transparency = 0, ZIndex = 0 }))
-		mark(list, adorn("CylinderHandleAdornment", part, { Name = "GoreMarrow", Radius = br * 0.45, Height = 0.44, CFrame = CF(pos + n * 0.2) * rot, Color3 = MARROW, Transparency = 0, ZIndex = 0 }))
+		chars[#chars + 1] = Player.Character
+		for _, char in ipairs(chars) do
+			if typeof(char) == "Instance" and not c then
+				local bc = char:FindFirstChildOfClass("BodyColors")
+				local v = bc and bc[BODY_COLOR_KEYS[name] or "TorsoColor3"]
+				if typeof(v) == "Color3" then
+					c = v
+				else
+					local p = char:FindFirstChild(name)
+					if p and p:IsA("BasePart") then
+						c = p.Color
+					end
+				end
+			end
+		end
+	end)
+	c = typeof(c) == "Color3" and c or SKIN
+	skinCache[name] = c
+	return c
+end
+
+local function shade(c, k)
+	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
+end
+
+local function gorePart(host, name, size, color, material, local_cf, shape, tag, opts)
+	if not host then
+		return nil
 	end
-	for _, a in ipairs(list) do
-		Gore.marks[#Gore.marks + 1] = { a = a, tag = tag }
+	opts = opts or {}
+	local p = Instance.new(opts.wedge and "WedgePart" or "Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	local m = mat(material)
+	if m then
+		pcall(function()
+			p.Material = m
+		end)
 	end
-	return list
+	if shape == "Ellipsoid" then
+		local sm = Instance.new("SpecialMesh")
+		sm.Name = "GoreShape"
+		pcall(function()
+			sm.MeshType = Enum.MeshType.Sphere
+		end)
+		sm.Parent = p
+	elseif shape then
+		pcall(function()
+			p.Shape = Enum.PartType[shape]
+		end)
+	end
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Massless = false, false, false, false, false, true
+	p.Transparency = opts.transparency or 0
+	if opts.reflect then
+		p.Reflectance = opts.reflect
+	end
+	pcall(function()
+		p.CFrame = host.CFrame * local_cf
+	end)
+	local wd = Instance.new("Weld")
+	wd.Name = "GoreWeld"
+	wd.Part0, wd.Part1, wd.C0 = host, p, local_cf
+	wd.Parent = p
+	p.Parent = goreFolder()
+	Gore.marks[#Gore.marks + 1] = { a = p, tag = tag, host = host, weld = wd }
+	return p, wd
+end
+
+local function wetSpots(host, F, w, d, y, count, tag)
+	for _ = 1, count do
+		gorePart(host, "GoreGlaze", V3(rr(0.18, 0.42) * w, rr(0.025, 0.05), rr(0.18, 0.42) * d), BLOOD_WET, "Glass", F * CF(rr(-0.28, 0.28) * w, y, rr(-0.28, 0.28) * d) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag, { transparency = 0.3, reflect = 0.14 })
+	end
+end
+
+local function splinters(host, at, dia, count, tag)
+	for i = 1, count do
+		local a = (i / count) * PI * 2 + rr(-0.35, 0.35)
+		local h = rr(0.05, 0.11)
+		gorePart(host, "GoreSplinter", V3(dia * rr(0.18, 0.26), h, dia * rr(0.2, 0.28)), BONE_EDGE, "Marble", at * CF(math.cos(a) * dia * 0.32, h * 0.5 - 0.015, math.sin(a) * dia * 0.32) * ANG(0, -a + PI / 2, rr(-0.2, 0.2)), nil, tag, { wedge = true })
+	end
+end
+
+local function boneShaft(host, F, x, z, dia, len, tag)
+	local base = F * CF(x, 0, z)
+	gorePart(host, "GoreBone", V3(len, dia, dia), BONE, "Marble", base * CF(0, len * 0.5 - 0.06, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+	gorePart(host, "GorePeriosteum", V3(0.06, dia * 1.1, dia * 1.1), Color3.fromRGB(198, 132, 120), "SmoothPlastic", base * CF(0, 0.06, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+	local tip = base * CF(0, len - 0.06, 0)
+	gorePart(host, "GoreMarrow", V3(0.02, dia * 0.56, dia * 0.56), MARROW, "Pebble", tip * CF(0, 0.004, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+	gorePart(host, "GoreGlaze", V3(dia * 0.9, 0.04, dia * 0.6), BLOOD_WET, "Glass", base * CF(dia * 0.2, rr(0.1, len * 0.5), 0) * ANG(0, 0, PI / 2), "Ellipsoid", tag, { transparency = 0.25, reflect = 0.14 })
+	splinters(host, tip, dia, S.Lighter and 1 or 3, tag)
+end
+
+local function boneHead(host, F, x, z, dia, tag)
+	local at = F * CF(x, -dia * 0.12, z)
+	gorePart(host, "GoreBone", V3(dia, dia, dia), BONE, "Marble", at, "Ball", tag)
+	gorePart(host, "GoreCartilage", V3(dia * 0.78, dia * 0.3, dia * 0.78), Color3.fromRGB(216, 224, 232), "SmoothPlastic", at * CF(0, dia * 0.36, 0), "Ellipsoid", tag, { reflect = 0.12 })
+	for i = 1, S.Lighter and 1 or 3 do
+		local a = (i / 3) * PI * 2 + rr(-0.4, 0.4)
+		local len = rr(0.07, 0.13)
+		gorePart(host, "GoreLigament", V3(0.07, len, 0.05), Color3.fromRGB(214, 176, 170), "SmoothPlastic", F * CF(x + math.cos(a) * dia * 0.5, len * 0.25, z + math.sin(a) * dia * 0.5) * ANG(rr(-0.9, 0.9), rr(0, PI), rr(-0.9, 0.9)), "Ellipsoid", tag, { reflect = 0.06 })
+	end
+end
+
+local function rim(w, d, round, u)
+	if round then
+		local a = u * PI * 2
+		local r = w * 0.5
+		return V3(math.cos(a) * r, 0, math.sin(a) * r), V3(math.cos(a), 0, math.sin(a)), V3(-math.sin(a), 0, math.cos(a)), PI * w
+	end
+	local per = 2 * (w + d)
+	local s = u * per
+	if s < w then
+		return V3(-w / 2 + s, 0, d / 2), V3(0, 0, 1), V3(1, 0, 0), per
+	elseif s < w + d then
+		return V3(w / 2, 0, d / 2 - (s - w)), V3(1, 0, 0), V3(0, 0, -1), per
+	elseif s < 2 * w + d then
+		return V3(w / 2 - (s - w - d), 0, -d / 2), V3(0, 0, -1), V3(-1, 0, 0), per
+	end
+	return V3(-w / 2, 0, -d / 2 + (s - 2 * w - d)), V3(-1, 0, 0), V3(0, 0, 1), per
+end
+
+local function edgeCF(F, p, out, tan, inset, y, lean)
+	local frame = CFrame.fromMatrix(p - out * inset + V3(0, y, 0), tan, V3(0, 1, 0))
+	return F * frame * ANG(lean, 0, 0)
+end
+
+function Gore.stump(hostName, pos, n, w, d, kind, tag)
+	local host = U.parts[hostName]
+	if not host then
+		return
+	end
+	local skin = skinOf(hostName)
+	local lite = S.Lighter
+	local round = kind == "neck"
+	local F = CF(pos) * upTo(n) * ANG(0, (kind == "limb" or kind == "socket") and rr(-0.12, 0.12) or 0, 0)
+	if round then
+		gorePart(host, "GoreNeckSkin", V3(0.2, w, w), skin, "SmoothPlastic", F * CF(0, 0.08, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+		F = F * CF(0, 0.17, 0)
+	end
+	local function at(x, y, z, rx, ry, rz)
+		return F * CF(x, y, z) * ANG(rx or 0, ry or 0, rz or 0)
+	end
+	local segs = lite and 8 or 14
+	for i = 1, segs do
+		local u = (i - 1 + rr(-0.2, 0.2)) / segs
+		local p, out, tan, per = rim(w, d, round, u)
+		local len = per / segs * rr(0.92, 1.08)
+		local h = rr(0.008, 0.022)
+		local inset = 0.026 + rr(0, 0.012)
+		local zsign = tan:Cross(V3(0, 1, 0)):Dot(out) > 0 and 1 or -1
+		local lean = zsign * rr(0.02, 0.12)
+		gorePart(host, "GoreSkin", V3(len, h, 0.04), shade(skin, rr(0.9, 1.02)), "SmoothPlastic", edgeCF(F, p, out, tan, inset, h * 0.5 - 0.008, lean), nil, tag)
+		if not lite then
+			gorePart(host, "GoreDermis", V3(len * 0.95, h * 0.7, 0.025), Color3.fromRGB(226, 160, 150), "SmoothPlastic", edgeCF(F, p, out, tan, inset + 0.032, h * 0.35 - 0.008, lean * 0.5), nil, tag)
+		end
+	end
+	local fats = lite and 6 or 16
+	for i = 1, fats do
+		local p, out = rim(w, d, round, (i - 1 + rr(0, 0.8)) / fats)
+		local s = rr(0.08, 0.13)
+		gorePart(host, "GoreFat", V3(s, rr(0.025, 0.045), s * rr(0.9, 1.5)), shade(FAT, rr(0.92, 1.05)), "SmoothPlastic", F * CF(p - out * rr(0.08, 0.1) + V3(0, -0.004, 0)) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag, { reflect = 0.05 })
+	end
+	local inner = round and 0.78 or 1
+	gorePart(host, "GoreMuscle", V3((w - 0.2) * inner, 0.04, (d - 0.2) * inner), MUSCLE_DARK, "Fabric", at(0, 0.005, 0), round and "Cylinder" or nil, tag)
+	for i = 1, lite and 3 or 8 do
+		local col = (i % 3 == 0) and MUSCLE_DARK or (i % 3 == 1) and MUSCLE or Color3.fromRGB(150, 30, 36)
+		local sx, sz = rr(0.24, 0.42) * w, rr(0.24, 0.42) * d
+		gorePart(host, "GoreMeat", V3(sx, rr(0.1, 0.2), sz), col, "Fabric", at(rr(-0.25, 0.25) * w, 0.005, rr(-0.25, 0.25) * d, 0, rr(0, PI), 0), "Ellipsoid", tag)
+	end
+	if not lite then
+		for _ = 1, 2 do
+			gorePart(host, "GoreFascia", V3(rr(0.2, w * 0.45), 0.03, rr(0.04, 0.07)), Color3.fromRGB(232, 220, 214), "SmoothPlastic", at(rr(-0.2, 0.2) * w, 0.07, rr(-0.25, 0.25) * d, 0, rr(0, PI), 0), "Ellipsoid", tag, { transparency = 0.3, reflect = 0.08 })
+		end
+	end
+	if kind == "limb" then
+		boneShaft(host, F, rr(-0.05, 0.05), rr(-0.05, 0.05), math.min(w, d) * 0.26, rr(0.36, 0.5), tag)
+		gorePart(host, "GoreArtery", V3(0.12, 0.09, 0.09), ARTERY, "Glass", at(w * 0.22, 0.05, -d * 0.2, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.15 })
+		gorePart(host, "GoreArteryHole", V3(0.125, 0.04, 0.04), Color3.fromRGB(28, 0, 2), "SmoothPlastic", at(w * 0.22, 0.05, -d * 0.2, 0, 0, PI / 2), "Cylinder", tag)
+		gorePart(host, "GoreVein", V3(0.1, 0.07, 0.07), Color3.fromRGB(70, 20, 56), "Glass", at(-w * 0.24, 0.05, d * 0.2, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.1 })
+		gorePart(host, "GoreNerve", V3(0.12, 0.045, 0.045), Color3.fromRGB(236, 226, 186), "SmoothPlastic", at(w * 0.04, 0.05, -d * 0.3, 0, 0, PI / 2), "Cylinder", tag)
+	elseif kind == "socket" then
+		boneHead(host, F, rr(-0.04, 0.04), rr(-0.04, 0.04), math.min(w, d) * 0.36, tag)
+		gorePart(host, "GoreArtery", V3(0.1, 0.1, 0.1), ARTERY, "Glass", at(w * 0.27, 0.04, -d * 0.22, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.15 })
+		gorePart(host, "GoreArteryHole", V3(0.105, 0.045, 0.045), Color3.fromRGB(28, 0, 2), "SmoothPlastic", at(w * 0.27, 0.04, -d * 0.22, 0, 0, PI / 2), "Cylinder", tag)
+	elseif kind == "neck" then
+		local back = w * 0.2
+		gorePart(host, "GoreVertebra", V3(0.22, 0.14, 0.2), BONE, "Marble", at(0, 0.05, back), "Ellipsoid", tag)
+		gorePart(host, "GoreVertebra", V3(0.07, 0.1, 0.13), BONE_EDGE, "Marble", at(0, 0.05, back + 0.14, 0.25, 0, 0), nil, tag, { wedge = true })
+		gorePart(host, "GoreSpinalCord", V3(0.03, 0.08, 0.08), Color3.fromRGB(238, 230, 214), "SmoothPlastic", at(0, 0.125, back + 0.02, 0, 0, PI / 2), "Cylinder", tag)
+		gorePart(host, "GoreTrachea", V3(0.14, 0.19, 0.19), Color3.fromRGB(222, 180, 172), "SmoothPlastic", at(0, 0.04, -back - 0.03, 0, 0, PI / 2), "Cylinder", tag)
+		gorePart(host, "GoreTracheaHole", V3(0.145, 0.11, 0.11), Color3.fromRGB(34, 8, 10), "SmoothPlastic", at(0, 0.04, -back - 0.03, 0, 0, PI / 2), "Cylinder", tag)
+		gorePart(host, "GoreEsophagus", V3(0.15, 0.07, 0.1), Color3.fromRGB(176, 92, 96), "SmoothPlastic", at(0, 0.03, -0.01), "Ellipsoid", tag, { reflect = 0.08 })
+		for _, sx in ipairs({ -1, 1 }) do
+			gorePart(host, "GoreArtery", V3(0.12, 0.08, 0.08), ARTERY, "Glass", at(sx * w * 0.3, 0.05, -w * 0.06, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.15 })
+			gorePart(host, "GoreArteryHole", V3(0.125, 0.04, 0.04), Color3.fromRGB(28, 0, 2), "SmoothPlastic", at(sx * w * 0.3, 0.05, -w * 0.06, 0, 0, PI / 2), "Cylinder", tag)
+			gorePart(host, "GoreVein", V3(0.1, 0.09, 0.09), Color3.fromRGB(70, 20, 56), "Glass", at(sx * w * 0.34, 0.045, w * 0.04, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.1 })
+		end
+	elseif kind == "waist" then
+		local back = d * 0.26
+		gorePart(host, "GoreVertebra", V3(0.34, 0.18, 0.28), BONE, "Marble", at(0, 0.06, back), "Ellipsoid", tag)
+		gorePart(host, "GoreVertebra", V3(0.1, 0.12, 0.17), BONE_EDGE, "Marble", at(0, 0.06, back + 0.2, 0.25, 0, 0), nil, tag, { wedge = true })
+		gorePart(host, "GoreSpinalCord", V3(0.03, 0.09, 0.09), Color3.fromRGB(238, 230, 214), "SmoothPlastic", at(0, 0.15, back + 0.01, 0, 0, PI / 2), "Cylinder", tag)
+		gorePart(host, "GoreArtery", V3(0.14, 0.13, 0.13), ARTERY, "Glass", at(0.12, 0.05, back - 0.2, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.15 })
+		gorePart(host, "GoreArteryHole", V3(0.145, 0.07, 0.07), Color3.fromRGB(28, 0, 2), "SmoothPlastic", at(0.12, 0.05, back - 0.2, 0, 0, PI / 2), "Cylinder", tag)
+		gorePart(host, "GoreVein", V3(0.13, 0.15, 0.15), Color3.fromRGB(70, 20, 56), "Glass", at(-0.14, 0.05, back - 0.18, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.1 })
+		for _, sx in ipairs({ -1, 1 }) do
+			gorePart(host, "GoreKidney", V3(0.3, 0.14, 0.2), Color3.fromRGB(118, 38, 42), "SmoothPlastic", at(sx * 0.5, 0.03, back - 0.04, 0, sx * 0.3, 0), "Ellipsoid", tag, { reflect = 0.1 })
+		end
+		local pinks = { INTESTINE, Color3.fromRGB(200, 122, 118), Color3.fromRGB(222, 156, 150), Color3.fromRGB(186, 104, 104) }
+		for _ = 1, lite and 6 or 16 do
+			local s = rr(0.11, 0.17)
+			gorePart(host, "GoreIntestine", V3(s * rr(1.3, 1.9), s, s), pick(pinks), "SmoothPlastic", at(rr(-0.55, 0.55), rr(0.03, 0.16), rr(-0.3, 0.1), rr(-0.6, 0.6), rr(0, PI), rr(-0.5, 0.5)), "Ellipsoid", tag, { reflect = 0.16 })
+		end
+		for _ = 1, lite and 1 or 2 do
+			local cur = V3(rr(-0.4, 0.4), 0.18, rr(-0.25, 0.05))
+			local dir = V3(rr(-0.4, 0.4), 1, rr(-0.5, 0.2)).Unit
+			for _ = 1, lite and 3 or 6 do
+				local len = rr(0.13, 0.19)
+				local nextPos = cur + dir * len
+				local mid = (cur + nextPos) * 0.5
+				gorePart(host, "GoreIntestine", V3(len * 1.75, 0.12, 0.12), pick(pinks), "SmoothPlastic", F * CFrame.lookAt(mid, nextPos) * ANG(0, PI / 2, 0), "Ellipsoid", tag, { reflect = 0.16 })
+				cur = nextPos
+				dir = (dir + V3(rr(-0.7, 0.7), rr(-0.3, 0.4), rr(-0.7, 0.7))).Unit
+			end
+		end
+	end
+	wetSpots(host, F, w, d, 0.06, lite and 1 or 3, tag)
+	for _ = 1, lite and 1 or 2 do
+		local p, out, tan = rim(w, d, round, rr(0, 1))
+		local len = rr(0.16, 0.28)
+		local zsign = tan:Cross(V3(0, 1, 0)):Dot(out) > 0 and 1 or -1
+		local flap = F * CFrame.fromMatrix(p + out * 0.014, tan, V3(0, 1, 0)) * ANG(zsign * rr(0.04, 0.2), 0, 0) * CF(0, -len * 0.5, 0)
+		local width = rr(0.16, 0.3)
+		gorePart(host, "GoreSkinFlap", V3(width, len, 0.025), shade(skin, rr(0.9, 1)), "SmoothPlastic", flap, nil, tag)
+		gorePart(host, "GoreSkinUnder", V3(width * 0.9, len * 0.85, 0.02), Color3.fromRGB(198, 92, 92), "SmoothPlastic", flap * CF(0, 0.02, -zsign * 0.016), nil, tag)
+	end
+	if not lite then
+		for i = 1, 3 do
+			local len = rr(0.07, 0.15)
+			gorePart(host, "GoreSinew", V3(rr(0.03, 0.04), len, rr(0.03, 0.04)), i == 2 and TENDON or Color3.fromRGB(160, 40, 44), "SmoothPlastic", at(rr(-0.3, 0.3) * w, 0.05 + len * 0.25, rr(-0.3, 0.3) * d, rr(-1.1, 1.1), 0, rr(-1.1, 1.1)), "Ellipsoid", tag, { reflect = 0.06 })
+		end
+	end
+end
+
+local function bruise(host, F, size, tag)
+	gorePart(host, "GoreBruise", V3(size * 1.35, 0.012, size * 1.5), BRUISE_OLD, "SmoothPlastic", F * CF(rr(-0.04, 0.04), 0.003, rr(-0.04, 0.04)), "Ellipsoid", tag, { transparency = 0.86 })
+	gorePart(host, "GoreBruise", V3(size, 0.016, size * 1.15), BRUISE, "SmoothPlastic", F * CF(rr(-0.04, 0.04), 0.006, rr(-0.04, 0.04)), "Ellipsoid", tag, { transparency = 0.72 })
+	gorePart(host, "GoreBruise", V3(size * 0.55, 0.02, size * 0.65), Color3.fromRGB(92, 22, 44), "SmoothPlastic", F * CF(rr(-0.03, 0.03), 0.009, rr(-0.03, 0.03)), "Ellipsoid", tag, { transparency = 0.62 })
+end
+
+local function stain(host, F, size, tag)
+	local down = F:VectorToObjectSpace(V3(0, -1, 0))
+	local dz = math.abs(down.Z) > 0.3 and (down.Z > 0 and 1 or -1) or 1
+	for i = 1, S.Lighter and 2 or 4 do
+		local k = rr(0.35, 0.6) * size
+		gorePart(host, "GoreStain", V3(k * rr(0.8, 1.1), 0.012 + i * 0.002, k * rr(1, 1.5)), i % 2 == 0 and Color3.fromRGB(96, 4, 10) or Color3.fromRGB(70, 2, 8), "Fabric", F * CF(rr(-0.25, 0.25) * size, 0.003 + i * 0.001, dz * rr(0, 0.45) * size) * ANG(0, rr(-0.5, 0.5), 0), "Ellipsoid", tag, { transparency = rr(0.15, 0.35) })
+	end
+end
+
+local function fracture(hostName, pos, n, tag)
+	local host = U.parts[hostName]
+	if not host then
+		return
+	end
+	local skin = skinOf(hostName)
+	local lite = S.Lighter
+	local F = CF(pos) * upTo(n)
+	bruise(host, F, 0.7, tag)
+	stain(host, F, 0.5, tag)
+	gorePart(host, "GoreMuscle", V3(0.3, 0.06, 0.24), MUSCLE_DARK, "Fabric", F * CF(0, 0.01, 0), "Ellipsoid", tag)
+	gorePart(host, "GoreMeat", V3(0.18, 0.09, 0.14), MUSCLE, "Fabric", F * CF(rr(-0.05, 0.05), 0.02, rr(-0.05, 0.05)) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag)
+	for i = 1, lite and 3 or 6 do
+		local a = (i / (lite and 3 or 6)) * PI * 2 + rr(-0.25, 0.25)
+		gorePart(host, "GoreSkinTear", V3(0.1, 0.022, rr(0.1, 0.17)), shade(skin, rr(0.9, 1)), "SmoothPlastic", F * CF(math.cos(a) * 0.17, 0.02, math.sin(a) * 0.17) * ANG(0, -a + PI / 2, 0) * ANG(rr(0.35, 0.8), 0, 0), nil, tag)
+	end
+	local tilt = F * ANG(rr(-0.4, 0.4), rr(0, PI), rr(0.3, 0.5))
+	local len = rr(0.42, 0.55)
+	gorePart(host, "GoreShard", V3(len, 0.12, 0.12), BONE, "Marble", tilt * CF(0, len * 0.5 - 0.18, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+	local tip = tilt * CF(0, len - 0.18, 0)
+	gorePart(host, "GoreMarrow", V3(0.018, 0.065, 0.065), MARROW, "Pebble", tip * CF(0, 0.004, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+	splinters(host, tip, 0.12, lite and 2 or 3, tag)
+	gorePart(host, "GoreShardBlood", V3(0.2, 0.05, 0.13), BLOOD_WET, "Glass", tilt * CF(0.02, 0.06, 0) * ANG(0, 0, PI / 2), "Ellipsoid", tag, { transparency = 0.25, reflect = 0.14 })
+	gorePart(host, "GoreGlaze", V3(0.16, 0.03, 0.42), BLOOD_WET, "Glass", F * CF(rr(-0.03, 0.03), 0.02, 0.18), "Ellipsoid", tag, { transparency = 0.3, reflect = 0.14 })
+end
+
+local function stabWound(hostName, pos, n, tag)
+	local host = U.parts[hostName]
+	if not host then
+		return
+	end
+	local F = CF(pos) * upTo(n) * ANG(0, rr(-0.5, 0.5), 0)
+	stain(host, F, 0.62, tag)
+	gorePart(host, "GoreStab", V3(0.06, 0.03, 0.28), Color3.fromRGB(26, 0, 3), "SmoothPlastic", F * CF(0, 0.014, 0), "Ellipsoid", tag)
+	for _, sx in ipairs({ -1, 1 }) do
+		gorePart(host, "GoreStabLip", V3(0.04, 0.034, 0.3), MUSCLE_DARK, "Fabric", F * CF(sx * 0.038, 0.016, 0) * ANG(0, 0, sx * 0.25), "Ellipsoid", tag)
+	end
+	gorePart(host, "GoreGlaze", V3(0.12, 0.025, 0.36), BLOOD_WET, "Glass", F * CF(rr(-0.02, 0.02), 0.018, 0.12), "Ellipsoid", tag, { transparency = 0.3, reflect = 0.14 })
 end
 
 local function bleeder(part, local_cf, life, power, tag)
@@ -521,6 +861,37 @@ local function poolCF(pos, n)
 	return CFrame.lookAt(pos + n * 0.03, pos + n) * ANG(0, PI / 2, 0)
 end
 
+local function poolPart(color, transp)
+	local part = Instance.new("Part")
+	part.Name = "BloodPool"
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+	pcall(function()
+		part.Shape = Enum.PartType.Cylinder
+		part.Material = Enum.Material.Glass
+	end)
+	part.Color = color
+	part.Transparency = transp
+	part.Reflectance = 0.12
+	part.Size = V3(0.04, 0.2, 0.2)
+	local sm = Instance.new("SpecialMesh")
+	sm.Name = "GoreShape"
+	pcall(function()
+		sm.MeshType = Enum.MeshType.Sphere
+	end)
+	sm.Parent = part
+	part.Parent = goreFolder()
+	return part
+end
+
+local function poolLayout(p)
+	local base = poolCF(p.pos, p.n)
+	for i, b in ipairs(p.blobs) do
+		local r = p.size * b.r
+		b.part.Size = V3(b.h, r * (b.sy or 1), r * (b.sz or 1))
+		b.part.CFrame = base * CF(b.lift, b.y * p.size, b.z * p.size)
+	end
+end
+
 function Gore.pool(pos, n, amount)
 	if not S.Blood then
 		return nil
@@ -535,23 +906,28 @@ function Gore.pool(pos, n, amount)
 	local cap = S.Lighter and 10 or 24
 	while #Gore.pools >= cap do
 		local old = table.remove(Gore.pools, 1)
-		pcall(function()
-			old.part:Destroy()
-		end)
+		for _, b in ipairs(old.blobs or {}) do
+			pcall(function()
+				b.part:Destroy()
+			end)
+		end
 	end
-	local part = Instance.new("Part")
-	part.Name = "BloodPool"
-	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
-	pcall(function()
-		part.Shape = Enum.PartType.Cylinder
-		part.Material = Enum.Material.Glass
-	end)
-	part.Color = POOL
-	part.Transparency = 0.06
-	part.Size = V3(0.04, 0.2, 0.2)
-	part.CFrame = poolCF(pos, n)
-	part.Parent = goreFolder()
-	local p = { part = part, pos = pos, n = n, size = 0.2, target = math.max(amount, 0.5), max = rr(3.2, 5.2), born = now() }
+	local blobs = { { r = 1, sy = rr(0.85, 1.15), sz = rr(0.85, 1.15), y = 0, z = 0, h = 0.04, lift = 0, tr = 0.06, part = poolPart(POOL, 0.06) } }
+	blobs[1].part.Name = "BloodPool"
+	blobs[#blobs + 1] = { r = 1.14, sy = blobs[1].sy, sz = blobs[1].sz, y = rr(-0.04, 0.04), z = rr(-0.04, 0.04), h = 0.03, lift = -0.006, tr = 0.5, part = poolPart(Color3.fromRGB(48, 0, 3), 0.5) }
+	for _ = 1, S.Lighter and 1 or 4 do
+		local a = rr(0, PI * 2)
+		local dist = rr(0.25, 0.48)
+		local col = math.random() < 0.5 and Color3.fromRGB(98, 2, 8) or Color3.fromRGB(70, 0, 4)
+		blobs[#blobs + 1] = { r = rr(0.3, 0.62), sy = rr(0.7, 1.3), sz = rr(0.7, 1.3), y = math.cos(a) * dist, z = math.sin(a) * dist, h = 0.035, lift = 0.001, tr = 0.08, part = poolPart(col, 0.08) }
+	end
+	for i, b in ipairs(blobs) do
+		if i > 1 then
+			b.part.Name = "BloodPoolEdge"
+		end
+	end
+	local p = { part = blobs[1].part, blobs = blobs, pos = pos, n = n, size = 0.2, target = math.max(amount, 0.5), max = rr(3.2, 5.2), born = now() }
+	poolLayout(p)
 	Gore.pools[#Gore.pools + 1] = p
 	return p
 end
@@ -576,7 +952,9 @@ local function buildSkeleton()
 		local part = U.parts[name]
 		local set = SKELETON[name] or (string.find(name, "Arm", 1, true) and SKELETON.Arm) or SKELETON.Leg
 		for _, b in ipairs(set) do
-			local props = { Name = "XRay", AlwaysOnTop = true, ZIndex = b[4] == true and 2 or 1, Color3 = b[4] == true and Color3.fromRGB(30, 22, 20) or BONE, Transparency = 0.02, Visible = Gore.xray, CFrame = b[2] }
+			local dark = b[4] == true
+			local color = dark and Color3.fromRGB(30, 22, 20) or (b[4] == "teeth" and Color3.fromRGB(252, 250, 242)) or BONE
+			local props = { Name = "XRay", AlwaysOnTop = true, ZIndex = (dark or b[4] == "teeth") and 2 or 1, Color3 = color, Transparency = 0.02, Visible = Gore.xray, CFrame = b[2] }
 			local class = "SphereHandleAdornment"
 			if b[1] == "Sphere" then
 				props.Radius = b[3]
@@ -772,12 +1150,11 @@ function Gore.streak(part, pos, n, tag)
 	if not part or not S.Blood or math.abs(n.Y) > 0.5 then
 		return nil
 	end
-	local a = adorn("BoxHandleAdornment", part, { Name = "GoreStreak", Size = V3(0.02, 0.02, 0.02), CFrame = CF(pos), Color3 = Color3.fromRGB(104, 2, 8), Transparency = 0.05, ZIndex = 0 })
+	local a, wd = gorePart(part, "GoreStreak", V3(0.02, 0.02, 0.02), BLOOD_WET, "Glass", CF(pos + n * 0.012), "Ellipsoid", tag, { transparency = 0.12, reflect = 0.12 })
 	if not a then
 		return nil
 	end
-	Gore.marks[#Gore.marks + 1] = { a = a, tag = tag }
-	local st = { a = a, pos = pos, n = n, len = 0, max = rr(0.9, 1.6), w = rr(0.09, 0.15), speed = rr(0.18, 0.32) }
+	local st = { a = a, weld = wd, pos = pos, n = n, len = 0, max = rr(0.9, 1.6), w = rr(0.09, 0.15), speed = rr(0.18, 0.32), drops = {} }
 	Gore.streaks[#Gore.streaks + 1] = st
 	return st
 end
@@ -821,11 +1198,11 @@ function Gore.cutLimb(limb, opts)
 	Gore.cut[limb] = { proxy = p, at = now() }
 	Gore.blends[limb] = nil
 	if not opts.noBodyStump then
-		woundGfx(U.parts.Torso, st.body[1], st.body[2], st.body[3], true, "stump")
+		Gore.stump("Torso", st.body[1], st.body[2], st.body[3], st.body[4], st.body[5], "stump")
 		partBleed("Torso", st.body[1], st.body[2], opts.life or 40, opts.bleed or 1, "stump")
 		splash(U.parts.Torso, CF(st.body[1]) * upTo(st.body[2]), FX.burst, opts.splash or 1)
 	end
-	woundGfx(U.parts[limb], st.limb[1], st.limb[2], st.limb[3], true, "stump")
+	Gore.stump(limb, st.limb[1], st.limb[2], st.limb[3], st.limb[4], st.limb[5], "stump")
 	partBleed(limb, st.limb[1], st.limb[2], 7, 0.55, "stump")
 	splash(U.parts[limb], CF(st.limb[1]) * upTo(st.limb[2]), FX.mist, 1)
 	if not opts.quiet then
@@ -910,7 +1287,7 @@ function Gore.cutHalf()
 	local back = W.Torso.LookVector * -1
 	Gore.ragdollOn({ stay = true, only = upper, push = back * 5 + V3(0, 3, 0), spin = 1.5 })
 	local tag = "half"
-	woundGfx(U.parts.Torso, V3(0, -1, 0), V3(0, -1, 0), 0.9, true, tag)
+	Gore.stump("Torso", V3(0, -1, 0), V3(0, -1, 0), 1.95, 0.95, "waist", tag)
 	partBleed("Torso", V3(0, -1, 0), V3(0, -1, 0), 45, 1.4, tag)
 	splash(U.parts.Torso, CF(0, -1, 0) * upTo(V3(0, -1, 0)), FX.burst, 1.6, 1.2)
 	splash(U.parts.Torso, CF(0, -1, 0) * upTo(V3(0, -1, 0)), FX.mist, 1.4, 1.2)
@@ -968,21 +1345,12 @@ function Gore.breakBone(name, opts)
 	Gore.broken[name] = { bend = BEND[name] or CFI, at = now() }
 	local tag = "break"
 	if name ~= "Head" then
-		local tilt = ANG(rr(0.35, 0.6), rr(-0.4, 0.4), 0)
-		local shard = CF(pos + n * 0.05) * zTo(n) * tilt
-		for _, a in ipairs({
-			adorn("CylinderHandleAdornment", part, { Name = "GoreShard", Radius = 0.075, Height = 0.62, CFrame = shard, Color3 = BONE, Transparency = 0, ZIndex = 0 }),
-			adorn("SphereHandleAdornment", part, { Name = "GoreShardTip", Radius = 0.08, CFrame = shard * CF(0, 0, 0.3), Color3 = BONE, Transparency = 0, ZIndex = 0 }),
-			adorn("CylinderHandleAdornment", part, { Name = "GoreTear", Radius = 0.2, Height = 0.05, CFrame = CF(pos + n * 0.02) * zTo(n), Color3 = FLESH, Transparency = 0, ZIndex = 0 }),
-			adorn("CylinderHandleAdornment", part, { Name = "GoreTearIn", Radius = 0.12, Height = 0.06, CFrame = CF(pos + n * 0.025) * zTo(n), Color3 = FLESH_DARK, Transparency = 0, ZIndex = 0 }),
-		}) do
-			Gore.marks[#Gore.marks + 1] = { a = a, tag = tag }
-		end
+		fracture(name, pos, n, tag)
 		partBleed(name, pos, n, 9, 0.45, tag)
 		splash(part, CF(pos) * upTo(n), FX.burst, 0.45, 0.7)
+	else
+		gorePart(part, "GoreBruise", V3(0.9, 0.012, 0.5), BRUISE, "Glass", CF(pos) * upTo(n), nil, tag, { transparency = 0.5 })
 	end
-	local bruise = adorn("CylinderHandleAdornment", part, { Name = "GoreBruise", Radius = rr(0.3, 0.42), Height = 0.03, CFrame = CF(pos + n * 0.012) * zTo(n), Color3 = Color3.fromRGB(64, 30, 70), Transparency = 0.35, ZIndex = 0 })
-	Gore.marks[#Gore.marks + 1] = { a = bruise, tag = tag }
 	local crack = adorn("SphereHandleAdornment", part, { Name = "GoreCrack", AlwaysOnTop = true, ZIndex = 3, Radius = 0.16, CFrame = CF(0, f[1].Y, 0), Color3 = Color3.fromRGB(255, 40, 40), Transparency = 0.15, Visible = Gore.xray })
 	Gore.marks[#Gore.marks + 1] = { a = crack, tag = "crack" }
 	if not opts.quiet then
@@ -1232,12 +1600,7 @@ local function stabHit(act, W, knifeCF)
 	k.wound = act
 	local part = U.parts[act.target]
 	local tag = "stab"
-	for _, a in ipairs({
-		adorn("CylinderHandleAdornment", part, { Name = "GoreStab", Radius = 0.16, Height = 0.05, CFrame = CF(act.p + act.n * 0.02) * zTo(act.n), Color3 = FLESH, Transparency = 0, ZIndex = 0 }),
-		adorn("CylinderHandleAdornment", part, { Name = "GoreStabIn", Radius = 0.09, Height = 0.06, CFrame = CF(act.p + act.n * 0.025) * zTo(act.n), Color3 = FLESH_DARK, Transparency = 0, ZIndex = 0 }),
-	}) do
-		Gore.marks[#Gore.marks + 1] = { a = a, tag = tag }
-	end
+	stabWound(act.target, act.p, act.n, tag)
 	act.bleed = partBleed(act.target, act.p, act.n, 30, 0.3, tag)
 	splash(part, CF(act.p) * upTo(act.n), FX.burst, 0.7, 0.8)
 	sound(SND.cut, W[act.target].Position, 0.75, rr(1.15, 1.3))
@@ -1707,17 +2070,21 @@ local function poolStep(t, dt)
 		elseif p.fade then
 			local a = (t - p.fade) / 1.2
 			if a >= 1 then
-				pcall(function()
-					p.part:Destroy()
-				end)
+				for _, b in ipairs(p.blobs) do
+					pcall(function()
+						b.part:Destroy()
+					end)
+				end
 				table.remove(Gore.pools, i)
 			else
-				p.part.Transparency = 0.06 + 0.94 * a
+				for _, b in ipairs(p.blobs) do
+					b.part.Transparency = b.tr + (1 - b.tr) * a
+				end
 			end
 		else
 			if p.size < p.target then
-				p.size = math.min(p.target, p.size + dt * 0.9)
-				p.part.Size = V3(0.04, p.size, p.size)
+				p.size = math.min(p.target, p.size + dt * 0.9 * math.max(0.25, 1 - p.size / (p.max + 1)))
+				poolLayout(p)
 			end
 			if t - p.born > 120 then
 				p.fade = t
@@ -1730,11 +2097,16 @@ local function poolStep(t, dt)
 			table.remove(Gore.streaks, i)
 		elseif st.len < st.max then
 			st.len = math.min(st.max, st.len + dt * st.speed)
-			local size = math.abs(st.n.X) > 0.5 and V3(0.02, st.len, st.w) or V3(st.w, st.len, 0.02)
+			local wide = st.w * (1 - 0.35 * st.len / st.max)
+			local size = math.abs(st.n.X) > 0.5 and V3(0.035, st.len, wide) or V3(wide, st.len, 0.035)
 			pcall(function()
 				st.a.Size = size
-				st.a.CFrame = CF(st.pos + V3(0, -st.len * 0.5, 0) + st.n * 0.015)
+				st.weld.C0 = CF(st.pos + V3(0, -st.len * 0.5, 0) + st.n * 0.012)
 			end)
+			if st.len >= st.max and #st.drops == 0 then
+				local d = gorePart(st.weld.Part0, "GoreStreakDrop", V3(wide * 1.3, wide * 1.3, wide * 1.3), BLOOD_WET, "Glass", CF(st.pos + V3(0, -st.len, 0) + st.n * 0.02), "Ball", "streak", { transparency = 0.12, reflect = 0.1 })
+				st.drops[1] = d
+			end
 		end
 	end
 end
@@ -1854,15 +2226,23 @@ local function followStep(t)
 end
 
 local groundIgnored = false
-local function ignoreForGround()
+local groundCheckAt = 0
+local function ignoreForGround(force)
+	local t = now()
+	if not force and t < groundCheckAt then
+		return
+	end
+	groundCheckAt = t + 2
 	local fd = K.fd
-	if groundIgnored or type(fd) ~= "table" or type(fd.characters) ~= "table" then
+	if type(fd) ~= "table" or type(fd.characters) ~= "table" or not K.fxFolder.Parent then
 		return
 	end
 	groundIgnored = true
-	fd.characters[K.fxFolder] = K.fxFolder
-	if type(fd.refreshrayfilter) == "function" then
-		pcall(fd.refreshrayfilter)
+	if fd.characters[K.fxFolder] ~= K.fxFolder or force then
+		fd.characters[K.fxFolder] = K.fxFolder
+		if type(fd.refreshrayfilter) == "function" then
+			pcall(fd.refreshrayfilter)
+		end
 	end
 end
 
@@ -1886,6 +2266,7 @@ function Gore.update(dt)
 		Gore.mobAt = t + 0.5
 		Gore.mobility()
 	end
+	ignoreForGround(false)
 	fallStep()
 	followStep(t)
 	local W = Gore.pose()
@@ -1926,7 +2307,7 @@ local BINDINGS = {
 
 function Gore.start()
 	goreFolder()
-	ignoreForGround()
+	ignoreForGround(true)
 	buildSkeleton()
 	table.insert(HatReanimator.HatCFrameOverride, knifeHat)
 	for i, b in ipairs(BINDINGS) do

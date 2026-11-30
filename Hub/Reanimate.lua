@@ -450,10 +450,16 @@ local function reanimate(settings)
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	rayParams.RespectCanCollide = true
 
+	local scriptIgnores = {}
 	local function refreshFilter(extra)
 		local list = {rig}
 		if extra and extra ~= rig and extra.Parent then
 			list[#list + 1] = extra
+		end
+		for _, v in pairs(scriptIgnores) do
+			if typeof(v) == "Instance" and v.Parent and v ~= rig then
+				list[#list + 1] = v
+			end
 		end
 		local gone = {}
 		for c in pairs(seenChars) do
@@ -2307,6 +2313,12 @@ local function reanimate(settings)
 			end,
 			refreshrayfilter = function()
 				refreshCharacters()
+				table.clear(scriptIgnores)
+				for k, v in pairs(fdc.characters) do
+					if typeof(v) == "Instance" and not (typeof(k) == "Instance" and k:IsA("Player")) then
+						scriptIgnores[k] = v
+					end
+				end
 				refreshFilter()
 				local list = rayParams.FilterDescendantsInstances
 				for _, v in pairs(fdc.characters) do

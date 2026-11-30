@@ -269,6 +269,40 @@ do
 		T.eq(G.AtsukoFreeWeapons(), 1, "the head hat as a weapon")
 		T.eq(fd.rigHat(by["1110"][1]), nil, "leaves the head")
 		T.eq(G.AtsukoRigHats({ mesh = "1110" }), false)
+		local fx = Instance.new("Folder")
+		fx.Name = "ScriptEffects"
+		fx.Parent = workspace
+		fd.characters[fx] = fx
+		fd.refreshrayfilter()
+		local seen = nil
+		local realRay = workspace.Raycast
+		workspace.Raycast = function(self, o, d, params)
+			if params and params.FilterDescendantsInstances then
+				seen = params.FilterDescendantsInstances
+			end
+			if realRay then
+				return realRay(self, o, d, params)
+			end
+			return nil
+		end
+		env.run(1.5)
+		workspace.Raycast = realRay
+		T.ok(seen ~= nil and table.find(seen, fx) ~= nil, "a script's own effects stay out of the ground check after the rig refreshes it, so you never stand on them")
+		fd.characters[fx] = nil
+		fd.refreshrayfilter()
+		seen = nil
+		workspace.Raycast = function(self, o, d, params)
+			if params and params.FilterDescendantsInstances then
+				seen = params.FilterDescendantsInstances
+			end
+			if realRay then
+				return realRay(self, o, d, params)
+			end
+			return nil
+		end
+		env.run(1)
+		workspace.Raycast = realRay
+		T.ok(seen ~= nil and table.find(seen, fx) == nil, "and the script can take them back out")
 		pcall(L.stopreanimate)
 		env.run(1)
 		T.eq(G.AtsukoRigHats, nil, "stopping takes the checks away")

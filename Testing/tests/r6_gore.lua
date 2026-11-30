@@ -346,18 +346,39 @@ local function count(list, tag)
 	return n
 end
 
-local function adornNamed(part, name)
-	local n = 0
-	for _, a in ipairs(part:GetChildren()) do
-		if a.Name == name then
-			n += 1
+local function welded(U, host, name)
+	local list = {}
+	local folder = U.K.fxFolder:FindFirstChild("AtsukoGore")
+	for _, p in ipairs(folder and folder:GetChildren() or {}) do
+		local wd = p:FindFirstChild("GoreWeld")
+		if p.Name == name and wd and wd.Part0 == host and wd.Part1 == p then
+			list[#list + 1] = p
 		end
 	end
-	return n
+	return list
 end
 
 T.section("r6_gore: a cut limb falls with real physics and leaves a stump that bleeds")
 do
+	local lp = Players.LocalPlayer
+	local char = lp.Character
+	if not char then
+		char = Instance.new("Model")
+		char.Name = lp.Name
+		char.Parent = workspace
+		lp.Character = char
+	end
+	local bc = Instance.new("BodyColors")
+	bc.TorsoColor3 = Color3.fromRGB(51, 102, 153)
+	bc.Parent = char
+	char.FindFirstChildOfClass = function(self, c)
+		for _, k in ipairs(self:GetChildren()) do
+			if k.ClassName == c then
+				return k
+			end
+		end
+		return nil
+	end
 	local w = start("Scripts/Hat/R6.lua")
 	local U = genv.AtsukoR6
 	local G = U.Gore
@@ -366,6 +387,10 @@ do
 	T.ok(type(G) == "table", "the gore system is there")
 	T.ok(cmdOf("r6", "cut") ~= nil and cmdOf("r6", "stab") ~= nil and cmdOf("r6", "ragdoll") ~= nil and cmdOf("r6", "heal") ~= nil, "its keys show up as hub commands")
 	T.ok(cmdOf("r6", "cutrightarm") ~= nil and cmdOf("r6", "cutinhalf") ~= nil, "and so do the cut buttons")
+	T.eq(w.api.characters[U.K.fxFolder], U.K.fxFolder, "the rig's ground check ignores every gore piece")
+	w.api.characters[U.K.fxFolder] = nil
+	frames(w, "idle", 70)
+	T.eq(w.api.characters[U.K.fxFolder], U.K.fxFolder, "and if the rig forgets, it's told again")
 	cmdOf("r6", "bodypart").run("Right Arm")
 	T.eq(G.Settings.Part, "Right Arm", "the body part picker works from a command")
 	local before = U.parts["Right Arm"].CFrame
@@ -381,9 +406,29 @@ do
 	T.ok(near(U.parts["Right Arm"].CFrame.Position, Vector3.new(6, 0.5, 2), 1e-2), "the body's arm follows it to the floor")
 	local want = U.parts.Torso.CFrame:Inverse() * c.proxy.CFrame
 	T.ok(near(U.K.cur.rarm.Position, want.Position, 1e-2), "and so does your real arm")
-	T.ok(adornNamed(U.parts.Torso, "GoreBone") == 1 and adornNamed(U.parts.Torso, "GoreFlesh") == 1, "the shoulder shows flesh and bone")
-	T.ok(adornNamed(U.parts.Torso, "GoreSinew") >= 2, "with torn sinew")
-	T.ok(adornNamed(U.parts["Right Arm"], "GoreBone") == 1, "and so does the end of the arm")
+	local sock = welded(U, U.parts.Torso, "GoreBone")
+	T.eq(#sock, 1, "the shoulder shows the ball of the bone")
+	T.eq(sock[1] and sock[1].Material, Enum.Material.Marble, "in a bone material")
+	T.eq(sock[1] and sock[1].Shape, Enum.PartType.Ball)
+	local skin = welded(U, U.parts.Torso, "GoreSkin")
+	T.ok(#skin >= 8, "a ragged torn skin edge all round")
+	local sc = skin[1] and skin[1].Color
+	T.ok(sc and math.abs(sc.R / sc.B - 1 / 3) < 0.01 and math.abs(sc.G / sc.B - 2 / 3) < 0.01 and sc.B > 0.5, "in your own skin color, a little uneven")
+	T.ok(#welded(U, U.parts.Torso, "GoreFat") >= 4, "lumps of fat under the skin")
+	local muscle = welded(U, U.parts.Torso, "GoreMuscle")
+	T.ok(#muscle == 1 and muscle[1].Material == Enum.Material.Fabric, "muscle with its fibres")
+	T.ok(#welded(U, U.parts.Torso, "GoreMeat") >= 4, "torn into chunks")
+	T.ok(#welded(U, U.parts.Torso, "GoreSinew") >= 2 and #welded(U, U.parts.Torso, "GoreSkinFlap") >= 1, "with sinew and skin flaps hanging")
+	T.ok(#welded(U, U.parts.Torso, "GoreArteryHole") == 1, "and the open artery")
+	local glaze = welded(U, U.parts.Torso, "GoreGlaze")
+	T.ok(#glaze >= 1 and glaze[1].Material == Enum.Material.Glass and glaze[1].Reflectance > 0, "all wet with blood")
+	local meat = welded(U, U.parts.Torso, "GoreMeat")[1]
+	T.ok(meat and meat:FindFirstChild("GoreShape") and meat.GoreShape.MeshType == Enum.MeshType.Sphere, "the muscle is round and lumpy, not boxes")
+	local shaft = welded(U, U.parts["Right Arm"], "GoreBone")
+	T.ok(#shaft == 1 and shaft[1].Shape == Enum.PartType.Cylinder, "the arm's end shows the cut bone shaft")
+	T.ok(#welded(U, U.parts["Right Arm"], "GoreMarrow") == 1 and #welded(U, U.parts["Right Arm"], "GoreSplinter") >= 2, "with marrow and splinters")
+	local anyGore = welded(U, U.parts.Torso, "GoreMuscle")[1]
+	T.ok(anyGore and anyGore.CanCollide == false and anyGore.CanQuery == false and anyGore.Anchored == false and anyGore.Massless == true, "none of it is solid or weighs anything")
 	T.ok(#G.bleeders >= 2, "both ends bleed")
 	T.ok(emitted > 0, "with the model's blood particles")
 	frames(w, "idle", 45)
@@ -397,6 +442,7 @@ do
 	noWarns("cutting")
 	stopAll(w)
 	T.eq(goreFolder(U), nil, "stopping cleans every piece away")
+	T.eq(w.api.characters[U.K.fxFolder], nil, "and lets the ground check go")
 	T.ok(restOK(w), "and puts your body back")
 	noWarns("stopping")
 end
@@ -451,6 +497,7 @@ do
 	T.eq(G.knife.state, "stuck", "the knife goes in")
 	T.eq(G.knife.limb, "Torso", "into the torso")
 	T.ok(count(G.marks, "stab") >= 2, "leaving a wound")
+	T.eq(#welded(U, U.parts.Torso, "GoreStabLip"), 2, "a slit with its edges")
 	T.ok(G.knife.local_cf.Position.Z < -0.4, "the grip sits outside your chest")
 	T.ok(G.knife.local_cf.LookVector.Z > 0.3, "with the blade pointing in")
 	T.eq(G.knifeHat.Disable, nil, "a sword hat you wear becomes the knife")
@@ -507,8 +554,10 @@ do
 	frames(w, "idle", 2)
 	T.ok(G.broken["Left Leg"] ~= nil, "B breaks the picked bone")
 	T.eq(w.api.ws, 9, "you limp on a broken leg")
-	T.eq(adornNamed(U.parts["Left Leg"], "GoreShard"), 1, "the bone pokes out")
-	T.eq(adornNamed(U.parts["Left Leg"], "GoreBruise"), 1, "with a bruise around it")
+	T.eq(#welded(U, U.parts["Left Leg"], "GoreShard"), 1, "the bone pokes out")
+	T.ok(#welded(U, U.parts["Left Leg"], "GoreSplinter") >= 2, "splintered")
+	T.eq(#welded(U, U.parts["Left Leg"], "GoreBruise"), 3, "with a bruise fading from dark to yellow around it")
+	T.ok(#welded(U, U.parts["Left Leg"], "GoreSkinTear") >= 3, "and torn skin")
 	key(Enum.KeyCode.V)
 	T.eq(G.xray, true, "V shows your skeleton")
 	local xr = 0
