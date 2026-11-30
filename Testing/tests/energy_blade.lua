@@ -698,6 +698,89 @@ do
 	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys
 end
 
+T.section("energy_blade: X keeps its beats with the blade open, no cooldown, and skill cutscenes")
+do
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 90)
+	local U = genv.AtsukoEnergyBlade
+	local function findGui(name)
+		for _, root in ipairs({ gethui and gethui() or nil, game:GetService("CoreGui"), Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") }) do
+			local g = root and root:FindFirstChild(name)
+			if g then
+				return g
+			end
+		end
+		return nil
+	end
+	local function play(n)
+		for _ = 1, n do
+			frames(w, "idle", 1)
+			if U.Cutscene.playing then
+				U.Cutscene.step()
+			end
+		end
+	end
+	local energy = U.Blade.handle and U.Blade.handle:FindFirstChild("Energy", true)
+	T.ok(energy ~= nil, "the real blade has its energy part")
+	local hidden, alwaysOn = 0, true
+	key(Enum.KeyCode.X)
+	for _ = 1, 75 do
+		frames(w, "idle", 1)
+		if energy and energy.Transparency >= 1 then
+			hidden += 1
+		end
+		if not U.Blade.isBladeOn() then
+			alwaysOn = false
+		end
+	end
+	T.ok(hidden >= 1 and hidden <= 8, "X flickers the open blade on its off beat, just for a moment: " .. hidden)
+	T.eq(alwaysOn, true, "and the blade never closes")
+	T.ok(energy and energy.Transparency < 1, "it flares back lit")
+	frames(w, "idle", 200)
+	noWarns("Flourish with the blade open")
+
+	local cam = workspace.CurrentCamera
+	local fov = cam.FieldOfView
+	key(Enum.KeyCode.R)
+	play(15)
+	T.eq(attr("CWEBSkillBusy"), true, "R starts Ball Slam")
+	local bars = findGui("EBCutsceneBars")
+	T.ok(bars ~= nil, "with a cutscene")
+	T.eq(bars and bars:FindFirstChild("Title") and bars.Title.Text, "BALL SLAM", "titled with the skill")
+	T.ok(bars and bars.Top.Size.Y.Scale > 0.05, "and cinema bars")
+	T.ok(math.abs(cam.FieldOfView - fov) > 1, "the camera takes its shots")
+	play(120)
+	T.eq(findGui("EBCutsceneBars"), nil, "the cutscene ends by itself")
+	T.eq(U.Cutscene.playing, nil)
+	T.ok(math.abs(cam.FieldOfView - fov) < 1e-6, "and hands the camera back as it was")
+	frames(w, "idle", 600)
+	T.eq(attr("CWEBSkillBusy"), nil, "Ball Slam ends")
+
+	local open = cmdOf("eb", "nocooldown")
+	T.ok(open ~= nil, "no cooldown is a switch")
+	open.run(nil, { state = true })
+	key(Enum.KeyCode.R)
+	frames(w, "idle", 20)
+	T.eq(attr("CWEBSkillBusy"), true, "with no cooldown Ball Slam goes again right away")
+	frames(w, "idle", 600)
+	T.ok((attr("CWEBSkillEnds_BallSlam") or 0) <= workspace:GetServerTimeNow(), "and leaves no cooldown behind")
+	key(Enum.KeyCode.E)
+	frames(w, "idle", 40)
+	key(Enum.KeyCode.E)
+	frames(w, "idle", 5)
+	T.ok(U.Move.dash ~= nil, "dashes go back to back")
+	frames(w, "idle", 60)
+
+	cmdOf("eb", "skillcutscenes").run(nil, { state = false })
+	key(Enum.KeyCode.R)
+	play(15)
+	T.eq(findGui("EBCutsceneBars"), nil, "cutscenes can be turned off")
+	frames(w, "idle", 600)
+	open.run(nil, { state = false })
+	noWarns("cutscenes and no cooldown")
+	stopAll(w)
+end
+
 T.section("energy_blade: slashing into walls and floors with a real material stays smooth")
 do
 	local touch, keys = UIS.TouchEnabled, UIS.KeyboardEnabled

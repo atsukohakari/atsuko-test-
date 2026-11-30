@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.11.5"
+local HUB_VERSION = "1.6.12"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8034,6 +8034,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.12", notes = { "energy blade: x (flourish) fits the open blade. where the original turned the blade off, it now flickers out for a split second with the shut-off sound and flares back up with a burst, and the spinning blade leaves light trails the whole time", "energy blade: a no cooldown switch in its settings brings ball slam, ball shot, thunder strikes, zig zag, dash, parry and stomp back right away. it's only for energy blade", "energy blade: ball slam, thunder strikes and ball shot have cutscenes now. the camera cuts between cinematic shots with black bars and the skill's name, then eases back to you. turn off skill cutscenes to skip them" } },
 	{ version = "1.6.11.5", notes = { "phones: dragging the camera or holding a finger on the screen doesn't attack anymore. only a quick tap does, so you can look around freely", "phones get skill buttons in every hat moveset (energy blade, r6 gore, ak-47 and the rest): one button per skill with its name, tap or hold them just like the keys, and hold attack to keep slashing. skill buttons in the hub hides them" } },
 	{ version = "1.6.11", notes = { "energy blade: m1 doesn't freeze phones anymore. every time a swing touched a wall or the floor, the check for what it was made of called itself over and over until the game choked, which froze it for a moment", "smoother on low and medium phones: ball slam, zig zag, craters and the execution camera stopped searching the whole map for characters (the camera did it five times a second), so big maps don't stutter during skills", "with lighter effects a swing uses fewer hit checks and makes at most one wall-hit effect and sound, and the blade's sounds and hit effects load in the background when it starts so the first hits don't hitch" } },
 	{ version = "1.6.10.5", notes = { "energy blade: the blade stays open now, even on your hip and while you take it out, so it matches a lit sword hat. turn off blade stays open in its settings for the original on and off", "energy blade: your blade hat now lines up with the real blade, along its length and centred on it, so other players see it right where your blade is. if the hilt ends up at the tip, turn on flip the blade hat" } },

@@ -123,7 +123,7 @@ local function EBEffectsFolder()
 	end
 	return EBEffects
 end
-local EBFlags = { lighter = false }
+local EBFlags = { lighter = false, noCooldown = false }
 pcall(function()
 	EBFlags.lighter = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end)
@@ -7538,6 +7538,8 @@ local Settings = {
 	HitboxVisual = false,
 	RealBlade = true,
 	StayOpen = true,
+	NoCooldown = false,
+	Cutscenes = true,
 	FlipBladeHat = false,
 	ScreenShake = true,
 	Lighter = false,
@@ -8302,11 +8304,53 @@ local function openHitbox(id)
 	end)
 end
 
+local flickerId = 0
+local function flourishFlicker()
+	if not Blade.handle then
+		return
+	end
+	flickerId += 1
+	local id = flickerId
+	local parts = bladeParts()
+	for _, part in ipairs(parts) do
+		hidePart(part)
+	end
+	local s = playSound(soundIn(EBSounds, "BladeOff"), Blade.handle, false, 0.55)
+	if s then
+		s.PlaybackSpeed = 1.35
+	end
+	task.delay(0.09, function()
+		if flickerId ~= id or not bladeOn then
+			return
+		end
+		for _, part in ipairs(parts) do
+			unhidePart(part)
+		end
+	end)
+end
+
+local function flourishFlare()
+	if not Blade.handle then
+		return
+	end
+	flickerId += 1
+	for _, part in ipairs(bladeParts()) do
+		unhidePart(part)
+	end
+	playBurst()
+	playSound(soundIn(EBSounds, "BladeOn"), Blade.handle, false, 0.75)
+end
+
 local Effects = {}
 local bladeOffOwner = nil
 local trailOwner = nil
 
-function Effects.BladeOn()
+function Effects.BladeOn(context)
+	if Settings.StayOpen and bladeOn and type(context) == "table" and context.flourish then
+		bladeOffOwner = nil
+		flourishFlare()
+		return
+	end
 	bladeOffOwner = nil
 	setBlade(true)
 end
@@ -8315,6 +8359,10 @@ function Effects.BladeReset()
 	setBlade(true, true)
 end
 function Effects.BladeOff(context)
+	if Settings.StayOpen and type(context) == "table" and context.flourish then
+		flourishFlicker()
+		return
+	end
 	bladeOffOwner = context
 	setBlade(false)
 end
@@ -8655,7 +8703,7 @@ function Blade.parry()
 				t:Stop(0.1)
 			end
 		end
-		task.delay(Settings.ParryCooldown, function()
+		task.delay(Settings.NoCooldown and 0 or Settings.ParryCooldown, function()
 			Blade.parryReady = true
 		end)
 	end)
@@ -8694,7 +8742,7 @@ function Blade.flourish()
 	playFromStart(t, 0.1)
 	EBKeyframeEvents.Watch(t, "Flourish", Effects, function()
 		return Blade.attackId == myId
-	end, { id = myId })
+	end, { id = myId, flourish = true })
 	task.delay(t.Length / math.max(t.Speed, 0.01), function()
 		if Blade.attackId == myId then
 			Blade.swinging = false
@@ -8771,7 +8819,7 @@ function Blade.stomp()
 	if not t then
 		return
 	end
-	stompReadyAt = os.clock() + Settings.StompCooldown
+	stompReadyAt = os.clock() + (Settings.NoCooldown and 0 or Settings.StompCooldown)
 	t.Looped, t.Priority, t.EndFade = false, 3, 0.25
 	breakIdlePose(0.2)
 	lastActive = os.clock()
@@ -9048,6 +9096,15 @@ Blade.playFromStart = playFromStart
 Blade.setTrails = setTrails
 Blade.setBlade = setBlade
 Blade.showRealBlade = showRealBlade
+function Blade.clearCooldowns()
+	stompReadyAt = 0
+	if U.model:GetAttribute("CWParrying") ~= true then
+		Blade.parryReady = true
+	end
+	for _, id in ipairs({ "BallSlam", "BallShot", "ThunderStrikes", "ZigZag" }) do
+		U.model:SetAttribute("CWEBSkillEnds_" .. id, nil)
+	end
+end
 function Blade.setStayOpen(on)
 	Settings.StayOpen = on == true
 	if Settings.StayOpen then
@@ -9247,7 +9304,7 @@ local EBSkillsServer = (function()
 		end
 		local owner = context.Owner()
 		if owner then
-			owner:SetAttribute("CWEBSkillEnds_" .. state.id, workspace:GetServerTimeNow() + Cooldown)
+			owner:SetAttribute("CWEBSkillEnds_" .. state.id, workspace:GetServerTimeNow() + (EBFlags.noCooldown and 0 or Cooldown))
 		end
 		if state.noCollide then
 			state.noCollide:Destroy()
@@ -10623,7 +10680,7 @@ function Move.startDash()
 	else
 		name = rel.X > 0 and "Move.RDash" or "Move.LDash"
 	end
-	Move.dashReadyAt = os.clock() + Move.DashCooldown
+	Move.dashReadyAt = os.clock() + (Settings.NoCooldown and 0 or Move.DashCooldown)
 	local speed = (Move.sprint and Move.RunSpeed or Move.WalkSpeed) * Move.DashMultiplier
 	Move.dash = { dir = dir, speed = speed, started = os.clock() }
 	Blade.dashing = true
@@ -10967,6 +11024,212 @@ local BINDINGS = {
 	end },
 }
 
+local Cutscene = { playing = nil, gui = nil, was = {} }
+local CUT_BIND = "EBSkillCutscene"
+local V3 = Vector3.new
+local CUTSCENES = {
+	["BallSlam.Slam"] = {
+		title = "BALL SLAM",
+		shots = {
+			{ dur = 0.55, p0 = V3(2.6, -1.4, -5.5), p1 = V3(2, -1.2, -4.6), l0 = V3(0, 0.8, 0), l1 = V3(0, 1, 0), f0 = 50, f1 = 46 },
+			{ dur = 0.75, p0 = V3(-6, 2, -6), p1 = V3(-8, 8, -3), l0 = V3(0, 2, 0), l1 = V3(0, 6, 0), f0 = 58, f1 = 68 },
+			{ dur = 0.75, p0 = V3(0, 14, 8), p1 = V3(0, 11, 10), l0 = V3(0, 0, -2), l1 = V3(0, -1, -3), f0 = 72, f1 = 78 },
+		},
+	},
+	["ThunderStrikes.Shoot"] = {
+		title = "THUNDER STRIKES",
+		shots = {
+			{ dur = 0.6, p0 = V3(-3.5, -1.6, -6), p1 = V3(-3, -1.8, -5), l0 = V3(0, 1.5, 0), l1 = V3(0, 3, 0), f0 = 55, f1 = 50 },
+			{ dur = 1.2, arc = { 10, 4, math.rad(140), math.rad(230) }, l0 = V3(0, 3, 0), l1 = V3(0, 4, 0), f0 = 62, f1 = 66 },
+			{ dur = 0.6, p0 = V3(0, 9, 14), p1 = V3(0, 10, 16), l0 = V3(0, 2, -4), l1 = V3(0, 2, -6), f0 = 70, f1 = 74 },
+		},
+	},
+	["BallShot.Shoot"] = {
+		title = "BALL SHOT",
+		shots = {
+			{ dur = 0.45, p0 = V3(1.8, 1.2, 3.2), p1 = V3(1.6, 1.1, 2.6), l0 = V3(0, 1, -20), l1 = V3(0, 1, -24), f0 = 55, f1 = 48 },
+			{ dur = 0.9, p0 = V3(3.5, 0.5, -6), p1 = V3(4, 1, -16), l0 = V3(0, 1, -10), l1 = V3(0, 1, -24), f0 = 60, f1 = 66 },
+		},
+	},
+}
+
+local function cutEase(a)
+	a = math.clamp(a, 0, 1)
+	return a * a * (3 - 2 * a)
+end
+
+local function flatRoot()
+	local root = U.parts.HumanoidRootPart.CFrame
+	local look = root.LookVector * V3(1, 0, 1)
+	if look.Magnitude < 1e-3 then
+		look = V3(0, 0, -1)
+	end
+	return CFrame.lookAt(root.Position, root.Position + look.Unit)
+end
+
+local function cutsceneGui(title)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "EBCutsceneBars"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 50
+	pcall(function()
+		gui.IgnoreGuiInset = true
+	end)
+	local bars = {}
+	for i, y in ipairs({ 0, 1 }) do
+		local bar = Instance.new("Frame")
+		bar.Name = i == 1 and "Top" or "Bottom"
+		bar.BorderSizePixel = 0
+		bar.BackgroundColor3 = Color3.new(0, 0, 0)
+		bar.AnchorPoint = Vector2.new(0, y)
+		bar.Position = UDim2.fromScale(0, y)
+		bar.Size = UDim2.fromScale(1, 0)
+		bar.Parent = gui
+		bars[i] = bar
+	end
+	local label = Instance.new("TextLabel")
+	label.Name = "Title"
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(0, 1)
+	label.Position = UDim2.fromScale(0.05, 0.86)
+	label.Size = UDim2.fromScale(0.6, 0.07)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextScaled = true
+	label.Text = title or ""
+	label.TextColor3 = Color3.fromRGB(255, 244, 236)
+	label.TextTransparency = 1
+	label.TextStrokeTransparency = 1
+	pcall(function()
+		label.Font = Enum.Font.GothamBlack
+	end)
+	label.Parent = gui
+	local parent = nil
+	pcall(function()
+		parent = gethui and gethui() or nil
+	end)
+	if typeof(parent) ~= "Instance" then
+		pcall(function()
+			parent = game:GetService("CoreGui")
+		end)
+	end
+	if not pcall(function()
+		gui.Parent = parent
+	end) or not gui.Parent then
+		gui.Parent = Player:FindFirstChildOfClass("PlayerGui")
+	end
+	return gui, bars, label
+end
+
+function Cutscene.stop()
+	local s = Cutscene.playing
+	if not s then
+		return
+	end
+	Cutscene.playing = nil
+	pcall(function()
+		RunService:UnbindFromRenderStep(CUT_BIND)
+	end)
+	local cam = workspace.CurrentCamera
+	if cam and s.fov0 then
+		cam.FieldOfView = s.fov0
+	end
+	if s.gui then
+		s.gui:Destroy()
+	end
+end
+
+local function shotAt(s, t)
+	local acc = 0
+	for _, shot in ipairs(s.shots) do
+		if t < acc + shot.dur then
+			return shot, (t - acc) / shot.dur
+		end
+		acc += shot.dur
+	end
+	return s.shots[#s.shots], 1
+end
+
+function Cutscene.step()
+	local s = Cutscene.playing
+	local cam = workspace.CurrentCamera
+	if not s or not cam then
+		return
+	end
+	local t = os.clock() - s.t0
+	if t >= s.total + s.blendOut or not U.parts.HumanoidRootPart.Parent then
+		Cutscene.stop()
+		return
+	end
+	local shot, a = shotAt(s, t)
+	a = cutEase(a)
+	local base = flatRoot()
+	local pos
+	if shot.arc then
+		local angle = shot.arc[3] + (shot.arc[4] - shot.arc[3]) * a
+		pos = base:PointToWorldSpace(V3(math.sin(angle) * shot.arc[1], shot.arc[2], math.cos(angle) * shot.arc[1]))
+	else
+		pos = base:PointToWorldSpace(shot.p0:Lerp(shot.p1, a))
+	end
+	local look = base:PointToWorldSpace(shot.l0:Lerp(shot.l1, a))
+	local fov = shot.f0 + (shot.f1 - shot.f0) * a
+	local w = 1
+	if t < s.blendIn then
+		w = cutEase(t / s.blendIn)
+	elseif t > s.total then
+		w = 1 - cutEase((t - s.total) / s.blendOut)
+	end
+	local live = cam.CFrame
+	cam.CFrame = live:Lerp(CFrame.lookAt(pos, look), w)
+	cam.FieldOfView = s.fov0 + (fov - s.fov0) * w
+	for _, bar in ipairs(s.bars) do
+		bar.Size = UDim2.fromScale(1, 0.11 * w)
+	end
+	local titleIn = math.clamp((t - 0.15) / 0.3, 0, 1) * w
+	s.label.TextTransparency = 1 - titleIn
+	s.label.TextStrokeTransparency = 1 - titleIn * 0.6
+end
+
+function Cutscene.start(key)
+	local def = CUTSCENES[key]
+	local cam = workspace.CurrentCamera
+	if not def or not Settings.Cutscenes or Cutscene.playing or Blade.executing or not cam then
+		return false
+	end
+	local total = 0
+	for _, shot in ipairs(def.shots) do
+		total += shot.dur
+	end
+	local gui, bars, label = cutsceneGui(def.title)
+	Cutscene.playing = { key = key, t0 = os.clock(), shots = def.shots, total = total, blendIn = 0.3, blendOut = 0.45, fov0 = cam.FieldOfView, gui = gui, bars = bars, label = label }
+	local ok = pcall(function()
+		RunService:BindToRenderStep(CUT_BIND, Enum.RenderPriority.Camera.Value + 3, Cutscene.step)
+	end)
+	if not ok then
+		Cutscene.stop()
+		return false
+	end
+	return true
+end
+
+function Cutscene.watch()
+	local s = Cutscene.playing
+	if s and os.clock() - s.t0 > s.total + s.blendOut + 1 then
+		Cutscene.stop()
+	end
+	local anim = Blade.anim
+	if not anim or not anim.Tracks then
+		return
+	end
+	for key in pairs(CUTSCENES) do
+		local track = anim.Tracks[key]
+		local on = track ~= nil and track.IsPlaying == true
+		if on and not Cutscene.was[key] then
+			Cutscene.start(key)
+		end
+		Cutscene.was[key] = on
+	end
+end
+
 U.add(function()
 	local m = {}
 	m.ModuleType = "MOVESET"
@@ -10985,6 +11248,20 @@ U.add(function()
 		end
 		Util_CreateSwitch(parent, "Blade stays open", Settings.StayOpen).Changed:Connect(function(val)
 			Blade.setStayOpen(val)
+		end)
+		Util_CreateSwitch(parent, "No cooldown", Settings.NoCooldown).Changed:Connect(function(val)
+			Settings.NoCooldown = val
+			EBFlags.noCooldown = val
+			if val then
+				Move.dashReadyAt = 0
+				Blade.clearCooldowns()
+			end
+		end)
+		Util_CreateSwitch(parent, "Skill cutscenes", Settings.Cutscenes).Changed:Connect(function(val)
+			Settings.Cutscenes = val
+			if not val then
+				Cutscene.stop()
+			end
 		end)
 		Util_CreateSwitch(parent, "Flip the blade hat", Settings.FlipBladeHat).Changed:Connect(function(val)
 			Settings.FlipBladeHat = val
@@ -11013,6 +11290,9 @@ U.add(function()
 		Settings.RealBlade = save.HideBlade ~= true
 		Settings.StayOpen = save.BladeCloses ~= true
 		Settings.FlipBladeHat = save.FlipBladeHat == true
+		Settings.NoCooldown = save.NoCooldown == true
+		EBFlags.noCooldown = Settings.NoCooldown
+		Settings.Cutscenes = save.NoCutscenes ~= true
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
 		Settings.ExecutionCamera = save.NoExecCam ~= true
@@ -11022,7 +11302,7 @@ U.add(function()
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, HideBlade = not Settings.RealBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, HideBlade = not Settings.RealBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoCutscenes = not Settings.Cutscenes, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
@@ -11044,7 +11324,7 @@ U.add(function()
 		if EBSkills then
 			EBSkills.start()
 		end
-		U.Blade, U.Skills, U.Move = Blade, EBSkills, Move
+		U.Blade, U.Skills, U.Move, U.Cutscene = Blade, EBSkills, Move, Cutscene
 		if U.fromModel then
 			U.K.say("Using the real Energy Blade model", "ok", 3)
 		else
@@ -11082,6 +11362,7 @@ U.add(function()
 		bladeHat.C1 = bladeHatFit()
 		hideBladeHat()
 		ignoreEffectsForGround(false)
+		Cutscene.watch()
 	end
 	m.Destroy = function(figure)
 		for _, b in ipairs(BINDINGS) do
@@ -11106,6 +11387,7 @@ U.add(function()
 			hiddenHilt = nil
 		end
 		forgetGroundIgnores()
+		Cutscene.stop()
 		Blade.stop()
 		for i = #EBStops, 1, -1 do
 			pcall(EBStops[i])
