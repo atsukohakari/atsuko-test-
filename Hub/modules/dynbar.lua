@@ -7,7 +7,6 @@ Bar.SWAP = 6
 Bar.TWEEN = 0.28
 Bar.BARS = 4
 Bar.BAR_MAX = { 9, 16, 6, 12 }
-Bar.BUBBLE_GAP = 6
 Bar.ART = 26
 Bar.AIKO_WORDS = { thinking = "thinking", listening = "listening", speaking = "speaking" }
 
@@ -130,22 +129,8 @@ local function build()
 		if okI then P.artNote = ic end
 	end
 	local logo = ctx.Pill.logo
-	if logo and f.Parent then
-		P.bubble = new("Frame", { Name = "BarLogo", BorderSizePixel = 0, BackgroundColor3 = f.BackgroundColor3, BackgroundTransparency = f.BackgroundTransparency, Size = UDim2.fromOffset(Bar.REST_H, Bar.REST_H), ZIndex = f.ZIndex, Visible = false }, f.Parent)
-		corner(P.bubble, Bar.TALL_H)
-		new("UIStroke", { Color = ctx.T.stroke or Color3.fromRGB(60, 60, 70), Thickness = 1, Transparency = 0.45 }, P.bubble)
-		logo.Parent = P.bubble
-		logo.AnchorPoint = Vector2.new(0.5, 0.5)
-		logo.Position = UDim2.fromScale(0.5, 0.5)
-		logo.Size = UDim2.new(1, -8, 1, -8)
-		logo.Visible = true
-		logo.ZIndex = f.ZIndex + 1
-		local lc = logo:FindFirstChildOfClass("UICorner")
-		if lc then lc.CornerRadius = UDim.new(1, 0) end
-		P.bubbleHit = new("TextButton", { Name = "Hit", Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = f.ZIndex + 2 }, P.bubble)
-		P.bubbleHit.Activated:Connect(function()
-			if ctx.onLogo then pcall(ctx.onLogo) end
-		end)
+	if logo then
+		logo.Visible = false
 	end
 	P.stop.Activated:Connect(function()
 		local s = bar.shown
@@ -161,24 +146,6 @@ local function hideAll()
 		b.Visible = false
 	end
 	P.art.Visible = false
-end
-
-function Bar.placeBubble()
-	local b = bar.parts.bubble
-	if not b then return end
-	local f = ctx.Pill.frame
-	local show = f.Visible and not (ctx.Island and ctx.Island.open)
-	b.Visible = show
-	if not show then return end
-	pcall(function()
-		local parent = b.Parent
-		local pa = parent and parent.AbsolutePosition or Vector2.new(0, 0)
-		local ap, as = f.AbsolutePosition, f.AbsoluteSize
-		local size = math.max(Bar.REST_H, as.Y)
-		b.Size = UDim2.fromOffset(size, size)
-		b.Position = UDim2.fromOffset(ap.X - pa.X - size - Bar.BUBBLE_GAP, ap.Y - pa.Y)
-		b.BackgroundColor3 = f.BackgroundColor3
-	end)
 end
 
 local function place(o, x, w, h)
@@ -331,7 +298,6 @@ function Bar.update(info)
 	local c = bar.parts.corner
 	if c then c.CornerRadius = UDim.new(0, math.floor(h / 2)) end
 	tweenSize(w, h)
-	Bar.placeBubble()
 	return mode, w, h
 end
 
@@ -368,7 +334,6 @@ function Bar.init(c)
 			if not bar.alive then return end
 			local level = ctx.level and ctx.level(bar.mode) or nil
 			pcall(Bar.beat, dt, level)
-			Bar.placeBubble()
 		end)
 	end
 	return Bar

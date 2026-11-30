@@ -1,3 +1,11 @@
+v1.6.10
+- the hub's logo picture is gone: no more circle next to the top bar, and the window shows a plain A badge. tap the bar itself to open the hub
+- r6 has gore now, all on your side and only on your own body: z cuts off the part you pick (head, an arm, a leg, or the torso to cut you in half). it drops with real physics and keeps twitching, and the stump shows flesh, fat, torn sinew and bone
+- x stabs a knife into the part you pick and x again pulls it out with a gush. wear a sword hat or put one in the knife slot and everyone sees the knife too
+- b breaks a bone so it pokes out with a bruise and the limb bends wrong (a broken leg makes you limp), c ragdolls you, g blows you apart, h heals everything, v shows your skeleton through your body
+- falling from high up breaks your legs and knocks you down, and a really long fall shatters you and can tear limbs off
+- the blood uses the energy blade model's own particles: it spurts with your heartbeat, splashes walls and the floor, runs down your body and pools under you. lose too much and your vision goes grey and blurry until you pass out
+
 v1.6.9
 - energy blade: the red hitbox box and lines never show on phones anymore, which was what froze your game on m1. it also stays off on pc unless you turn it on yourself (it used to switch itself on)
 - lighter hits on phones: less blood per hit, no screen flash or shake on every hit, and no shock voice spam

@@ -29,11 +29,8 @@ if D then
 	T.eq(st.parts.title.Text, "Atsuko Hub")
 	T.eq(Pill.fps.Visible, false, "the old FPS chip is gone")
 	T.eq(Pill.ping.Visible, false, "and the ping chip")
-	local bubble = st.parts.bubble
-	T.ok(bubble ~= nil, "the hub logo has its own circle")
-	T.eq(Pill.logo.Parent, bubble, "the logo lives in it, not in the bar")
-	T.eq(bubble.Visible, true, "next to the bar")
-	T.ok(bubble:FindFirstChildOfClass("UIStroke") ~= nil, "with a ring around it")
+	T.eq(st.parts.bubble, nil, "no logo circle next to the bar")
+	T.eq(Pill.logo.Visible, false, "and the hub picture is hidden")
 	hub.Panel.closeAll()
 	env.run(0.6)
 	local opened = false
@@ -41,9 +38,9 @@ if D then
 	hub.Panel.show = function()
 		opened = true
 	end
-	bubble:FindFirstChild("Hit").Activated:Fire()
+	Pill.frame.Activated:Fire()
 	hub.Panel.show = realShow
-	T.eq(opened, true, "tapping the logo opens the hub")
+	T.eq(opened, true, "tapping the bar itself opens the hub")
 	local mode, w, h = D.update({ song = "Unwelcome School", playing = true, scripts = {} })
 	T.eq(mode, "music")
 	T.eq(h, Bar.TALL_H, "taller with a song")
@@ -55,7 +52,7 @@ if D then
 	D.update({ song = "Snowfall", playing = true, art = "rbxasset://cover.png", scripts = {} })
 	T.eq(D.state().parts.art.Image, "rbxasset://cover.png", "a song with a cover shows its cover")
 	T.eq(D.state().parts.artNote.Visible, false)
-	T.eq(Pill.logo.Parent, bubble, "and the hub logo stays in its circle")
+	T.eq(Pill.logo.Visible, false, "and the hub picture stays hidden")
 	T.eq(D.state().parts.bars[1].Visible, true, "with bars on the right")
 	D.beat(0.1, 1)
 	local h1 = D.state().parts.bars[2].Size.Y.Offset

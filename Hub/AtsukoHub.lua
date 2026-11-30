@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.9"
+local HUB_VERSION = "1.6.10"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -6707,37 +6707,6 @@ function Logo.apply(id)
 	Bus.fire("logo")
 end
 
-function Logo.load()
-	task.spawn(function()
-		local src = Repo.raw(HUB_DIR .. "/logo.png")
-		if not (HAS_FS and X.getcustomasset) then return end
-		local index = LOCAL_DIR .. "/assets/logo_" .. Util.hash(src) .. ".txt"
-		local function use(path)
-			local ok, id = pcall(X.getcustomasset, path)
-			if ok and type(id) == "string" and id ~= "" and HUB.alive then Logo.apply(id) end
-		end
-		local known = FS.read(index)
-		if known and FS.exists(known) then use(known) end
-		local ok, data = Net.get(src)
-		if not ok or not HUB.alive then return end
-		local ext
-		if string.sub(data, 1, 4) == "\137PNG" then
-			ext = "png"
-		elseif string.sub(data, 1, 3) == "\255\216\255" then
-			ext = "jpg"
-		else
-			return
-		end
-		local path = LOCAL_DIR .. "/assets/logo_" .. Util.hash(data) .. "." .. ext
-		if path ~= known then
-			if FS.exists(path) or FS.write(path, data) then
-				FS.write(index, path)
-				use(path)
-			end
-		end
-	end)
-end
-
 Core.ToastBox = UI.new("Frame", {
 	Name = "Toasts",
 	BackgroundTransparency = 1,
@@ -8065,6 +8034,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.10", notes = { "the hub's logo picture is gone: no more circle next to the top bar, and the window shows a plain A badge. tap the bar itself to open the hub", "r6 has gore now, all on your side and only on your own body: z cuts off the part you pick (head, an arm, a leg, or the torso to cut you in half). it drops with real physics and keeps twitching, and the stump shows flesh, fat, torn sinew and bone", "x stabs a knife into the part you pick and x again pulls it out with a gush. wear a sword hat or put one in the knife slot and everyone sees the knife too", "b breaks a bone so it pokes out with a bruise and the limb bends wrong (a broken leg makes you limp), c ragdolls you, g blows you apart, h heals everything, v shows your skeleton through your body", "falling from high up breaks your legs and knocks you down, and a really long fall shatters you and can tear limbs off", "the blood uses the energy blade model's own particles: it spurts with your heartbeat, splashes walls and the floor, runs down your body and pools under you. lose too much and your vision goes grey and blurry until you pass out" } },
 	{ version = "1.6.9", notes = { "energy blade: the red hitbox box and lines never show on phones anymore, which was what froze your game on m1. it also stays off on pc unless you turn it on yourself (it used to switch itself on)", "lighter hits on phones: less blood per hit, no screen flash or shake on every hit, and no shock voice spam" } },
 	{ version = "1.6.8.5", notes = { "energy blade: no more floating up on the dash, glory kill, finish, ball slam, zig zag's hit and slashes. the rig's ground check stood you on top of the skill's own crater rocks, debris and blood, and now it ignores every energy blade effect", "zig zag: your body vanishes while you dash through the zig zag and comes back for the leap and the hit, like in the original", "energy blade has a second hat slot, hilt, for a two-piece blade: wear one hat for the handle and one for the blade" } },
 	{ version = "1.6.8", notes = { "energy blade skills don't lift you anymore: no skill pushes you up, and nothing left over from a dash, slide or skill keeps you floating or drifting around in the air", "skill effect parts are never solid, so your body can't end up standing on top of them", "zig zag works like the original: you steer at full speed while it zig-zags with all its effects, a wall knocks you back with a slam, and letting go does the leap and the explosion. every skill now shows its effects on your blade too (they were looking for a tool you don't have)", "smoother on medium phones: lighter effects halve the lightning and crater pieces too, keep fewer blood pools, and the unused animations from the model are dropped after loading" } },
@@ -26197,7 +26167,6 @@ do
 		end)
 	end
 end
-Logo.load()
 Repo.refresh(false)
 Core.Boot.mark("repo")
 task.spawn(function()

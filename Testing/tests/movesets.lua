@@ -458,7 +458,7 @@ do
 	noWarns("R6")
 	T.eq(U.module().Name, "2015 Roblox", "it is the 2015 Roblox moveset")
 	T.ok(toastHas("Li'l Programmer Timmy"), "with its own description")
-	T.eq(genv.AtsukoAlign, nil, "it uses no hats, so no alignment window")
+	T.eq(genv.AtsukoAlign and genv.AtsukoAlign.tabs[1], "Knife", "its only hat slot is an optional knife")
 	T.eq(w.gun[2].Part1, w.api.V.Head, "and leaves every hat alone")
 	T.ok(playing("180435571") or playing("180435792"), "it plays the 2015 idle animation")
 	frames(w, "walk", 10, Vector3.new(0, 0, -16))
