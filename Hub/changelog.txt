@@ -1,3 +1,7 @@
+v1.6.10.5
+- energy blade: the blade stays open now, even on your hip and while you take it out, so it matches a lit sword hat. turn off blade stays open in its settings for the original on and off
+- energy blade: your blade hat now lines up with the real blade, along its length and centred on it, so other players see it right where your blade is. if the hilt ends up at the tip, turn on flip the blade hat
+
 v1.6.10
 - the hub's logo picture is gone: no more circle next to the top bar, and the window shows a plain A badge. tap the bar itself to open the hub
 - r6 has gore now, all on your side and only on your own body: z cuts off the part you pick (head, an arm, a leg, or the torso to cut you in half). it drops with real physics and keeps twitching, and the stump shows flesh, fat, torn sinew and bone

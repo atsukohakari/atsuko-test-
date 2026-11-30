@@ -7512,6 +7512,8 @@ local Settings = {
 	Sounds = true,
 	HitboxVisual = false,
 	RealBlade = true,
+	StayOpen = true,
+	FlipBladeHat = false,
 	ScreenShake = true,
 	Lighter = false,
 	Gore = true,
@@ -8058,6 +8060,9 @@ end
 
 local function setBlade(on, silent)
 	if on == bladeOn or not Blade.handle then
+		return
+	end
+	if not on and Settings.StayOpen then
 		return
 	end
 	bladeOn = on
@@ -8807,7 +8812,9 @@ function Blade.equip()
 	setBlade(false, true)
 	local equipContext = {}
 	bladeOffOwner = equipContext
-	playSound(soundIn(EBSounds, "BladeOff"), U.parts.HumanoidRootPart)
+	if not Settings.StayOpen then
+		playSound(soundIn(EBSounds, "BladeOff"), U.parts.HumanoidRootPart)
+	end
 	playSound(soundIn(EBSounds, "Equip"), U.parts.HumanoidRootPart)
 	local function stillEquipping()
 		return equipId == id and Blade.equipped
@@ -8894,7 +8901,7 @@ function Blade.place()
 	if holstered ~= Blade.holstered then
 		Blade.holstered = holstered
 		for _, part in ipairs(bladeParts()) do
-			if holstered then
+			if holstered and not Settings.StayOpen then
 				hidePart(part)
 			elseif bladeOn then
 				unhidePart(part)
@@ -8927,6 +8934,9 @@ function Blade.start()
 	Blade.anim = anim
 	setupTracks()
 	setBlade(false, true)
+	if Settings.StayOpen then
+		setIdleHum(true)
+	end
 	Blade.holstered = nil
 	showRealBlade(Settings.RealBlade)
 	return anim ~= nil
@@ -8990,6 +9000,21 @@ Blade.playFromStart = playFromStart
 Blade.setTrails = setTrails
 Blade.setBlade = setBlade
 Blade.showRealBlade = showRealBlade
+function Blade.setStayOpen(on)
+	Settings.StayOpen = on == true
+	if Settings.StayOpen then
+		bladeOffOwner = nil
+		setBlade(true, true)
+		for _, part in ipairs(bladeParts()) do
+			unhidePart(part)
+		end
+	elseif not Blade.equipped then
+		setBlade(false, true)
+		for _, part in ipairs(bladeParts()) do
+			hidePart(part)
+		end
+	end
+end
 Blade.fovKick = fovKick
 Blade.soundIn = soundIn
 Blade.playSound = playSound
@@ -10710,6 +10735,35 @@ end
 
 local bladeHat = { Group = "Sword", Limb = "Right Arm", Offset = CFrame.identity }
 local hiltHat = { Group = "Hilt", Limb = "Right Arm", Offset = CFrame.identity }
+local BLADE_CENTER = CFrame.new(0, -0.0015, -2.0102)
+
+local function fitOf(size)
+	local list = { { 1, size.X }, { 2, size.Y }, { 3, size.Z } }
+	table.sort(list, function(a, b)
+		return a[2] > b[2]
+	end)
+	local cols = { Vector3.new(), Vector3.new(), Vector3.new() }
+	cols[list[1][1]] = Vector3.new(0, 0, 1)
+	cols[list[2][1]] = Vector3.new(0, 1, 0)
+	cols[list[3][1]] = Vector3.new(1, 0, 0)
+	if cols[1]:Cross(cols[2]):Dot(cols[3]) < 0 then
+		cols[list[3][1]] = Vector3.new(-1, 0, 0)
+	end
+	return CFrame.fromMatrix(Vector3.new(), cols[1], cols[2], cols[3])
+end
+
+local function bladeHatFit()
+	local rec = U.firstOf and U.firstOf("blade")
+	local part = rec and type(rec.e) == "table" and rawget(rec.e, "p") or nil
+	local ok, size = pcall(function()
+		return part.Size
+	end)
+	if not ok or typeof(size) ~= "Vector3" or typeof(rec.C1) ~= "CFrame" then
+		return nil
+	end
+	local want = BLADE_CENTER * (Settings.FlipBladeHat and CFrame.identity or CFrame.Angles(0, math.pi, 0))
+	return rec.C1:Inverse() * fitOf(size):Inverse() * want:Inverse()
+end
 local hiddenHat = nil
 local hiddenHilt = nil
 local function showHat(part, on)
@@ -10883,6 +10937,12 @@ U.add(function()
 				Settings.HitboxVisual = val
 			end)
 		end
+		Util_CreateSwitch(parent, "Blade stays open", Settings.StayOpen).Changed:Connect(function(val)
+			Blade.setStayOpen(val)
+		end)
+		Util_CreateSwitch(parent, "Flip the blade hat", Settings.FlipBladeHat).Changed:Connect(function(val)
+			Settings.FlipBladeHat = val
+		end)
 		Util_CreateSwitch(parent, "Show the real blade", Settings.RealBlade).Changed:Connect(function(val)
 			Settings.RealBlade = val
 			Blade.showRealBlade(val)
@@ -10905,6 +10965,8 @@ U.add(function()
 		Settings.Sounds = not save.Muted
 		Settings.HitboxVisual = save.ShowHitbox == true and not Blade.touchOnly
 		Settings.RealBlade = save.HideBlade ~= true
+		Settings.StayOpen = save.BladeCloses ~= true
+		Settings.FlipBladeHat = save.FlipBladeHat == true
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
 		Settings.ExecutionCamera = save.NoExecCam ~= true
@@ -10914,7 +10976,7 @@ U.add(function()
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, HideBlade = not Settings.RealBlade, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, HideBlade = not Settings.RealBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
@@ -10971,6 +11033,7 @@ U.add(function()
 		hiltHat.Limb = limb
 		hiltHat.Offset = offset
 		bladeHat.Disable = false
+		bladeHat.C1 = bladeHatFit()
 		hideBladeHat()
 		ignoreEffectsForGround(false)
 	end
