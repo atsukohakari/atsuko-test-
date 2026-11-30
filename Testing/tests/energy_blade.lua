@@ -629,6 +629,19 @@ do
 	local U = genv.AtsukoEnergyBlade
 	T.eq(U.Blade.touchOnly, true, "it knows it's on a phone")
 	T.eq(U.Blade.Settings.Lighter, true, "lighter effects are on")
+	local ratio, seen = 0, 0
+	for _, item in ipairs(U.Blade.model:GetDescendants()) do
+		if item:IsA("ParticleEmitter") then
+			local r0, e0 = item:GetAttribute("EBRate0"), item:GetAttribute("EBEmit0")
+			if type(r0) == "number" and r0 >= 4 then
+				ratio, seen = ratio + item.Rate / r0, seen + 1
+			elseif type(e0) == "number" and e0 >= 8 then
+				ratio, seen = ratio + item:GetAttribute("EmitCount") / e0, seen + 1
+			end
+		end
+	end
+	ratio = seen > 0 and ratio / seen or 0
+	T.ok(seen > 0 and ratio > 0.7 and ratio < 0.8, "a phone keeps every effect, just a little less dense: " .. ratio .. " over " .. seen)
 	U.Blade.Settings.HitboxVisual = true
 	local made = 0
 	local watch = U.K.fxFolder.DescendantAdded:Connect(function(item)
@@ -718,7 +731,7 @@ do
 	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys
 end
 
-T.section("energy_blade: X keeps its beats with the blade open, impact frames, and no cooldown")
+T.section("energy_blade: X keeps its beats with the blade open, original skill effects, and no cooldown")
 do
 	local w = start("Scripts/Hat/EnergyBlade.lua")
 	frames(w, "idle", 90)
@@ -753,42 +766,18 @@ do
 
 	local cam = workspace.CurrentCamera
 	local fov = cam.FieldOfView
-	local sawFlash, sawInk, sawLines, sawPunch, sawBusy = false, false, false, false, false
+	local sawBusy = false
 	key(Enum.KeyCode.R)
 	for _ = 1, 150 do
 		frames(w, "idle", 1)
 		if attr("CWEBSkillBusy") == true then
 			sawBusy = true
 		end
-		local g = findGui("EBImpactFrame")
-		local cc = cam:FindFirstChild("EBImpactGrade")
-		if g and g.Enabled then
-			sawFlash = true
-			for _, line in ipairs(g.Lines:GetChildren()) do
-				if line.Visible then
-					sawLines = true
-				end
-			end
-		end
-		if cc and cc.Enabled and cc.Saturation == -1 and cc.Contrast > 2 then
-			sawInk = true
-		end
-		if cam.FieldOfView < fov - 1 then
-			sawPunch = true
-		end
 	end
 	T.eq(sawBusy, true, "R starts Ball Slam")
-	T.eq(sawFlash, true, "the slam lands with an impact frame")
-	T.eq(sawInk, true, "an inked black and white frame")
-	T.eq(sawLines, true, "speed lines burst from the hit")
-	T.eq(sawPunch, true, "and the camera punches in")
-	frames(w, "idle", 20)
-	local g = findGui("EBImpactFrame")
-	T.ok(g == nil or g.Enabled == false, "then the screen goes back to normal")
-	local cc = cam:FindFirstChild("EBImpactGrade")
-	T.ok(cc == nil or cc.Enabled == false, "with no color change left over")
-	T.ok(math.abs(cam.FieldOfView - fov) < 1e-6, "and the camera exactly as it was")
-	T.eq(findGui("EBCutsceneBars"), nil, "there are no cutscenes anymore")
+	T.eq(findGui("EBImpactFrame"), nil, "with the model's own effects and no added impact frames")
+	T.eq(cam:FindFirstChild("EBImpactGrade"), nil)
+	T.eq(findGui("EBCutsceneBars"), nil, "and no cutscenes")
 	frames(w, "idle", 600)
 	T.eq(attr("CWEBSkillBusy"), nil, "Ball Slam ends")
 
@@ -815,18 +804,6 @@ do
 	T.ok(U.Move.dash ~= nil, "dashes go back to back")
 	frames(w, "idle", 60)
 
-	cmdOf("eb", "impactframes").run(nil, { state = false })
-	local flashed = false
-	key(Enum.KeyCode.R)
-	for _ = 1, 120 do
-		frames(w, "idle", 1)
-		local fg = findGui("EBImpactFrame")
-		if fg and fg.Enabled then
-			flashed = true
-		end
-	end
-	T.eq(flashed, false, "impact frames can be turned off")
-	frames(w, "idle", 600)
 	open.run(nil, { state = false })
 	noWarns("cutscenes and no cooldown")
 	stopAll(w)
@@ -870,7 +847,7 @@ do
 	T.ok(#U.Blade.points <= 18, "a phone sweeps with fewer rays: " .. #U.Blade.points)
 	noWarns("hitting walls with a real material")
 	T.ok(anchors >= 1, "a wall hit still makes its sound")
-	T.ok(anchors <= 1, "but only one per swing on a phone, however many parts it cuts: " .. anchors)
+	T.ok(anchors <= 3, "and no more than three per swing, however many parts it cuts: " .. anchors)
 	for _, p in ipairs(walls) do
 		p:Destroy()
 	end

@@ -893,6 +893,9 @@ function World.install(opts)
 		for k, v in pairs(self._p) do
 			c._p[k] = v
 		end
+		for k, v in pairs(rawget(self, "_attr") or {}) do
+			c._attr[k] = v
+		end
 		for _, ch in ipairs(self._kids) do
 			ch:Clone().Parent = c
 		end

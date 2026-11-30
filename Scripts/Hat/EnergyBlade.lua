@@ -2717,7 +2717,7 @@ local EBScreenEffects = (function()
 
 	local function setBlur(value)
 		if EBFlags.lighter then
-			value = 0
+			value = value * 0.6
 		end
 		tweenWithSpring(blurSpring, math.clamp(value, 0, rng:NextNumber(6, 8)))
 	end
@@ -2910,7 +2910,7 @@ do
 	local newBolt = EBLightningBolt.new
 	EBLightningBolt.new = function(a0, a1, count, ...)
 		if EBFlags.lighter and type(count) == "number" then
-			count = math.max(3, math.floor(count * 0.5))
+			count = math.max(3, math.floor(count * 0.75 + 0.5))
 		end
 		return newBolt(a0, a1, count, ...)
 	end
@@ -2918,7 +2918,7 @@ do
 		if EBFlags.lighter and type(settings) == "table" and type(settings.PartCount) == "number" and not settings.EBThinned then
 			local copy = table.clone(settings)
 			copy.EBThinned = true
-			copy.PartCount = math.max(3, math.floor(settings.PartCount * 0.5))
+			copy.PartCount = math.max(3, math.floor(settings.PartCount * 0.75 + 0.5))
 			return copy
 		end
 		return settings
@@ -5794,8 +5794,8 @@ local EBGoreFx = (function()
 	local localPlayer = Players.LocalPlayer
 	local rng = Random.new()
 
-	local MaxBloodTrails = EBFlags.lighter and 8 or 25
-	local MaxBloodPools = EBFlags.lighter and 40 or 250
+	local MaxBloodTrails = EBFlags.lighter and 12 or 25
+	local MaxBloodPools = EBFlags.lighter and 80 or 250
 	local RenderDistance = 50
 	local LingerSeconds = 3
 	local PoolSeconds = 10
@@ -7539,7 +7539,6 @@ local Settings = {
 	ClientBlade = false,
 	StayOpen = true,
 	NoCooldown = false,
-	ImpactFrames = true,
 	FlipBladeHat = false,
 	ScreenShake = true,
 	Lighter = false,
@@ -7801,7 +7800,7 @@ local function shock(model)
 			if not model.Parent then
 				break
 			end
-			if torso and Settings.Sounds and not Settings.Lighter then
+			if torso and Settings.Sounds then
 				local s = Instance.new("Sound")
 				s.SoundId = "rbxasset://sounds/uuhhh.mp3"
 				s.Parent = torso
@@ -7862,9 +7861,9 @@ local function goreHit(model, result, delta)
 		return
 	end
 	local dir = delta and delta.Magnitude > 0.001 and delta.Unit or nil
-	local amount = Settings.Lighter and Settings.Damage * 0.35 or Settings.Damage
+	local amount = Settings.Damage
 	EBFire("GoreEvent", "Hit", result.Position, dir, amount, result.Instance, model, Player)
-	EBFire("GoreEvent", "Feedback", Settings.Damage, Settings.Lighter and { noFlash = true, noShake = true } or nil)
+	EBFire("GoreEvent", "Feedback", Settings.Damage, nil)
 	shock(model)
 end
 
@@ -8284,14 +8283,11 @@ local function openHitbox(id)
 							hitOverlay("start", result, result.Instance.Color, materialName(result))
 							playSound(soundIn(EBSounds, "Hits"), Blade.handle)
 							goreHit(model, result, delta)
-							if Blade.onVictimHit then
-								pcall(Blade.onVictimHit, result.Position)
-							end
 						end
 					elseif not hitParts[result.Instance] then
 						hitParts[result.Instance] = true
 						worldHits += 1
-						if worldHits <= (Settings.Lighter and 1 or 3) then
+						if worldHits <= 3 then
 							accepted = true
 							local color = result.Instance ~= workspace.Terrain and result.Instance.Color or nil
 							hitOverlay("basePart", result, color, materialName(result))
@@ -9065,7 +9061,7 @@ end
 
 function Blade.applyLighter()
 	EBFlags.lighter = Settings.Lighter
-	local factor = Settings.Lighter and 0.45 or 1
+	local factor = Settings.Lighter and 0.75 or 1
 	local roots = { EBFolder, EBGeneral, EBBladeTool, Blade.model }
 	for _, root in ipairs(roots) do
 		if typeof(root) == "Instance" then
@@ -11032,285 +11028,6 @@ local BINDINGS = {
 	end },
 }
 
-local Impact = { active = nil, gui = nil, cc = nil, lines = {}, flash = nil, fovBase = nil, lastAt = 0, conn = nil }
-local IMPACT_STYLES = {
-	big = { frames = { { 0.05, "white" }, { 0.06, "ink" }, { 0.045, "white" } }, fade = 0.26, fov = 9, lines = 30, rank = 3 },
-	medium = { frames = { { 0.045, "white" }, { 0.05, "ink" } }, fade = 0.18, fov = 5, lines = 22, rank = 2 },
-	small = { frames = { { 0.04, "ink" } }, fade = 0.12, fov = 2.5, lines = 14, rank = 1 },
-}
-local SKILL_IMPACTS = { slamExplosion = "big", ballExplosion = "big", zzJumpExplode = "big", zzWall = "medium", thunder = "medium", slamPullOut = "small", zzPullOut = "small" }
-local BLADE_IMPACTS = { GKStab = "small", GKHit = "small", GKArmCut = "small", GKLeftArmCut = "small", GKLightningHit = "medium", FinishPullOut = "medium", GKFinalHit = "big", FinishExplosion = "big" }
-
-local function impactAccent()
-	local glow = Blade.handle and Blade.handle:FindFirstChild("Glow", true)
-	local c = glow and glow:IsA("BasePart") and glow.Color or Color3.fromRGB(255, 70, 70)
-	return c:Lerp(Color3.new(1, 1, 1), 0.3)
-end
-
-local function impactGui()
-	if Impact.gui and Impact.gui.Parent then
-		return Impact.gui
-	end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "EBImpactFrame"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 60
-	gui.Enabled = false
-	pcall(function()
-		gui.IgnoreGuiInset = true
-	end)
-	local flash = Instance.new("Frame")
-	flash.Name = "Flash"
-	flash.BorderSizePixel = 0
-	flash.Size = UDim2.fromScale(1, 1)
-	flash.BackgroundTransparency = 1
-	flash.Parent = gui
-	local holder = Instance.new("Frame")
-	holder.Name = "Lines"
-	holder.BackgroundTransparency = 1
-	holder.Size = UDim2.fromScale(1, 1)
-	holder.Parent = gui
-	Impact.lines = {}
-	for i = 1, 30 do
-		local line = Instance.new("Frame")
-		line.Name = "Line"
-		line.BorderSizePixel = 0
-		line.AnchorPoint = Vector2.new(0, 0.5)
-		line.BackgroundColor3 = Color3.new(0, 0, 0)
-		line.Visible = false
-		local grad = Instance.new("UIGradient")
-		grad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.35, 0.2), NumberSequenceKeypoint.new(1, 0) })
-		grad.Parent = line
-		line.Parent = holder
-		Impact.lines[i] = line
-	end
-	local parent = nil
-	pcall(function()
-		parent = gethui and gethui() or nil
-	end)
-	if typeof(parent) ~= "Instance" then
-		pcall(function()
-			parent = game:GetService("CoreGui")
-		end)
-	end
-	if not pcall(function()
-		gui.Parent = parent
-	end) or not gui.Parent then
-		gui.Parent = Player:FindFirstChildOfClass("PlayerGui")
-	end
-	Impact.gui, Impact.flash = gui, flash
-	return gui
-end
-
-local function impactGrade()
-	local cam = workspace.CurrentCamera
-	if not cam then
-		return nil
-	end
-	if not (Impact.cc and Impact.cc.Parent == cam) then
-		if Impact.cc then
-			Impact.cc:Destroy()
-		end
-		local cc = Instance.new("ColorCorrectionEffect")
-		cc.Name = "EBImpactGrade"
-		cc.Enabled = false
-		cc.Parent = cam
-		Impact.cc = cc
-	end
-	return Impact.cc
-end
-
-local function impactLook(kind, accent)
-	local cc, flash = Impact.cc, Impact.flash
-	if kind == "white" then
-		if cc then
-			cc.Enabled = true
-			cc.Saturation, cc.Contrast, cc.Brightness, cc.TintColor = -1, 1.6, 0.45, Color3.new(1, 1, 1)
-		end
-		flash.BackgroundColor3, flash.BackgroundTransparency = Color3.new(1, 1, 1), 0.55
-		for _, line in ipairs(Impact.lines) do
-			line.BackgroundColor3, line.BackgroundTransparency = Color3.new(0, 0, 0), 0
-		end
-	else
-		if cc then
-			cc.Enabled = true
-			cc.Saturation, cc.Contrast, cc.Brightness, cc.TintColor = -1, 2.6, -0.25, accent
-		end
-		flash.BackgroundColor3, flash.BackgroundTransparency = Color3.new(0, 0, 0), 0.72
-		for _, line in ipairs(Impact.lines) do
-			line.BackgroundColor3, line.BackgroundTransparency = Color3.new(1, 1, 1), 0
-		end
-	end
-end
-
-local function impactClear()
-	local s = Impact.active
-	Impact.active = nil
-	if Impact.cc then
-		Impact.cc.Enabled = false
-	end
-	if Impact.gui then
-		Impact.gui.Enabled = false
-	end
-	local cam = workspace.CurrentCamera
-	if cam and Impact.fovBase then
-		cam.FieldOfView = Impact.fovBase
-	end
-	Impact.fovBase = nil
-	return s
-end
-
-function Impact.play(style, at)
-	local def = IMPACT_STYLES[style]
-	local cam = workspace.CurrentCamera
-	if not def or not Settings.ImpactFrames or not cam then
-		return false
-	end
-	local now = os.clock()
-	local cur = Impact.active
-	if cur and cur.def.rank > def.rank and now - cur.t0 < cur.total then
-		return false
-	end
-	if now - Impact.lastAt < 0.09 and cur and cur.def.rank >= def.rank then
-		return false
-	end
-	Impact.lastAt = now
-	local gui = impactGui()
-	impactGrade()
-	if not Impact.fovBase then
-		Impact.fovBase = cam.FieldOfView
-	end
-	local vp = cam.ViewportSize
-	local center = Vector2.new(vp.X / 2, vp.Y / 2)
-	if typeof(at) == "Vector3" then
-		local ok, p, onScreen = pcall(function()
-			return cam:WorldToViewportPoint(at)
-		end)
-		if ok and typeof(p) == "Vector3" and onScreen then
-			center = Vector2.new(p.X, p.Y)
-		end
-	end
-	local short = math.min(vp.X, vp.Y)
-	local long = math.max(vp.X, vp.Y)
-	local count = math.floor(def.lines * (Settings.Lighter and 0.6 or 1))
-	for i, line in ipairs(Impact.lines) do
-		if i <= count then
-			local angle = (i / count) * math.pi * 2 + (math.random() - 0.5) * 0.35
-			local r0 = short * (0.16 + math.random() * 0.16)
-			local len = long * (0.6 + math.random() * 0.6)
-			line.Position = UDim2.fromOffset(center.X + math.cos(angle) * r0, center.Y + math.sin(angle) * r0)
-			line.Size = UDim2.fromOffset(len, 2 + math.random() * (style == "big" and 7 or 4))
-			line.Rotation = math.deg(angle)
-			line.Visible = true
-		else
-			line.Visible = false
-		end
-	end
-	local total = 0
-	for _, f in ipairs(def.frames) do
-		total += f[1]
-	end
-	Impact.active = { def = def, t0 = now, total = total, accent = impactAccent(), phase = nil, center = center }
-	gui.Enabled = true
-	Impact.step()
-	return true
-end
-
-function Impact.step()
-	local s = Impact.active
-	if not s then
-		return
-	end
-	local cam = workspace.CurrentCamera
-	local t = os.clock() - s.t0
-	local def = s.def
-	if t >= s.total + def.fade or not cam then
-		impactClear()
-		return
-	end
-	local base = Impact.fovBase or cam.FieldOfView
-	if t < s.total then
-		local acc, kind = 0, def.frames[#def.frames][2]
-		for _, f in ipairs(def.frames) do
-			if t < acc + f[1] then
-				kind = f[2]
-				break
-			end
-			acc += f[1]
-		end
-		if s.phase ~= kind then
-			s.phase = kind
-			impactLook(kind, s.accent)
-		end
-		cam.FieldOfView = base - def.fov
-		return
-	end
-	if s.phase ~= "fade" then
-		s.phase = "fade"
-		s.fadeFrom = { cc = Impact.cc and { Impact.cc.Saturation, Impact.cc.Contrast, Impact.cc.Brightness, Impact.cc.TintColor } or nil, flash = Impact.flash.BackgroundTransparency }
-	end
-	local a = math.clamp((t - s.total) / def.fade, 0, 1)
-	local e = 1 - (1 - a) * (1 - a)
-	local from = s.fadeFrom
-	if Impact.cc and from.cc then
-		Impact.cc.Saturation = from.cc[1] * (1 - e)
-		Impact.cc.Contrast = from.cc[2] * (1 - e)
-		Impact.cc.Brightness = from.cc[3] * (1 - e)
-		Impact.cc.TintColor = from.cc[4]:Lerp(Color3.new(1, 1, 1), e)
-	end
-	Impact.flash.BackgroundTransparency = from.flash + (1 - from.flash) * e
-	for _, line in ipairs(Impact.lines) do
-		if line.Visible then
-			line.BackgroundTransparency = e
-		end
-	end
-	cam.FieldOfView = base - def.fov * (1 - e)
-end
-
-function Impact.stop()
-	impactClear()
-	if Impact.conn then
-		Impact.conn:Disconnect()
-		Impact.conn = nil
-	end
-	if Impact.skillConn then
-		Impact.skillConn:Disconnect()
-		Impact.skillConn = nil
-	end
-	if Impact.gui then
-		Impact.gui:Destroy()
-		Impact.gui = nil
-	end
-	if Impact.cc then
-		Impact.cc:Destroy()
-		Impact.cc = nil
-	end
-end
-
-function Impact.start()
-	Impact.conn = RunService.RenderStepped:Connect(Impact.step)
-	Impact.skillConn = EBRemote("SkillEffectEvent").OnClientEvent:Connect(function(kind, character, a)
-		local style = SKILL_IMPACTS[kind]
-		if not style or (character ~= nil and character ~= EBChar()) then
-			return
-		end
-		local at = typeof(a) == "Vector3" and a or (typeof(a) == "CFrame" and a.Position) or U.parts.HumanoidRootPart.Position
-		Impact.play(style, at)
-	end)
-	for name, style in pairs(BLADE_IMPACTS) do
-		local original = Blade.Effects[name]
-		if type(original) == "function" then
-			Blade.Effects[name] = function(...)
-				Impact.play(style, U.parts.HumanoidRootPart.Position)
-				return original(...)
-			end
-		end
-	end
-	Blade.onVictimHit = function(position)
-		Impact.play("small", position)
-	end
-end
-
 local noCooldownSwitch = nil
 local function setNoCooldown(on, fromSwitch)
 	Settings.NoCooldown = on == true
@@ -11350,12 +11067,6 @@ U.add(function()
 		noCooldownSwitch.Changed:Connect(function(val)
 			setNoCooldown(val, true)
 		end)
-		Util_CreateSwitch(parent, "Impact frames", Settings.ImpactFrames).Changed:Connect(function(val)
-			Settings.ImpactFrames = val
-			if not val then
-				impactClear()
-			end
-		end)
 		Util_CreateSwitch(parent, "Flip the blade hat", Settings.FlipBladeHat).Changed:Connect(function(val)
 			Settings.FlipBladeHat = val
 		end)
@@ -11384,7 +11095,6 @@ U.add(function()
 		Settings.FlipBladeHat = save.FlipBladeHat == true
 		Settings.NoCooldown = save.NoCooldown == true
 		EBFlags.noCooldown = Settings.NoCooldown
-		Settings.ImpactFrames = save.NoImpactFrames ~= true
 		Settings.ClientBlade = save.ClientBlade == true
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
@@ -11395,7 +11105,7 @@ U.add(function()
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoImpactFrames = not Settings.ImpactFrames, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
@@ -11417,8 +11127,7 @@ U.add(function()
 		if EBSkills then
 			EBSkills.start()
 		end
-		U.Blade, U.Skills, U.Move, U.Impact = Blade, EBSkills, Move, Impact
-		Impact.start()
+		U.Blade, U.Skills, U.Move = Blade, EBSkills, Move
 		local AL = U.K and U.K.AL
 		if AL then
 			AL.optTitle = "Energy Blade"
@@ -11494,7 +11203,6 @@ U.add(function()
 			hiddenHilt = nil
 		end
 		forgetGroundIgnores()
-		Impact.stop()
 		Blade.stop()
 		for i = #EBStops, 1, -1 do
 			pcall(EBStops[i])
