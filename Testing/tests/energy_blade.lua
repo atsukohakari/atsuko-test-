@@ -629,6 +629,52 @@ do
 	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys
 end
 
+T.section("energy_blade: slashing into walls and floors with a real material stays smooth")
+do
+	local touch, keys = UIS.TouchEnabled, UIS.KeyboardEnabled
+	UIS.TouchEnabled, UIS.KeyboardEnabled = true, false
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 90)
+	local U = genv.AtsukoEnergyBlade
+	local walls = {}
+	for i = 1, 6 do
+		local p = Instance.new("Part")
+		p.Name = "Wall" .. i
+		p.Color = Color3.fromRGB(120, 120, 120)
+		p.Parent = workspace
+		walls[i] = p
+	end
+	local realRay = workspace.Raycast
+	local n = 0
+	workspace.Raycast = function(_, origin, dir)
+		n += 1
+		return { Position = origin + dir * 0.5, Normal = Vector3.new(0, 1, 0), Instance = walls[n % #walls + 1], Material = Enum.Material.Concrete, Distance = dir.Magnitude * 0.5 }
+	end
+	local anchors = 0
+	local watch = workspace.ChildAdded:Connect(function(item)
+		if item.Name == "Part" and item.Transparency == 1 and item.Size == Vector3.new(0.2, 0.2, 0.2) then
+			anchors += 1
+		end
+	end)
+	local before = n
+	click(true)
+	frames(w, "idle", 4)
+	click(false)
+	frames(w, "idle", 30)
+	watch:Disconnect()
+	workspace.Raycast = realRay
+	T.ok(n - before > 0, "the swing swept through the walls")
+	T.ok(#U.Blade.points <= 18, "a phone sweeps with fewer rays: " .. #U.Blade.points)
+	noWarns("hitting walls with a real material")
+	T.ok(anchors >= 1, "a wall hit still makes its sound")
+	T.ok(anchors <= 1, "but only one per swing on a phone, however many parts it cuts: " .. anchors)
+	for _, p in ipairs(walls) do
+		p:Destroy()
+	end
+	stopAll(w)
+	UIS.TouchEnabled, UIS.KeyboardEnabled = touch, keys
+end
+
 T.section("energy_blade: the hitbox view starts off")
 do
 	local w = start("Scripts/Hat/EnergyBlade.lua")

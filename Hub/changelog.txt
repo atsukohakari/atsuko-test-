@@ -1,3 +1,8 @@
+v1.6.11
+- energy blade: m1 doesn't freeze phones anymore. every time a swing touched a wall or the floor, the check for what it was made of called itself over and over until the game choked, which froze it for a moment
+- smoother on low and medium phones: ball slam, zig zag, craters and the execution camera stopped searching the whole map for characters (the camera did it five times a second), so big maps don't stutter during skills
+- with lighter effects a swing uses fewer hit checks and makes at most one wall-hit effect and sound, and the blade's sounds and hit effects load in the background when it starts so the first hits don't hitch
+
 v1.6.10.5
 - energy blade: the blade stays open now, even on your hip and while you take it out, so it matches a lit sword hat. turn off blade stays open in its settings for the original on and off
 - energy blade: your blade hat now lines up with the real blade, along its length and centred on it, so other players see it right where your blade is. if the hilt ends up at the tip, turn on flip the blade hat

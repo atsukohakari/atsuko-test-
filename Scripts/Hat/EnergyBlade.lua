@@ -87,6 +87,31 @@ local function EBChar()
 	return U.model
 end
 
+local function EBHumanoidModels()
+	local list, seen = {}, {}
+	local function add(model)
+		if typeof(model) == "Instance" and not seen[model] and model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") then
+			seen[model] = true
+			list[#list + 1] = model
+		end
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		add(player.Character)
+	end
+	for _, item in ipairs(workspace:GetChildren()) do
+		if item:IsA("Model") and item:FindFirstChildOfClass("Humanoid") then
+			add(item)
+		elseif item:IsA("Folder") or item:IsA("Model") then
+			for _, inner in ipairs(item:GetChildren()) do
+				if inner:IsA("Model") then
+					add(inner)
+				end
+			end
+		end
+	end
+	return list
+end
+
 local EBSlideLines = nil
 local EBBladeModel = nil
 local EBEffects = nil
@@ -2019,9 +2044,9 @@ local EBForbCrater = (function()
 		local ignore = ignoreList()
 
 		local characterParts = {}
-		for _, descendant in workspace:GetDescendants() do
-			if descendant:IsA("Humanoid") and descendant.Parent then
-				for _, bodyPart in descendant.Parent:GetChildren() do
+		for _, model in EBHumanoidModels() do
+			do
+				for _, bodyPart in model:GetChildren() do
 					if bodyPart:IsA("BasePart") then
 						table.insert(characterParts, bodyPart)
 					end
@@ -7260,7 +7285,7 @@ local EBExecutionCamera = (function()
 	end
 
 	local function findOther(myCharacter, kind)
-		for _, model in workspace:GetDescendants() do
+		for _, model in EBHumanoidModels() do
 			if model:IsA("Model") and model ~= myCharacter
 				and model:GetAttribute("CWExecuting") == true and model:GetAttribute("CWExecutionKind") == kind then
 				return model
@@ -7328,7 +7353,7 @@ local EBExecutionCamera = (function()
 
 	local function ignoreList(myCharacter)
 		local list = { myCharacter }
-		for _, item in workspace:GetDescendants() do
+		for _, item in EBHumanoidModels() do
 			if item:IsA("Model") and item ~= myCharacter and item:GetAttribute("CWExecutionKind") ~= nil then
 				table.insert(list, item)
 			end
@@ -7707,7 +7732,8 @@ local function groundCFrame(standing, lookOffset)
 end
 
 local function materialName(result)
-	return result.Material and materialName(result) or "Plastic"
+	local material = result and result.Material
+	return typeof(material) == "EnumItem" and material.Name or "Plastic"
 end
 
 local function hitOverlay(kind, result, color, material)
@@ -7721,7 +7747,7 @@ local function materialSound(result, at)
 	if not folder then
 		return
 	end
-	local material = result.Material and materialName(result) or ""
+	local material = materialName(result)
 	local template = folder:FindFirstChild(MaterialSoundNames[material] or "Default") or folder:FindFirstChild("Default")
 	if not template then
 		return
@@ -7924,7 +7950,8 @@ local function buildBlade()
 	local nx = math.max(2, math.ceil(hs.X / Settings.GridSpacing) + 1)
 	local ny = math.max(2, math.ceil(hs.Y / Settings.GridSpacing) + 1)
 	local nz = math.max(2, math.ceil(hs.Z / Settings.GridSpacing) + 1)
-	while nx * ny * nz > Settings.MaxGridPoints and (nx > 2 or ny > 2 or nz > 2) do
+	local maxPoints = Settings.Lighter and math.min(Settings.MaxGridPoints, 18) or Settings.MaxGridPoints
+	while nx * ny * nz > maxPoints and (nx > 2 or ny > 2 or nz > 2) do
 		if nx >= ny and nx >= nz and nx > 2 then
 			nx -= 1
 		elseif ny >= nz and ny > 2 then
@@ -8226,6 +8253,7 @@ local function openHitbox(id)
 		last[i] = (base * CFrame.new(p)).Position
 	end
 	local frameCount = 0
+	local worldHits = 0
 	hitConn = RunService.Heartbeat:Connect(function()
 		if Blade.attackId ~= id or not Blade.equipped then
 			stopHitbox()
@@ -8257,10 +8285,13 @@ local function openHitbox(id)
 						end
 					elseif not hitParts[result.Instance] then
 						hitParts[result.Instance] = true
-						accepted = true
-						local color = result.Instance ~= workspace.Terrain and result.Instance.Color or nil
-						hitOverlay("basePart", result, color, materialName(result))
-						materialSound(result)
+						worldHits += 1
+						if worldHits <= (Settings.Lighter and 1 or 3) then
+							accepted = true
+							local color = result.Instance ~= workspace.Terrain and result.Instance.Color or nil
+							hitOverlay("basePart", result, color, materialName(result))
+							materialSound(result)
+						end
 					end
 				end
 				if show and (accepted or (drawFrame and i % Settings.DrawEveryPoint == 0)) then
@@ -8937,6 +8968,23 @@ function Blade.start()
 	if Settings.StayOpen then
 		setIdleHum(true)
 	end
+	task.spawn(function()
+		local list = {}
+		for _, item in ipairs({ EBSounds, EBGeneral and EBGeneral:FindFirstChild("GeneralSounds"), Blade.model }) do
+			if typeof(item) == "Instance" then
+				list[#list + 1] = item
+			end
+		end
+		for _, name in ipairs({ "BloodHitOverlay", "BasePartHitOverlay", "MeleeBasePartHitEffect" }) do
+			local found = EBGeneral and EBGeneral:FindFirstChild(name, true)
+			if found then
+				list[#list + 1] = found
+			end
+		end
+		pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync(list)
+		end)
+	end)
 	Blade.holstered = nil
 	showRealBlade(Settings.RealBlade)
 	return anim ~= nil
@@ -9471,10 +9519,8 @@ local EBSkillsServer = (function()
 
 	local function slamRaycastParams()
 		local ignore = CollectionService:GetTagged("RANGED_CASTER_IGNORE_LIST")
-		for _, descendant in workspace:GetDescendants() do
-			if descendant:IsA("Humanoid") and descendant.Parent then
-				table.insert(ignore, descendant.Parent)
-			end
+		for _, other in EBHumanoidModels() do
+			table.insert(ignore, other)
 		end
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -9540,10 +9586,10 @@ local EBSkillsServer = (function()
 
 		local noCollide = Instance.new("Folder")
 		noCollide.Name = "CWEBSlamNoCollide"
+		local others = EBHumanoidModels()
 		for _, mine in character:GetChildren() do
 			if mine:IsA("BasePart") then
-				for _, humanoidOther in workspace:GetDescendants() do
-					local other = humanoidOther:IsA("Humanoid") and humanoidOther.Parent
+				for _, other in others do
 					if other and other ~= character then
 						for _, theirs in other:GetChildren() do
 							if theirs:IsA("BasePart") then
@@ -9814,10 +9860,10 @@ local EBSkillsServer = (function()
 	local function noCollideFolder(character)
 		local folder = Instance.new("Folder")
 		folder.Name = "CWEBZigZagNoCollide"
+		local others = EBHumanoidModels()
 		for _, mine in character:GetChildren() do
 			if mine:IsA("BasePart") then
-				for _, descendant in workspace:GetDescendants() do
-					local other = descendant:IsA("Humanoid") and descendant.Parent
+				for _, other in others do
 					if other and other ~= character then
 						for _, theirs in other:GetChildren() do
 							if theirs:IsA("BasePart") then

@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.10.5"
+local HUB_VERSION = "1.6.11"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8034,6 +8034,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.11", notes = { "energy blade: m1 doesn't freeze phones anymore. every time a swing touched a wall or the floor, the check for what it was made of called itself over and over until the game choked, which froze it for a moment", "smoother on low and medium phones: ball slam, zig zag, craters and the execution camera stopped searching the whole map for characters (the camera did it five times a second), so big maps don't stutter during skills", "with lighter effects a swing uses fewer hit checks and makes at most one wall-hit effect and sound, and the blade's sounds and hit effects load in the background when it starts so the first hits don't hitch" } },
 	{ version = "1.6.10.5", notes = { "energy blade: the blade stays open now, even on your hip and while you take it out, so it matches a lit sword hat. turn off blade stays open in its settings for the original on and off", "energy blade: your blade hat now lines up with the real blade, along its length and centred on it, so other players see it right where your blade is. if the hilt ends up at the tip, turn on flip the blade hat" } },
 	{ version = "1.6.10", notes = { "the hub's logo picture is gone: no more circle next to the top bar, and the window shows a plain A badge. tap the bar itself to open the hub", "r6 has gore now, all on your side and only on your own body: z cuts off the part you pick (head, an arm, a leg, or the torso to cut you in half). it drops with real physics and keeps twitching, and the stump shows flesh, fat, torn sinew and bone", "x stabs a knife into the part you pick and x again pulls it out with a gush. wear a sword hat or put one in the knife slot and everyone sees the knife too", "b breaks a bone so it pokes out with a bruise and the limb bends wrong (a broken leg makes you limp), c ragdolls you, g blows you apart, h heals everything, v shows your skeleton through your body", "falling from high up breaks your legs and knocks you down, and a really long fall shatters you and can tear limbs off", "the blood uses the energy blade model's own particles: it spurts with your heartbeat, splashes walls and the floor, runs down your body and pools under you. lose too much and your vision goes grey and blurry until you pass out" } },
 	{ version = "1.6.9", notes = { "energy blade: the red hitbox box and lines never show on phones anymore, which was what froze your game on m1. it also stays off on pc unless you turn it on yourself (it used to switch itself on)", "lighter hits on phones: less blood per hit, no screen flash or shake on every hit, and no shock voice spam" } },
