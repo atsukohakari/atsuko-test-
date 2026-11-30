@@ -353,7 +353,7 @@ end
 local reanimate=function()
 
 	local novoid=true
-	local antivoid=true
+	local antivoid=false
 	local speedlimit=3000
 	local retVelTime=0.51
 	local walkSpeed=16

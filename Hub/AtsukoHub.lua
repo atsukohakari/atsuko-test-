@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.6.5"
+local HUB_VERSION = "1.6.7"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8065,6 +8065,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.7", notes = { "energy blade walks again: the walk and run animations play when you move (the stand-in body read as standing still before)", "shift turns running on and off now instead of holding it, and the run button on phones does the same", "hold skills work from phone buttons and taps: tap y, b or v once to start and tap again to let go, or hold them like before. a skill on cooldown says how long is left", "every effect from the model: blood, wounds and energy shock on whoever the blade hits, explosion hits on people near your blasts, and the execution camera during glory kill, finish and zig zag. only you see them, nobody is hurt. each has its own switch", "lighter effects for phones, on by default on touch screens: fewer particles and no blur", "fdless and the hub rig don't float anymore: anti-void is off, so your body falls when there's no ground under it" } },
 	{ version = "1.6.6.5", notes = { "energy blade now loads the real model you sent (Scripts/Data/EnergyBlade.rbxm, its script code removed) and uses its own effects, sounds, animations and blade. the file is saved once in Atsuko Hub/assets", "the blade you see is the model's own energy blade, and your blade hat is hidden on your screen so it doesn't double up. turn off show the real blade to see the hat again", "much lighter on phones: the hitbox view is off by default like the original, hits check far fewer points, and the backup effects only load when your executor can't load the model", "hits on players and in the air use the blade's own energy hit effect" } },
 	{ version = "1.6.6", notes = { "new hat script: energy blade by lolbitter. the sword, its glow, trail, sparks, sounds and every animation now run on your side, on the hub's hat reanimation", "m1 slash combo, f parry, x flourish, g glory kill, t finish, q stomp, e dash, shift run, c crouch or slide, and 1 to put the blade away or take it out", "all four skills: r ball slam, hold y ball shot, hold b thunder strikes, hold v zig zag, with their lightning, craters and screen effects", "hits still spark, make their sounds and show the hitbox, but they never touch anyone. glory kill, finish and stomp play your half of the move in the air", "no finisher or stomp prompts on players who are almost dead, no kill text and no backpack bar" } },
 	{ version = "1.6.5", notes = { "aiko can talk with fish audio now: pick fish under settings > ai > voice, paste your free fish audio key and a voice link from fish.audio. it uses fish's free model, so it costs nothing", "without your own fish key she uses the relay's fish key if it has one (FISH_AUDIO_KEY), or melo", "if the shared voice runs out for the day, your fish key keeps her talking", "say aiko, use fish audio to switch, and the voice pitch slider still works on fish voices" } },

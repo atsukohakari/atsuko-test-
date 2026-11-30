@@ -1703,10 +1703,10 @@ local function reanimate(settings)
 			end
 		else
 			onGround = false
-			if fdc and fdc.antivoid == false then
-				yVel = yVel - gravity * dt
-			else
+			if fdc and fdc.antivoid == true then
 				yVel = 0
+			else
+				yVel = yVel - gravity * dt
 			end
 		end
 
@@ -2355,7 +2355,7 @@ local function reanimate(settings)
 				fdc.antivoid = b ~= false
 			end,
 			getAntivoid = function()
-				return fdc.antivoid ~= false
+				return fdc.antivoid == true
 			end,
 			setCamOverride = function(f)
 				camOver.f = type(f) == "function" and f or nil

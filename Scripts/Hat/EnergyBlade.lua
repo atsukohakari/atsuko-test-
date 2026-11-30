@@ -88,6 +88,8 @@ local function EBChar()
 end
 
 local EBSlideLines = nil
+local EBFlags = { lighter = false }
+local EBJoints = { Torso = true, Head = true, ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true, Handle = true }
 
 local function EBQuat(x, y, z, qx, qy, qz, qw)
 	return CFrame.new(
@@ -338,7 +340,7 @@ if not EBModel then
 	EBBladeFolder = Assets.get("EB") or Instance.new("Folder")
 	EBBladeFolder.Name = "EnergyBlade"
 	EBBladeFolder.Parent = EBFolder
-	for _, key in ipairs({ "Crater", "Parry", "DashLinesContainer", "LungeVFXPart", "MeleeBasePartHitEffect", "IFrameLandedVfx", "LandVisuals", "RunVisuals", "GeneralSounds" }) do
+	for _, key in ipairs({ "Crater", "Parry", "DashLinesContainer", "LungeVFXPart", "MeleeBasePartHitEffect", "IFrameLandedVfx", "LandVisuals", "RunVisuals", "GeneralSounds", "Blood", "LimbDismemberment", "BodyFlicker" }) do
 		local item = Assets.get(key)
 		if item then
 			item.Parent = EBGeneral
@@ -521,14 +523,19 @@ local EBAnimatorModule = (function()
 		if t >= last.t then
 			return last.cf
 		end
-		for i = 1, #poses - 1 do
-			local k0, k1 = poses[i], poses[i + 1]
-			if t >= k0.t and t < k1.t then
-				local alpha = (t - k0.t) / (k1.t - k0.t)
-				return k0.cf:Lerp(k1.cf, ease(alpha, k1.style, k1.dir, ignoreEasing))
+		local lo, hi = 1, #poses
+		while hi - lo > 1 do
+			local mid = math.floor((lo + hi) / 2)
+			if poses[mid].t <= t then
+				lo = mid
+			else
+				hi = mid
 			end
 		end
-		return last.cf
+		local k0, k1 = poses[lo], poses[hi]
+		local span = k1.t - k0.t
+		local alpha = span > 0 and (t - k0.t) / span or 0
+		return k0.cf:Lerp(k1.cf, ease(alpha, k1.style, k1.dir, ignoreEasing))
 	end
 
 	local function readSequence(sequence)
@@ -543,7 +550,7 @@ local EBAnimatorModule = (function()
 					table.insert(marks, { time = kf.Time, name = kf.Name })
 				end
 				for _, d in ipairs(kf:GetDescendants()) do
-					if d:IsA("Pose") and d.Weight > 0 then
+					if d:IsA("Pose") and d.Weight > 0 and EBJoints[d.Name] then
 						local list = poses[d.Name]
 						if not list then
 							list = {}
@@ -942,7 +949,9 @@ local EBAnimatorModule = (function()
 		end
 		self.Tracks[name] = track
 		for poseName in track._poses do
-			self._animated[poseName] = true
+			if self._joints[poseName] then
+				self._animated[poseName] = true
+			end
 		end
 		return track
 	end
@@ -2585,6 +2594,7 @@ local EBScreenEffects = (function()
 		end)
 		blurSpring = newSpring(36, 1, function(position)
 			blurEffect.Size = position
+			blurEffect.Enabled = position > 0.05
 		end)
 		ringingAttack = Instance.new("NumberValue")
 		ringingAttack.Value = 1
@@ -2612,6 +2622,9 @@ local EBScreenEffects = (function()
 	end
 
 	local function setBlur(value)
+		if EBFlags.lighter then
+			value = 0
+		end
 		tweenWithSpring(blurSpring, math.clamp(value, 0, rng:NextNumber(6, 8)))
 	end
 
@@ -3191,10 +3204,6 @@ local EBGeneralFx = (function()
 		end,
 	})
 
-	task.spawn(function()
-		task.wait(3)
-		ScreenEffects.preload()
-	end)
 
 	task.spawn(function()
 		local event = EBRemote("GKEffectEvent")
@@ -5642,11 +5651,1766 @@ local EBParryFx = (function()
 	return true
 end)()
 
+local EBGoreFx = (function()
+	local Players = game:GetService("Players")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local RunService = EBRunService
+	local TweenService = game:GetService("TweenService")
+	local Debris = game:GetService("Debris")
+	local Lighting = game:GetService("Lighting")
+
+	local localPlayer = Players.LocalPlayer
+	local rng = Random.new()
+
+	local MaxBloodTrails = 25
+	local MaxBloodPools = 250
+	local RenderDistance = 50
+	local LingerSeconds = 3
+	local PoolSeconds = 10
+	local WoundBleedSeconds = 4
+	local WoundBleedDelay = { 0.1, 0.15 }
+	local LingerBleedStart = 5
+	local LimbSeconds = 12.5
+	local FragmentSeconds = 10
+	local FloorLimbKick = { 14, 24 }
+	local DebugWounds = false
+
+	local home = EBGeneral
+	local general = if home.Name == "COMBATGENERALVFXLOL"
+		then home
+		else ReplicatedStorage:WaitForChild("COMBATGENERALVFXLOL", math.huge)
+
+
+	local function find(name, waitSeconds)
+		local deadline = os.clock() + (waitSeconds or 0)
+		repeat
+			local blade = EBFolder
+			local found = general:FindFirstChild(name, true) or (blade and blade:FindFirstChild(name, true))
+			if found then
+				return found
+			end
+			if (waitSeconds or 0) > 0 then
+				task.wait(0.25)
+			end
+		until os.clock() >= deadline
+		return nil
+	end
+
+	local junk = Instance.new("Folder")
+	junk.Name = "EBGoreJunk"
+	junk.Parent = workspace
+
+	local function untouchable(part)
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+	end
+
+	local function plainRed(size)
+		local part = Instance.new("Part")
+		part.Size = size
+		part.Color = Color3.fromRGB(110, 8, 8)
+		part.Material = Enum.Material.SmoothPlastic
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		return part
+	end
+
+	local T = {}
+
+	local function asPart(item)
+		if not item then
+			return nil
+		end
+		if item:IsA("BasePart") then
+			return item
+		end
+		if item:IsA("Model") then
+			return item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart", true)
+		end
+		return nil
+	end
+
+	local bloodFolder = find("Blood", 0)
+	T.trail = asPart(find("BloodTrail"))
+	T.pool = asPart(find("BloodPool"))
+	T.cloud = find("BloodLiquidHitCloud")
+	T.hit = asPart(find("BloodHit"))
+	T.slashLine = find("SlashLineAttachmentPart")
+	T.linger = find("BladeLingerVisuals")
+	T.bits = find("WoundBits")
+	T.bones = find("BoneFragments")
+	T.limbDestroy = find("LegOrArmDestroyVfx")
+	T.headDestroy = find("HeadDestroyVfx")
+	T.floorSplatter = find("BloodFloorSplatterVfx")
+	T.sparks = find("ArmorHitSparks")
+	T.metalSounds = find("MetalHitSounds")
+	T.woundSpray = find("WoundSpray")
+	T.dismemberHit = find("DismembermentHit")
+	T.drips = {}
+	for _, name in { "BloodDrip", "BloodDrip2" } do
+		local sound = find(name)
+		if sound and sound:IsA("Sound") then
+			table.insert(T.drips, sound)
+		end
+	end
+	local woundsR6 = find("Wounds")
+	woundsR6 = woundsR6 and woundsR6:FindFirstChild("R6")
+
+	if T.trail then
+		if T.trail:IsA("BasePart") then
+			T.trail.CanCollide = false
+			local trailObject = T.trail:FindFirstChildWhichIsA("Trail", true)
+			if trailObject then
+				trailObject.Enabled = false
+			end
+		else
+			T.trail = nil
+		end
+	end
+	if T.pool then
+		if T.pool:IsA("BasePart") then
+			T.pool.CanCollide = false
+			T.pool.CanQuery = false
+			T.pool.CanTouch = false
+			T.pool.Anchored = true
+		else
+			T.pool = nil
+		end
+	end
+	if T.hit then
+		if T.hit:IsA("BasePart") then
+			untouchable(T.hit)
+		else
+			T.hit = nil
+		end
+	end
+
+	local function makeTrail()
+		if T.trail then
+			return T.trail:Clone()
+		end
+		local part = plainRed(Vector3.new(0.2, 0.2, 0.2))
+		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+		a0.Position, a1.Position = Vector3.new(0, 0.1, 0), Vector3.new(0, -0.1, 0)
+		a0.Parent, a1.Parent = part, part
+		local trail = Instance.new("Trail")
+		trail.Attachment0, trail.Attachment1 = a0, a1
+		trail.Lifetime = 0.25
+		trail.Color = ColorSequence.new(Color3.fromRGB(120, 5, 5))
+		trail.Transparency = NumberSequence.new(0, 1)
+		trail.Enabled = false
+		trail.Parent = part
+		return part
+	end
+
+	local function makePool()
+		if T.pool then
+			return T.pool:Clone()
+		end
+		local part = plainRed(Vector3.new(0.05, 1, 1))
+		part.Shape = Enum.PartType.Cylinder
+		part:SetAttribute("CWRound", true)
+		return part
+	end
+
+	local function shouldRender(position, maxDistance, minDistance, shouldSee)
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return false
+		end
+		local distance = (camera.CFrame.Position - position).Magnitude
+		if distance > (maxDistance or RenderDistance) then
+			return false
+		end
+		if minDistance and distance <= minDistance then
+			return true
+		end
+		if shouldSee then
+			local _, onScreen = camera:WorldToViewportPoint(position)
+			return onScreen
+		end
+		return true
+	end
+
+	local function emitEmitter(item, amount)
+		local function fire()
+			if not item.Parent then
+				return
+			end
+			local duration = item:GetAttribute("EmitDuration")
+			if type(duration) == "number" and duration > 0 then
+				item.Enabled = true
+				task.delay(duration, function()
+					item.Enabled = false
+				end)
+			end
+			item:Emit(amount)
+		end
+		local delay = item:GetAttribute("EmitDelay")
+		if type(delay) == "number" and delay > 0 then
+			task.delay(delay, fire)
+		else
+			fire()
+		end
+	end
+
+	local function emit(root, multiplier)
+		multiplier = multiplier or 1
+		local list = if root:IsA("ParticleEmitter") then { root } else root:GetDescendants()
+		for _, item in list do
+			if item:IsA("ParticleEmitter") then
+				local count = item:GetAttribute("EmitCount")
+				if count then
+					emitEmitter(item, math.max(count * multiplier, 1))
+				end
+			end
+		end
+	end
+
+	local function playSound(template, parent, props)
+		if not template or not template:IsA("Sound") or not parent then
+			return
+		end
+		local sound = template:Clone()
+		for property, value in props or {} do
+			sound[property] = value
+		end
+		sound.Parent = parent
+		sound:Play()
+		Debris:AddItem(sound, math.max(sound.TimeLength, 1) / math.max(sound.PlaybackSpeed, 0.1) + 1)
+	end
+
+	local function playDrip(parent)
+		if #T.drips == 0 then
+			return
+		end
+		playSound(T.drips[rng:NextInteger(1, #T.drips)], parent, {
+			PlaybackSpeed = rng:NextNumber(0.8, 1.2),
+			Volume = rng:NextNumber(0.1, 0.3),
+		})
+	end
+
+	local function soundAt(position, template)
+		if not template or not template:IsA("Sound") then
+			return
+		end
+		local holder = Instance.new("Part")
+		holder.Size = Vector3.new(0.2, 0.2, 0.2)
+		holder.Transparency = 1
+		untouchable(holder)
+		holder.Position = position
+		holder.Parent = junk
+		Debris:AddItem(holder, 6)
+		playSound(template, holder)
+	end
+
+	local function emitAttachmentAt(attachment, cframe, multiplier)
+		attachment.WorldCFrame = cframe
+		emit(attachment, multiplier)
+	end
+
+	local drops = {}
+	local trailCount, poolCount = 0, 0
+
+	local function track(part, onHit)
+		drops[part] = { prev = part.Position, born = os.clock(), onHit = onHit }
+	end
+
+	local function castDrop(from, to)
+		local ignore = { junk }
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.IgnoreWater = false
+		for _ = 1, 5 do
+			params.FilterDescendantsInstances = ignore
+			local result = workspace:Raycast(from, to - from, params)
+			if not result then
+				return nil
+			end
+			local model = result.Instance:FindFirstAncestorOfClass("Model")
+			local isCharacter = model and model:FindFirstChildOfClass("Humanoid") ~= nil
+			if result.Instance.Anchored and not isCharacter then
+				return result
+			end
+			table.insert(ignore, result.Instance)
+		end
+		return nil
+	end
+
+	local lastCheck = 0
+	RunService.Heartbeat:Connect(function()
+		if os.clock() - lastCheck < 0.1 then
+			return
+		end
+		lastCheck = os.clock()
+		for part, info in table.clone(drops) do
+			if not part.Parent then
+				drops[part] = nil
+				info.onHit(nil)
+			elseif os.clock() - info.born >= 4 then
+				drops[part] = nil
+				info.onHit(nil)
+			else
+				local result = castDrop(info.prev, part.Position)
+				if result then
+					drops[part] = nil
+					info.onHit(result)
+				else
+					info.prev = part.Position
+				end
+			end
+		end
+	end)
+
+	local function floorSplatter(result)
+		if not T.floorSplatter or result.Material == Enum.Material.Water then
+			return
+		end
+		local attachment = T.floorSplatterClone
+		if not attachment then
+			attachment = (T.floorSplatter:IsA("Attachment") and T.floorSplatter or T.floorSplatter:FindFirstChildWhichIsA("Attachment", true))
+			attachment = attachment and attachment:Clone()
+			if not attachment then
+				return
+			end
+			attachment.Parent = workspace.Terrain
+			T.floorSplatterClone = attachment
+		end
+		emitAttachmentAt(attachment, CFrame.lookAlong(result.Position, result.Normal) * CFrame.Angles(math.pi / 2, 0, 0) * CFrame.new(0, -0.01, 0))
+	end
+
+	local function inWater(position)
+		local terrain = workspace.Terrain
+		local ok, materials, occupancies = pcall(function()
+			return terrain:ReadVoxels(Region3.new(position - Vector3.one * 0.5, position + Vector3.one * 0.5):ExpandToGrid(4), 4)
+		end)
+		if not ok or not materials then
+			return false
+		end
+		local size = materials.Size
+		for x = 1, size.X do
+			for y = 1, size.Y do
+				for z = 1, size.Z do
+					if materials[x][y][z] == Enum.Material.Water and occupancies[x][y][z] > 0 then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	local function bleedFromPosition(position, options)
+		options = options or {}
+		if trailCount >= MaxBloodTrails or poolCount >= MaxBloodPools then
+			return
+		end
+		if options.checkRender ~= false and not shouldRender(position, RenderDistance) then
+			return
+		end
+
+		local size = if options.damage
+			then math.clamp(options.damage, 5, 35) * rng:NextNumber(0.025, 0.05)
+			else rng:NextNumber(options.minSize or 1.25, options.maxSize or 2.25)
+		local velocity = options.velocity or Vector3.new(rng:NextNumber(-20, 20), rng:NextNumber(0, 24), rng:NextNumber(-20, 20))
+		if options.velocityMultiplier then
+			velocity *= options.velocityMultiplier
+		end
+
+		local part = makeTrail()
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Anchored = false
+		part.Position = position
+		part.AssemblyLinearVelocity = velocity
+		local trailObject = part:FindFirstChildWhichIsA("Trail", true)
+		if trailObject then
+			trailObject.Enabled = true
+		end
+		part.Parent = junk
+		trailCount += 1
+
+		local function landed(result)
+			trailCount -= 1
+			part.Anchored = true
+			local lifetime = trailObject and trailObject.Lifetime or 0.3
+			task.delay(lifetime, function()
+				if trailObject then
+					trailObject.Enabled = false
+				end
+				RunService.Heartbeat:Wait()
+				RunService.Heartbeat:Wait()
+				part:Destroy()
+			end)
+			if not result then
+				return
+			end
+
+			if result.Material == Enum.Material.Water then
+				if T.cloud then
+					local cloud = (T.cloud:IsA("Attachment") and T.cloud or T.cloud:FindFirstChildWhichIsA("Attachment", true) or T.cloud):Clone()
+					if cloud:IsA("Attachment") then
+						cloud.Parent = workspace.Terrain
+						cloud.WorldPosition = result.Position
+					elseif cloud:IsA("BasePart") then
+						untouchable(cloud)
+						cloud.Position = result.Position
+						cloud.Parent = workspace.Terrain
+					end
+					emit(cloud)
+					Debris:AddItem(cloud, 2.5)
+					poolCount += 1
+					task.delay(2.5, function()
+						poolCount -= 1
+					end)
+					playDrip(cloud)
+				end
+			else
+				poolCount += 1
+				local pool = makePool()
+				local thin = math.clamp(size / 4, 0.05, 0.25)
+				local round = pool:GetAttribute("CWRound") == true
+				pool.Size = if round then Vector3.new(thin, size * 0.4, size * 0.4) else Vector3.new(size * 0.4, thin, size * 0.4)
+				pool.CFrame = CFrame.new(result.Position, result.Position + result.Normal) * CFrame.Angles(-math.pi / 2, 0, 0) * (round and CFrame.Angles(0, 0, math.pi / 2) or CFrame.identity)
+				pool.Parent = junk
+				Debris:AddItem(pool, PoolSeconds)
+				task.delay(PoolSeconds, function()
+					poolCount -= 1
+				end)
+				TweenService:Create(pool, TweenInfo.new(rng:NextNumber(1.2, 1.8), Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {
+					Size = if round then Vector3.new(0.05, size, size) else Vector3.new(size, 0.05, size),
+				}):Play()
+				playDrip(pool)
+			end
+
+			if options.hitCallback then
+				options.hitCallback(result)
+			end
+		end
+
+		if inWater(position) then
+			landed({ Position = position, Normal = part.CFrame.UpVector, Material = Enum.Material.Water })
+		else
+			track(part, landed)
+		end
+	end
+
+	local hitClones = {}
+	local slashClones = {}
+	local sparksClone = nil
+
+	local function isMetal(hitPart)
+		for _, child in hitPart:GetChildren() do
+			if child:GetAttribute("BundleId") then
+				local config = child:FindFirstChild("BundlePieceConfig")
+				if config and config:IsA("ModuleScript") then
+					local ok, data = pcall(require, config)
+					if ok and type(data) == "table" and data.isMetal then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	local function rollChance(chance)
+		return rng:NextNumber(0, 1) <= chance
+	end
+
+	local function hitEffect(position, swingDir, damage, hitPart, victim, attacker, noTrickle)
+		if not (victim == EBChar() or attacker == localPlayer or shouldRender(position, RenderDistance)) then
+			return
+		end
+		local multiplier = if type(damage) == "number" then math.clamp(damage / 28, 0.75, 1.5) else 1
+		local speedMultiplier = if multiplier > 1 then 1 + multiplier * 0.5 else 0.5 + multiplier * 0.5
+
+		if T.hit then
+			local burst = hitClones[multiplier]
+			if not burst then
+				burst = T.hit:Clone()
+				hitClones[multiplier] = burst
+				burst.Size *= multiplier
+				if multiplier ~= 1 then
+					for _, item in burst:GetDescendants() do
+						if item:IsA("ParticleEmitter") then
+							local keys = {}
+							for _, key in item.Size.Keypoints do
+								table.insert(keys, NumberSequenceKeypoint.new(key.Time, key.Value * math.max(multiplier, 1), key.Envelope * math.max(multiplier, 1)))
+							end
+							item.Size = NumberSequence.new(keys)
+							item.Speed = NumberRange.new(item.Speed.Min * speedMultiplier, item.Speed.Max * speedMultiplier)
+							item.Drag *= speedMultiplier
+							if multiplier < 1 then
+								item:SetAttribute("EmitCount", (item:GetAttribute("EmitCount") or math.max(1, math.ceil(item.Rate * 0.2))) * multiplier)
+							end
+						end
+					end
+				end
+			end
+			burst.Position = position
+			burst.Parent = junk
+			emit(burst)
+		end
+
+		if hitPart and typeof(hitPart) == "Instance" and T.sparks and isMetal(hitPart) then
+			if not sparksClone then
+				sparksClone = (T.sparks:IsA("Attachment") and T.sparks or T.sparks:FindFirstChildWhichIsA("Attachment", true) or T.sparks):Clone()
+				sparksClone.Parent = workspace.Terrain
+			end
+			if sparksClone:IsA("Attachment") then
+				sparksClone.WorldPosition = position
+				emit(sparksClone, multiplier)
+			end
+			if T.metalSounds then
+				local sounds = T.metalSounds:GetChildren()
+				if #sounds > 0 then
+					soundAt(position, sounds[rng:NextInteger(1, #sounds)])
+				end
+			end
+		end
+
+		if T.slashLine and typeof(swingDir) == "Vector3" and swingDir.Magnitude > 0.001 then
+			local line = slashClones[multiplier]
+			if not line then
+				local source = T.slashLine:IsA("Attachment") and T.slashLine or T.slashLine:FindFirstChildWhichIsA("Attachment", true)
+				if source then
+					line = source:Clone()
+					slashClones[multiplier] = line
+					for _, item in line:GetChildren() do
+						if item:IsA("ParticleEmitter") then
+							local keys = {}
+							for _, key in item.Size.Keypoints do
+								table.insert(keys, NumberSequenceKeypoint.new(key.Time, key.Value * multiplier, key.Envelope))
+							end
+							item.Size = NumberSequence.new(keys)
+							item.Lifetime = NumberRange.new(item.Lifetime.Min * multiplier, item.Lifetime.Max * multiplier)
+						end
+					end
+				end
+			end
+			if line then
+				line.Parent = workspace.Terrain
+				line.WorldCFrame = CFrame.lookAt(position, position + swingDir)
+				for _, item in line:GetChildren() do
+					if item:IsA("ParticleEmitter") then
+						emitEmitter(item, item:GetAttribute("EmitCount") or 2)
+					end
+				end
+			end
+		end
+
+		if not noTrickle and type(damage) == "number" and typeof(hitPart) == "Instance" and hitPart:IsA("BasePart") then
+			local offset = hitPart.CFrame:PointToObjectSpace(position)
+			local lastPosition = position
+			local function dropFromHit(dropDamage)
+				if hitPart.Parent then
+					lastPosition = hitPart.CFrame:PointToWorldSpace(offset)
+				end
+				bleedFromPosition(lastPosition, { damage = dropDamage, checkRender = false })
+			end
+			task.spawn(function()
+				for _ = 1, 10 do
+					if rollChance(damage / 100 * 4) then
+						dropFromHit(damage)
+					end
+					task.wait(rng:NextNumber(0.05, 0.1))
+				end
+				for _ = 1, 5 do
+					task.wait(rng:NextNumber(0.825, 1.625))
+					if rollChance(damage / 100 * 3.25) then
+						dropFromHit(damage * 0.75)
+					end
+				end
+			end)
+		end
+	end
+
+	local lingering = {}
+
+	local function linger(part)
+		if not T.linger or typeof(part) ~= "Instance" or not part:IsA("BasePart") then
+			return
+		end
+		local character = EBChar()
+		if not character or not part:IsDescendantOf(character) then
+			return
+		end
+		local state = lingering[part]
+		if state then
+			state.remaining = LingerSeconds
+			return
+		end
+		state = { remaining = LingerSeconds, emitters = {} }
+		lingering[part] = state
+		local scale = math.max(part.Size.Magnitude / 4, 0.5)
+		for _, child in T.linger:GetChildren() do
+			if child:IsA("ParticleEmitter") then
+				local clone = child:Clone()
+				clone.Speed = NumberRange.new(clone.Speed.Min * scale, clone.Speed.Max * scale)
+				clone.Acceleration *= scale
+				clone.Rate *= scale
+				clone.Drag *= scale
+				clone.VelocityInheritance *= scale
+				clone.Parent = part
+				table.insert(state.emitters, clone)
+			end
+		end
+		local connection
+		connection = RunService.Heartbeat:Connect(function(dt)
+			state.remaining -= dt
+			if state.remaining <= 0 or not part.Parent then
+				connection:Disconnect()
+				lingering[part] = nil
+				for _, emitter in state.emitters do
+					emitter.Enabled = false
+					Debris:AddItem(emitter, emitter.Lifetime.Max)
+				end
+			end
+		end)
+	end
+
+	local TorsoWounds = {
+		["Head"] = { "NeckRagdollAttachment", CFrame.new(0, 1, 0) * CFrame.Angles(0, 0, math.pi) },
+		["Left Arm"] = { "LeftShoulderRagdollAttachment", CFrame.new(-1, 0.5, 0) * CFrame.Angles(0, 0, -math.pi / 2) },
+		["Right Arm"] = { "RightShoulderRagdollAttachment", CFrame.new(1, 0.5, 0) * CFrame.Angles(0, 0, math.pi / 2) },
+		["Left Leg"] = { "LeftHipRagdollAttachment", CFrame.new(-0.5, -1, 0) },
+		["Right Leg"] = { "RightHipRagdollAttachment", CFrame.new(0.5, -1, 0) },
+	}
+
+	local RagdollFrames = {
+		["Head"] = { CFrame.new(0, 1, 0), CFrame.new(0, -0.5, 0) },
+		["Right Arm"] = {
+			CFrame.fromMatrix(Vector3.new(1, 0.5, 0), Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)),
+			CFrame.fromMatrix(Vector3.new(-0.5, 0.5, 0), Vector3.new(0, -1, 0), Vector3.new(1, 0, 0)),
+		},
+		["Left Arm"] = {
+			CFrame.fromMatrix(Vector3.new(-1, 0.5, 0), Vector3.new(-1, 0, 0), Vector3.new(0, 1, 0)),
+			CFrame.fromMatrix(Vector3.new(0.5, 0.5, 0), Vector3.new(0, -1, 0), Vector3.new(-1, 0, 0)),
+		},
+		["Right Leg"] = { CFrame.new(0.5, -1, 0), CFrame.new(0, 1, 0) },
+		["Left Leg"] = { CFrame.new(-0.5, -1, 0), CFrame.new(0, 1, 0) },
+	}
+
+	local function jointFrames(torso, limb, attachmentName)
+		local spec = RagdollFrames[limb.Name]
+		local torsoAttachment = torso:FindFirstChild(attachmentName)
+		local torsoFrame
+		if torsoAttachment and torsoAttachment:IsA("Attachment") then
+			torsoFrame = torsoAttachment.CFrame
+		else
+			torsoFrame = CFrame.new(spec[1].Position * (torso.Size / Vector3.new(2, 2, 1))) * spec[1].Rotation
+		end
+		return torsoFrame, spec[2]
+	end
+
+	local function limbEnd(limb)
+		if limb.Name == "Head" then
+			return CFrame.new(0, -limb.Size.Y / 2, 0)
+		end
+		return CFrame.new(0, limb.Size.Y / 2, 0) * CFrame.Angles(0, 0, math.pi)
+	end
+
+	local function configureWound(part)
+		part.Anchored = false
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Massless = true
+		for _, item in part:GetDescendants() do
+			if item:IsA("BasePart") then
+				item.Anchored = false
+				item.CanCollide = false
+				item.CanQuery = false
+				item.CanTouch = false
+				item.Massless = true
+			elseif item:IsA("ParticleEmitter") then
+				item.Enabled = false
+			end
+		end
+	end
+
+	local function bleedFromWound(wound, options)
+		options = options or {}
+		local direction = -wound.CFrame.UpVector + Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0, 1), rng:NextNumber(-1, 1))
+		options.velocity = Vector3.new(direction.X, math.max(direction.Y, 0), direction.Z).Unit * rng:NextNumber(8, 32)
+		bleedFromPosition((wound.CFrame * CFrame.new(0, 0.01, 0)).Position, options)
+	end
+
+	local function createWound(anchor, localCFrame, attachmentName, isLimbPiece, burst, isLocalVictim, jointCFrame)
+		local root = nil
+		if woundsR6 then
+			local source = if isLimbPiece then woundsR6:FindFirstChild("LimbWounds") else woundsR6
+			root = source and (source:FindFirstChild(attachmentName .. "DismembermentWound") or source:FindFirstChild(attachmentName))
+		end
+		local template = asPart(root)
+
+		local wound, piece
+		if template then
+			piece = if root:IsA("Model") then root:Clone() else template:Clone()
+			wound = asPart(piece)
+			configureWound(wound)
+			if piece ~= wound then
+				for _, item in piece:GetDescendants() do
+					if item:IsA("BasePart") then
+						item.Anchored = false
+						item.CanCollide = false
+						item.CanQuery = false
+						item.CanTouch = false
+						item.Massless = true
+					elseif item:IsA("ParticleEmitter") then
+						item.Enabled = false
+					end
+				end
+			end
+		else
+			wound = plainRed(Vector3.new(1, 0.15, 1))
+			wound.Name = attachmentName .. "DismembermentWound"
+			configureWound(wound)
+			piece = wound
+		end
+		local target = anchor.CFrame * ((template and jointCFrame) or localCFrame) * (template and CFrame.identity or CFrame.new(0, -0.075, 0))
+		local config = piece:FindFirstChild("WoundConfig", true)
+		if config and config:IsA("ModuleScript") then
+			local ok, data = pcall(require, config)
+			if ok and type(data) == "table" and typeof(data.offset) == "CFrame" then
+				target = target * data.offset
+			end
+		end
+		local base = wound.CFrame
+		local offsets = {}
+		for _, item in piece:GetDescendants() do
+			if item:IsA("BasePart") and item ~= wound then
+				offsets[item] = base:ToObjectSpace(item.CFrame)
+			end
+		end
+		wound.CFrame = target
+		for item, offset in offsets do
+			item.CFrame = target * offset
+		end
+		piece.Parent = junk
+		if piece:IsA("Model") then
+			for _, item in piece:GetDescendants() do
+				if item:IsA("BasePart") and item ~= wound then
+					local partWeld = Instance.new("WeldConstraint")
+					partWeld.Part0 = anchor
+					partWeld.Part1 = item
+					partWeld.Parent = item
+				end
+			end
+		end
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = anchor
+		weld.Part1 = wound
+		weld.Parent = wound
+		if DebugWounds then
+			for index, size in { Vector3.new(0.35, 0.35, 0.35), Vector3.new(0.1, 0.6, 0.1) } do
+				local marker = Instance.new("Part")
+				marker.Shape = if index == 1 then Enum.PartType.Ball else Enum.PartType.Block
+				marker.Size = size
+				marker.Material = Enum.Material.Neon
+				marker.Color = if index == 1 then Color3.fromRGB(255, 0, 255) else Color3.fromRGB(0, 255, 255)
+				marker.CanCollide = false
+				marker.CanQuery = false
+				marker.CanTouch = false
+				marker.Massless = true
+				marker.CFrame = wound.CFrame * CFrame.new(0, if index == 1 then 0 else 0.3, 0)
+				local markerWeld = Instance.new("WeldConstraint")
+				markerWeld.Part0 = wound
+				markerWeld.Part1 = marker
+				marker.Parent = wound
+				markerWeld.Parent = marker
+			end
+		end
+		anchor.Destroying:Once(function()
+			task.wait(10)
+			piece:Destroy()
+		end)
+
+		playSound(T.woundSpray, wound)
+		if burst then
+			local emitAttachment = piece:FindFirstChild("EmitAttachment", true)
+			if emitAttachment then
+				emit(emitAttachment)
+			end
+		end
+
+		local emitters = {}
+		for _, child in wound:GetChildren() do
+			if child:IsA("ParticleEmitter") then
+				local keep = isLocalVictim and (child:GetAttribute("EndRateMult") or 0) or 0
+				table.insert(emitters, {
+					particle = child,
+					lastEmit = 0,
+					originalRate = child.Rate,
+					endRate = child.Rate * keep,
+					delay = child:GetAttribute("RemovalDelay") or 0,
+					duration = child:GetAttribute("RemovalDuration") or 1.5,
+				})
+			end
+		end
+
+		local born = os.clock()
+		local nextDrop, nextAt = 0, 0
+		local nextLinger, nextLingerAt = 0, 0
+		local connection
+		connection = RunService.Heartbeat:Connect(function()
+			if not piece.Parent or not anchor:IsDescendantOf(workspace) then
+				connection:Disconnect()
+				return
+			end
+			local age = os.clock() - born
+
+			for index = #emitters, 1, -1 do
+				local item = emitters[index]
+				local factor = math.clamp((age - item.delay) / math.max(item.duration, 0.01), 0, 1)
+				local rate = item.endRate + (item.originalRate - item.endRate) * (1 - factor)
+				if rate <= 0 then
+					table.remove(emitters, index)
+				elseif os.clock() - item.lastEmit >= 1 / rate / math.max(item.particle.TimeScale, 0.01) then
+					item.lastEmit = os.clock()
+					item.particle:Emit(1)
+				end
+			end
+
+			if age < WoundBleedSeconds and os.clock() - nextDrop >= nextAt then
+				nextDrop = os.clock()
+				nextAt = rng:NextNumber(WoundBleedDelay[1], WoundBleedDelay[2])
+				bleedFromWound(wound, { damage = rng:NextInteger(25, 35) })
+			elseif age >= LingerBleedStart and age < LingerBleedStart + 10 and os.clock() - nextLinger >= nextLingerAt then
+				nextLinger = os.clock()
+				nextLingerAt = rng:NextNumber(1.75, 2.5)
+				bleedFromWound(wound, { damage = rng:NextInteger(20, 25) })
+			elseif age >= LingerBleedStart + 10 and #emitters == 0 then
+				connection:Disconnect()
+			end
+		end)
+
+		bleedFromWound(wound, { damage = rng:NextInteger(25, 35), hitCallback = floorSplatter })
+		return wound
+	end
+
+	local function createWoundBit(position, velocity)
+		if not T.bits then
+			return
+		end
+		local templates = T.bits:GetChildren()
+		if #templates == 0 then
+			return
+		end
+		local template = asPart(templates[rng:NextInteger(1, #templates)])
+		if not template then
+			return
+		end
+		local part = template:Clone()
+		local size = rng:NextNumber(0.575, 1.125)
+		part.Anchored = false
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Massless = true
+		part.Size = Vector3.new(size, size, size)
+		part.Position = position
+		part.Orientation = Vector3.new(rng:NextNumber(-360, 360), rng:NextNumber(-360, 360), rng:NextNumber(-360, 360))
+		part.AssemblyLinearVelocity = velocity
+		part.Parent = junk
+		Debris:AddItem(part, 10)
+		track(part, function(result)
+			if not result or not part.Parent then
+				part:Destroy()
+				return
+			end
+			if result.Material == Enum.Material.Water then
+				part.CanCollide = true
+				part.Anchored = false
+				part.CustomPhysicalProperties = PhysicalProperties.new(0.75, 2, 1)
+			else
+				part.CFrame = CFrame.new(result.Position, result.Position + result.Normal) * CFrame.Angles(-math.pi / 2, 0, 0)
+				part.Anchored = true
+				local wide, flat = rng:NextNumber(1.2, 1.4), rng:NextNumber(0.5, 0.7)
+				TweenService:Create(part, TweenInfo.new(rng:NextNumber(0.8, 1.2), Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					Size = Vector3.new(part.Size.X * wide, part.Size.Y * flat, part.Size.Z * wide),
+				}):Play()
+			end
+			Debris:AddItem(part, 8)
+		end)
+	end
+
+	local fragmentIndex = 1
+	local function createBoneFragment(position, velocity)
+		if not T.bones then
+			return
+		end
+		local templates = T.bones:GetChildren()
+		if #templates == 0 then
+			return
+		end
+		local template = asPart(templates[fragmentIndex])
+		fragmentIndex = fragmentIndex % #templates + 1
+		if not template then
+			return
+		end
+		local part = template:Clone()
+		part.Anchored = false
+		part.CastShadow = false
+		part.Massless = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Position = position
+		part.Orientation = Vector3.new(rng:NextNumber(-360, 360), rng:NextNumber(-360, 360), rng:NextNumber(-360, 360))
+		part.AssemblyLinearVelocity = velocity
+		part.Parent = junk
+		Debris:AddItem(part, FragmentSeconds)
+		task.delay(0.3, function()
+			if part.Parent then
+				part.CanCollide = true
+			end
+		end)
+	end
+
+	local function randomThrow()
+		return Vector3.new(rng:NextNumber(-24, 24), rng:NextNumber(12, 36), rng:NextNumber(-24, 24))
+	end
+
+	local shakeOnce
+
+	local function victimFlash()
+		if shakeOnce then
+			shakeOnce(25, 25, 0, 0.25)
+		end
+		local correction = Instance.new("ColorCorrectionEffect")
+		correction.Saturation = -2
+		correction.Contrast = 1.5
+		correction.Parent = Lighting
+		local tween = TweenService:Create(correction, TweenInfo.new(3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Saturation = 0,
+			Contrast = 0,
+		})
+		tween:Play()
+		tween.Completed:Once(function()
+			correction:Destroy()
+		end)
+	end
+
+	local function makeFlyingLimb(victim, limb)
+		local model = Instance.new("Model")
+		model.Name = victim.Name
+		local humanoid = Instance.new("Humanoid")
+		humanoid.RigType = Enum.HumanoidRigType.R6
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		humanoid.RequiresNeck = false
+		humanoid.BreakJointsOnDeath = false
+		humanoid.PlatformStand = true
+		humanoid.AutoRotate = false
+		humanoid.AutoJumpEnabled = false
+		humanoid.AutomaticScalingEnabled = false
+		humanoid.EvaluateStateMachine = false
+		for _, state in { "FallingDown", "Running", "RunningNoPhysics", "Climbing", "StrafingNoPhysics", "Ragdoll", "GettingUp", "Jumping", "Landed", "Flying", "Freefall", "Seated", "PlatformStanding", "Dead", "Swimming" } do
+			pcall(humanoid.SetStateEnabled, humanoid, Enum.HumanoidStateType[state], false)
+		end
+		pcall(humanoid.ChangeState, humanoid, Enum.HumanoidStateType.Physics)
+		humanoid.Parent = model
+		for _, item in victim:GetChildren() do
+			if item:IsA("CharacterMesh") or item:IsA("BodyColors") or item:IsA("Clothing") or item:IsA("ShirtGraphic") then
+				item:Clone().Parent = model
+			end
+		end
+
+		local copy = limb:Clone()
+		for _, item in copy:GetDescendants() do
+			if item:IsA("JointInstance") or item:IsA("Constraint") or item:IsA("Attachment") or item:IsA("BaseScript") or item:IsA("BodyMover") or item:IsA("BasePart")
+				or item:GetAttribute("CWEBShock") == true then
+				item:Destroy()
+			end
+		end
+		copy.Anchored = false
+		copy.CanCollide = false
+		copy.CanTouch = false
+		copy.CanQuery = false
+		copy.Massless = false
+		copy.LocalTransparencyModifier = 0
+		copy.CFrame = limb.CFrame
+		copy.Parent = model
+
+		if limb.Name == "Head" then
+			for _, item in victim:GetChildren() do
+				if item:IsA("Accessory") then
+					local handle = item:FindFirstChild("Handle")
+					local weld = handle and handle:FindFirstChild("AccessoryWeld")
+					if weld and weld.Part1 == limb then
+						local accessory = item:Clone()
+						local newWeld = accessory.Handle:FindFirstChild("AccessoryWeld")
+						if newWeld then
+							newWeld.Part1 = copy
+						end
+						accessory.Parent = model
+					end
+				end
+			end
+		end
+
+		local characters = { victim }
+		for _, player in Players:GetPlayers() do
+			if player.Character and player.Character ~= victim then
+				table.insert(characters, player.Character)
+			end
+		end
+		local collider = nil
+		local mines = { copy }
+		if limb.Name ~= "Head" then
+			collider = Instance.new("Part")
+			collider.Name = "LimbCollider"
+			collider.Size = limb.Size
+			collider.Transparency = 1
+			collider.CanCollide = true
+			collider.CanQuery = false
+			collider.CanTouch = false
+			collider.CastShadow = false
+			collider.Massless = true
+			collider.CustomPhysicalProperties = limb.CustomPhysicalProperties
+			collider.CFrame = copy.CFrame
+			local colliderWeld = Instance.new("WeldConstraint")
+			colliderWeld.Part0 = copy
+			colliderWeld.Part1 = collider
+			colliderWeld.Parent = collider
+			collider.Parent = model
+			table.insert(mines, collider)
+		end
+
+		for _, character in characters do
+			for _, item in character:GetDescendants() do
+				if item:IsA("BasePart") and item ~= copy and item ~= collider then
+					for _, mine in mines do
+						local constraint = Instance.new("NoCollisionConstraint")
+						constraint.Part0 = mine
+						constraint.Part1 = item
+						constraint.Parent = mine
+					end
+				end
+			end
+		end
+		copy.CanCollide = true
+
+		model.Parent = junk
+		Debris:AddItem(model, LimbSeconds)
+		return model, copy
+	end
+
+	local function hideReal(victim, limb)
+		limb.LocalTransparencyModifier = 1
+		if limb.Name == "Head" then
+			for _, item in victim:GetChildren() do
+				if item:IsA("Accessory") then
+					local handle = item:FindFirstChild("Handle")
+					if handle and handle:IsA("BasePart") then
+						handle.LocalTransparencyModifier = 1
+					end
+				end
+			end
+		end
+	end
+
+	local function throwLimb(copy, velocity, victim)
+		local throw = velocity
+		if typeof(throw) ~= "Vector3" then
+			throw = Vector3.new(rng:NextNumber(-10, 10), rng:NextNumber(14, 24), rng:NextNumber(-10, 10))
+		end
+		if FloorLimbKick[2] > 0 then
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { copy.Parent, junk, victim }
+			if workspace:Raycast(copy.Position + Vector3.new(0, 1.5, 0), Vector3.new(0, -4.5, 0), params) then
+				copy.CFrame += Vector3.new(0, 0.6, 0)
+				throw = Vector3.new(throw.X, math.max(throw.Y, rng:NextNumber(FloorLimbKick[1], FloorLimbKick[2])), throw.Z)
+			end
+		end
+		copy.AssemblyLinearVelocity = throw
+		copy.AssemblyAngularVelocity = Vector3.new(
+			rng:NextNumber(8, 12) * (rng:NextInteger(0, 1) * 2 - 1),
+			rng:NextNumber(8, 12) * (rng:NextInteger(0, 1) * 2 - 1),
+			rng:NextNumber(8, 12) * (rng:NextInteger(0, 1) * 2 - 1)
+		)
+	end
+
+	local function dismember(victim, limb, mode, velocity, fromExplosion)
+		if typeof(victim) ~= "Instance" or typeof(limb) ~= "Instance" or not limb:IsA("BasePart") or not limb.Parent then
+			return
+		end
+		local torso = victim:FindFirstChild("Torso")
+		local joint = TorsoWounds[limb.Name]
+		if not torso or not joint then
+			return
+		end
+
+		local isLocalVictim = victim == EBChar()
+		local cframe = limb.CFrame
+		local near = isLocalVictim or shouldRender(cframe.Position, RenderDistance)
+
+		local model, copy
+		if mode == "detach" then
+			model, copy = makeFlyingLimb(victim, limb)
+		end
+		hideReal(victim, limb)
+		if not near then
+			if copy then
+				local _, limbFrame = jointFrames(torso, limb, joint[1])
+				createWound(copy, limbEnd(limb), joint[1], true, false, false, limbFrame)
+				throwLimb(copy, velocity, victim)
+			end
+			return
+		end
+
+		if isLocalVictim then
+			victimFlash()
+		end
+
+		if mode == "destroy" then
+			local vfx = if limb.Name == "Head" then T.headDestroy else T.limbDestroy
+			if vfx then
+				local source = if vfx:IsA("Model") then vfx else (asPart(vfx) or vfx)
+				local clone = source:Clone()
+				if clone:IsA("Model") then
+					for _, item in clone:GetDescendants() do
+						if item:IsA("BasePart") then
+							untouchable(item)
+						end
+					end
+					clone:PivotTo(cframe)
+					clone.Parent = workspace.Terrain
+				elseif clone:IsA("BasePart") then
+					untouchable(clone)
+					clone.CFrame = cframe
+					clone.Parent = workspace.Terrain
+				elseif clone:IsA("Attachment") then
+					clone.Parent = workspace.Terrain
+					clone.WorldCFrame = cframe
+				end
+				emit(clone)
+				Debris:AddItem(clone, 5)
+			else
+				hitEffect(cframe.Position, nil, 60, nil, nil, localPlayer, true)
+				for _ = 1, 6 do
+					bleedFromPosition(cframe.Position, { damage = rng:NextInteger(25, 35), checkRender = false })
+				end
+			end
+			for _ = 1, rng:NextInteger(4, 6) do
+				createWoundBit(cframe.Position, randomThrow())
+			end
+		end
+		for _ = 1, rng:NextInteger(3, 5) do
+			createBoneFragment(cframe.Position, randomThrow())
+		end
+		local hitSounds = {}
+		local hitSoundFolder = nil
+		for _, root in { general, EBFolder } do
+			if root and not hitSoundFolder then
+				for _, item in root:GetDescendants() do
+					if item.Name == "DismembermentHits" and item:FindFirstAncestor("IronSword") then
+						hitSoundFolder = item
+						break
+					end
+				end
+			end
+		end
+		hitSoundFolder = hitSoundFolder or find("DismembermentHits")
+		if hitSoundFolder then
+			for _, item in hitSoundFolder:GetChildren() do
+				if item:IsA("Sound") then
+					table.insert(hitSounds, item)
+				end
+			end
+		end
+		local explosionSound = fromExplosion == true and find("ExplosionDismembermentHit") or nil
+		if explosionSound and not explosionSound:IsA("Sound") then
+			explosionSound = nil
+		end
+		soundAt(cframe.Position, explosionSound or (#hitSounds > 0 and hitSounds[rng:NextInteger(1, #hitSounds)]) or T.dismemberHit)
+
+		local jointC0, jointC1 = jointFrames(torso, limb, joint[1])
+		createWound(torso, joint[2], joint[1], false, mode ~= "destroy", isLocalVictim, jointC0)
+
+		if mode == "detach" and copy then
+			createWound(copy, limbEnd(limb), joint[1], true, false, false, jointC1)
+			throwLimb(copy, velocity, victim)
+		end
+	end
+
+	local flashGui = nil
+	local function getFlashGui()
+		if flashGui and flashGui.Parent then
+			return flashGui
+		end
+		local playerGui = localPlayer:FindFirstChildOfClass("PlayerGui")
+		if not playerGui then
+			return nil
+		end
+		flashGui = Instance.new("ScreenGui")
+		flashGui.Name = "EBHitFlash"
+		flashGui.ResetOnSpawn = false
+		flashGui.IgnoreGuiInset = true
+		flashGui.DisplayOrder = 100
+		flashGui.Parent = playerGui
+		return flashGui
+	end
+
+	local function flash(fraction, strength)
+		local gui = getFlashGui()
+		if not gui then
+			return
+		end
+		local frame = Instance.new("Frame")
+		frame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		frame.BorderSizePixel = 0
+		frame.Size = UDim2.new(1, 0, 1, 0)
+		frame.BackgroundTransparency = 1 - (1 - math.max(1 - fraction * 0.75, 0.5)) * (strength or 1)
+		frame.Parent = gui
+		local tween = TweenService:Create(frame, TweenInfo.new(2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+		tween:Play()
+		tween.Completed:Once(function()
+			frame:Destroy()
+		end)
+	end
+
+	local CameraShake = nil
+	do
+		CameraShake = EBCameraShake
+	end
+
+	function shakeOnce(magnitude, roughness, fadeIn, fadeOut)
+		if CameraShake then
+			CameraShake.ShakeOnce(magnitude, roughness, fadeIn, fadeOut)
+		end
+	end
+
+	local UserInputService = game:GetService("UserInputService")
+	local GuiService = game:GetService("GuiService")
+	local hitmarker = nil
+	local cursorHitmarker = nil
+	task.spawn(function()
+		local playerGui = localPlayer:WaitForChild("PlayerGui")
+		local cursors = playerGui:WaitForChild("CustomCursors", 60)
+		cursorHitmarker = cursors and cursors:WaitForChild("RangedHitmarker", 10)
+		playerGui.ChildAdded:Connect(function(child)
+			if child.Name == "CustomCursors" then
+				task.spawn(function()
+					cursorHitmarker = child:WaitForChild("RangedHitmarker", 10)
+					hitmarker = nil
+				end)
+			end
+		end)
+	end)
+	local hitmarkerTweens = {}
+	local lastHitmarker = 0
+
+	local function buildHitmarker()
+		local gui = getFlashGui()
+		if not gui then
+			return nil
+		end
+		local template = cursorHitmarker or find("RangedHitmarker")
+		local root
+		local targets = {}
+		if template and template:IsA("GuiObject") then
+			root = if template == cursorHitmarker then template else template:Clone()
+			local property = root:IsA("ImageLabel") and "ImageTransparency" or "BackgroundTransparency"
+			table.insert(targets, { root, property, root:IsA("ImageLabel") and "ImageColor3" or "BackgroundColor3" })
+		else
+			root = Instance.new("Frame")
+			root.BackgroundTransparency = 1
+			root.Size = UDim2.fromOffset(44, 44)
+			for _, corner in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+				local piece = Instance.new("Frame")
+				piece.AnchorPoint = Vector2.new(0.5, 0.5)
+				piece.BorderSizePixel = 0
+				piece.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+				piece.Size = UDim2.fromOffset(3, 12)
+				piece.Position = UDim2.new(0.5, corner[1] * 13, 0.5, corner[2] * 13)
+				piece.Rotation = (corner[1] * corner[2] > 0) and -45 or 45
+				piece.Parent = root
+				table.insert(targets, { piece, "BackgroundTransparency", "BackgroundColor3" })
+			end
+		end
+		root.AnchorPoint = Vector2.new(0.5, 0.5)
+		root.Visible = false
+		local scale = root:FindFirstChildOfClass("UIScale")
+		if not scale then
+			scale = Instance.new("UIScale")
+			scale.Parent = root
+		end
+		if root ~= cursorHitmarker then
+			root.Parent = gui
+		end
+		hitmarker = { root = root, scale = scale, targets = targets }
+		return hitmarker
+	end
+
+	RunService.RenderStepped:Connect(function()
+		if hitmarker and hitmarker.root.Visible then
+			local last = UserInputService:GetLastInputType()
+			if last == Enum.UserInputType.Touch or last == Enum.UserInputType.Gamepad1 then
+				hitmarker.root.Position = UDim2.new(0.5, 0, 0.5, 0)
+			else
+				local mouse = UserInputService:GetMouseLocation()
+				local gui = hitmarker.root:FindFirstAncestorOfClass("ScreenGui")
+				local inset = (gui and not gui.IgnoreGuiInset) and GuiService:GetGuiInset() or Vector2.zero
+				hitmarker.root.Position = UDim2.fromOffset(mouse.X - inset.X, mouse.Y - inset.Y)
+			end
+		end
+	end)
+
+	local function registerHitmarker(color)
+		if os.clock() - lastHitmarker < 0.05 then
+			return
+		end
+		lastHitmarker = os.clock()
+		local marker = (hitmarker and hitmarker.root.Parent) and hitmarker or buildHitmarker()
+		if not marker then
+			return
+		end
+		for _, tween in hitmarkerTweens do
+			tween:Cancel()
+		end
+		table.clear(hitmarkerTweens)
+
+		marker.scale.Scale = 1.5
+		for _, target in marker.targets do
+			target[1][target[3]] = color or Color3.fromRGB(255, 255, 255)
+			target[1][target[2]] = 0
+		end
+		marker.root.Visible = true
+		playSound(find("Hitmarker"), localPlayer, { Volume = 0.4 })
+
+		local shrink = TweenService:Create(marker.scale, TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = 0.75 })
+		table.insert(hitmarkerTweens, shrink)
+		shrink:Play()
+		for index, target in marker.targets do
+			local fade = TweenService:Create(target[1], TweenInfo.new(1.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { [target[2]] = 1 })
+			table.insert(hitmarkerTweens, fade)
+			fade:Play()
+			if index == 1 then
+				fade.Completed:Once(function(state)
+					if state == Enum.PlaybackState.Completed then
+						marker.root.Visible = false
+					end
+				end)
+			end
+		end
+	end
+
+	local kickId = 0
+	local function attackerFeedback(damage, options)
+		if type(damage) ~= "number" then
+			return
+		end
+		options = type(options) == "table" and options or {}
+		local fraction = math.clamp(damage / 100, 0, 1)
+		if not options.noFlash then
+			flash(fraction, options.flashScale)
+		end
+		if not options.noShake then
+			shakeOnce(33 * fraction, 25, 0, 0.25)
+		end
+		registerHitmarker(options.crit and Color3.fromRGB(255, 0, 0) or nil)
+		local character = EBChar()
+		if character then
+			kickId += 1
+			character:SetAttribute("CWMeleeHitKick", type(options.fovImpulse) == "number" and options.fovImpulse or math.min(damage / 10, 5))
+			character:SetAttribute("CWMeleeHitKickId", kickId)
+		end
+	end
+
+	local function explosionBlur(damage)
+		local intensity = math.clamp(damage / 66, 0, 1)
+		local blur = Instance.new("BlurEffect")
+		blur.Name = "ExplosionHitBlur"
+		blur.Size = intensity * 20
+		blur.Parent = Lighting
+		local tween = TweenService:Create(blur, TweenInfo.new(math.max(intensity * 8, 0.05), Enum.EasingStyle.Linear), { Size = 0 })
+		tween:Play()
+		tween.Completed:Once(function()
+			blur:Destroy()
+		end)
+	end
+
+	local function explosionHit(victim, damage, partName, attacker)
+		if typeof(victim) ~= "Instance" or type(damage) ~= "number" then
+			return
+		end
+		local torso = victim:FindFirstChild("Torso")
+		if not torso then
+			return
+		end
+		local part = (type(partName) == "string" and victim:FindFirstChild(partName)) or torso
+		local hitSound = find("ExplosionHit")
+		if hitSound and hitSound:IsA("Sound") then
+			playSound(hitSound, part)
+		end
+		if victim == EBChar() then
+			explosionBlur(damage)
+		end
+		if not (victim == EBChar() or attacker == localPlayer or shouldRender(torso.Position, RenderDistance)) then
+			return
+		end
+
+		hitEffect(torso.Position, nil, damage, torso, victim, attacker, true)
+
+		local humanoid = victim:FindFirstChildOfClass("Humanoid")
+		local ratio = damage / math.max(humanoid and humanoid.MaxHealth or 100, 1)
+		local function drop()
+			if part.Parent then
+				bleedFromPosition(part.Position, { damage = damage * 0.66, checkRender = false })
+			end
+		end
+		task.spawn(function()
+			for _ = 1, 16 do
+				if rollChance(ratio * 3) then
+					drop()
+					task.wait(rng:NextNumber(0.03, 0.06))
+				end
+			end
+			for _ = 1, 8 do
+				if rollChance(ratio * 3) then
+					task.wait(rng:NextNumber(0.4, 0.8))
+					drop()
+				end
+			end
+		end)
+	end
+
+	task.spawn(function()
+		local event = EBRemote("GoreEvent")
+		event.OnClientEvent:Connect(function(kind, a, b, c, d, e, f)
+			if kind == "Hit" then
+				if typeof(a) == "Vector3" then
+					hitEffect(a, b, c, d, e, f)
+				end
+			elseif kind == "Bleed" then
+				if typeof(a) == "Vector3" then
+					bleedFromPosition(a, { damage = type(b) == "number" and b or nil, velocity = typeof(c) == "Vector3" and c or nil })
+				end
+			elseif kind == "Feedback" then
+				attackerFeedback(a, b)
+			elseif kind == "ExplosionHit" then
+				explosionHit(a, b, c, d)
+			elseif kind == "Linger" then
+				linger(a)
+			elseif kind == "Fall" then
+				if typeof(a) == "Instance" and type(b) == "number" then
+					local craterModule = general:FindFirstChild("CraterClient")
+					if craterModule then
+						require(craterModule).FallEffects(a, b, c, d)
+					end
+				end
+			elseif kind == "Dismember" then
+				dismember(a, b, c, d, e)
+			end
+		end)
+	end)
+
+	return true
+end)()
+
+local EBExecutionCamera = (function()
+	local Players = game:GetService("Players")
+	local RunService = EBRunService
+	local UserInputService = game:GetService("UserInputService")
+
+	local AttackerFollowSpeed = 16
+	local VictimFollowSpeed = 24
+	local ZigZagFollowSpeed = 32
+	local BlendSpeed = 8
+	local FadeDone = 0.01
+	local ClearScanInterval = 0.2
+	local StayAfter = 3
+	local LockZoom = true
+	local IgnoreFolders = { "EBCraterParts", "EBGoreJunk", "EBBoltParts" }
+
+	local localPlayer = Players.LocalPlayer
+	local BindName = "EBExecutionCamera"
+
+	local function spring(position, velocity, target, speed, dt)
+		local offset = position - target
+		local k = velocity + offset * speed
+		local e = math.exp(-speed * dt)
+		return target + (offset + k * dt) * e, (velocity - k * speed * dt) * e
+	end
+
+	local clearedParts = {}
+
+	local function restoreOthers()
+		for part in clearedParts do
+			if part.Parent then
+				part.CanCollide = true
+			end
+		end
+		table.clear(clearedParts)
+	end
+
+	local function findOther(myCharacter, kind)
+		for _, model in workspace:GetDescendants() do
+			if model:IsA("Model") and model ~= myCharacter
+				and model:GetAttribute("CWExecuting") == true and model:GetAttribute("CWExecutionKind") == kind then
+				return model
+			end
+		end
+		return nil
+	end
+
+	local function clearOther(myCharacter, kind)
+		local other = findOther(myCharacter, kind)
+		if not other then
+			return
+		end
+		for _, part in other:GetDescendants() do
+			if part:IsA("BasePart") and part.CanCollide and not clearedParts[part] then
+				clearedParts[part] = true
+				part.CanCollide = false
+			end
+		end
+	end
+
+	local function ignoreEffectParts()
+		for _, name in IgnoreFolders do
+			local folder = workspace:FindFirstChild(name)
+			if folder then
+				for _, part in folder:GetDescendants() do
+					if part:IsA("BasePart") and part.CanQuery then
+						part.CanQuery = false
+					end
+				end
+			end
+		end
+	end
+
+	local ZoomFollowTime = 0.6
+	local lastZoomInput = -math.huge
+	local function noteZoomInput()
+		lastZoomInput = os.clock()
+	end
+	pcall(function()
+		EBConns[#EBConns + 1] = UserInputService.InputChanged:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseWheel then
+				noteZoomInput()
+			end
+		end)
+	end)
+	pcall(function()
+		EBConns[#EBConns + 1] = UserInputService.PointerAction:Connect(function(wheel, _, pinch)
+			if wheel ~= 0 or pinch ~= 0 then
+				noteZoomInput()
+			end
+		end)
+	end)
+	UserInputService.TouchPinch:Connect(noteZoomInput)
+	local function isZooming()
+		return os.clock() - lastZoomInput < ZoomFollowTime
+			or UserInputService:IsKeyDown(Enum.KeyCode.I)
+			or UserInputService:IsKeyDown(Enum.KeyCode.O)
+	end
+
+	local zoomParams = RaycastParams.new()
+	zoomParams.FilterType = Enum.RaycastFilterType.Exclude
+	zoomParams.RespectCanCollide = true
+	zoomParams.IgnoreWater = true
+
+	local function ignoreList(myCharacter)
+		local list = { myCharacter }
+		for _, item in workspace:GetDescendants() do
+			if item:IsA("Model") and item ~= myCharacter and item:GetAttribute("CWExecutionKind") ~= nil then
+				table.insert(list, item)
+			end
+		end
+		for _, name in IgnoreFolders do
+			local folder = workspace:FindFirstChild(name)
+			if folder then
+				table.insert(list, folder)
+			end
+		end
+		return list
+	end
+
+	local running = nil
+
+	local function stop()
+		if not running then
+			return
+		end
+		RunService:UnbindFromRenderStep(BindName)
+		restoreOthers()
+		running = nil
+	end
+
+	local function targetPosition(state)
+		if state.torsoFollow then
+			return state.torso.Position
+		end
+		if state.head.Parent == state.character then
+			return state.head.Position
+		end
+		return state.torso.Position
+	end
+
+	local function step(dt)
+		local state = running
+		if not state then
+			return
+		end
+		local character = state.character
+		local root = state.root
+		if not (character.Parent and root.Parent) then
+			stop()
+			return
+		end
+
+		state.blend, state.blendVelocity = spring(state.blend, state.blendVelocity, state.blendTarget, BlendSpeed, dt)
+		local lockActive = not state.torsoFollow and (state.blendTarget == 1 or (state.lockUntil ~= nil and os.clock() < state.lockUntil))
+		local faded = state.blendTarget == 0 and state.blend < FadeDone
+		if faded and not lockActive then
+			stop()
+			return
+		end
+
+		if lockActive and os.clock() >= state.nextScan then
+			state.nextScan = os.clock() + ClearScanInterval
+			ignoreEffectParts()
+			if LockZoom then
+				state.ignore = ignoreList(character)
+			end
+			if state.blendTarget == 1 and state.kind then
+				clearOther(character, state.kind)
+			end
+		end
+
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+
+		if LockZoom and lockActive then
+			local focus = camera.Focus.Position
+			local cframe = camera.CFrame
+			local depth = (focus - cframe.Position):Dot(cframe.LookVector)
+			if depth > 1e-3 then
+				if not state.zoom or depth > state.zoom or isZooming() then
+					state.zoom = depth
+				elseif depth < state.zoom - 0.01 then
+					zoomParams.FilterDescendantsInstances = state.ignore or { character }
+					local wanted = cframe * CFrame.new(0, 0, state.zoom - depth)
+					if not workspace:Raycast(focus, wanted.Position - focus, zoomParams) then
+						camera.CFrame = wanted
+					end
+				end
+			end
+		end
+
+		if faded then
+			return
+		end
+
+		state.position, state.velocity = spring(state.position, state.velocity, targetPosition(state), state.speed, dt)
+		local rootPosition = root.Position
+		local mixed = rootPosition:Lerp(state.position, math.clamp(state.blend, 0, 1))
+		local offset = CFrame.new(rootPosition):ToObjectSpace(camera.CFrame)
+		camera.CFrame = CFrame.new(mixed) * offset
+	end
+
+	local function start(character, speed, kind, torsoFollow)
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local head = character:FindFirstChild("Head")
+		local torso = character:FindFirstChild("Torso")
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not (humanoid and head and torso and root) then
+			return
+		end
+
+		if running and running.character == character then
+			running.speed = speed
+			running.kind = kind
+			running.torsoFollow = torsoFollow
+			running.blendTarget = 1
+			running.lockUntil = nil
+			return
+		end
+
+		stop()
+		local startAt = head.Position
+		running = {
+			character = character,
+			head = head,
+			torso = torso,
+			root = root,
+			position = startAt,
+			velocity = Vector3.zero,
+			blend = 0,
+			blendVelocity = 0,
+			blendTarget = 1,
+			speed = speed,
+			kind = kind,
+			torsoFollow = torsoFollow,
+			nextScan = 0,
+		}
+		RunService:BindToRenderStep(BindName, Enum.RenderPriority.Camera.Value + 1, step)
+	end
+
+	local function wanted(character)
+		if character:GetAttribute("CWEBZigZagCamera") == true then
+			return ZigZagFollowSpeed, nil, true
+		end
+		if character:GetAttribute("CWBodyRotationDisabled") == true then
+			return AttackerFollowSpeed, character:GetAttribute("CWExecutionKind")
+		end
+		if character:GetAttribute("CWExecuting") == true and character:GetAttribute("CWExecutionKind") == "glory kill" then
+			return VictimFollowSpeed, nil
+		end
+		return nil, nil
+	end
+
+	local function check(character)
+		local speed, kind, torsoFollow = wanted(character)
+		if speed then
+			start(character, speed, kind, torsoFollow)
+		elseif running and running.character == character then
+			running.blendTarget = 0
+			running.lockUntil = os.clock() + StayAfter
+		end
+	end
+
+	local function watch(character)
+		stop()
+		for _, attribute in { "CWBodyRotationDisabled", "CWExecuting", "CWExecutionKind", "CWEBZigZagCamera" } do
+			character:GetAttributeChangedSignal(attribute):Connect(function()
+				check(character)
+			end)
+		end
+		character.AncestryChanged:Connect(function()
+			if not character:IsDescendantOf(game) and running and running.character == character then
+				stop()
+			end
+		end)
+		check(character)
+	end
+
+	watch(EBChar())
+
+	return true
+end)()
+
 local Settings = {
 	Sounds = true,
 	HitboxVisual = false,
 	RealBlade = true,
 	ScreenShake = true,
+	Lighter = false,
+	Gore = true,
+	ExecutionCamera = true,
+	ShockDuration = 2,
+	ShockTick = 0.2,
 	SlashCooldown = 0.6,
 	ComboWindow = 3,
 	SlashHandoffLead = 0.5,
@@ -5681,6 +7445,10 @@ local Settings = {
 	StompCooldown = 0.9,
 	Damage = 43,
 }
+
+pcall(function()
+	Settings.Lighter = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end)
 
 local Blade = {
 	equipped = false,
@@ -5857,6 +7625,106 @@ local function materialSound(result, at)
 	anchor.Parent = workspace
 	playSound(template, anchor)
 	Debris:AddItem(anchor, 6)
+end
+
+local shocked = {}
+local function shock(model)
+	if shocked[model] or not Settings.Gore then
+		return
+	end
+	shocked[model] = true
+	local made = {}
+	local rig = EBBladeFolder and EBBladeFolder:FindFirstChild("StatusEffect")
+	if rig then
+		for _, rigPart in ipairs(rig:GetChildren()) do
+			local part = model:FindFirstChild(rigPart.Name)
+			if part and part:IsA("BasePart") then
+				for _, item in ipairs(rigPart:GetChildren()) do
+					if item:IsA("ParticleEmitter") or item:IsA("Attachment") then
+						local copy = item:Clone()
+						if copy:IsA("ParticleEmitter") then
+							copy.Enabled = true
+						end
+						copy.Parent = part
+						made[#made + 1] = copy
+					end
+				end
+			end
+		end
+	end
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local loop = root and playSound(soundIn(EBSounds, "StatusEffect"), root, true)
+	task.spawn(function()
+		local ticks = math.max(1, math.floor(Settings.ShockDuration / Settings.ShockTick + 0.5))
+		for _ = 1, ticks do
+			local torso = model:FindFirstChild("Torso")
+			if not model.Parent then
+				break
+			end
+			if torso and Settings.Sounds then
+				local s = Instance.new("Sound")
+				s.SoundId = "rbxasset://sounds/uuhhh.mp3"
+				s.Parent = torso
+				s:Play()
+				Debris:AddItem(s, 3)
+			end
+			task.wait(Settings.ShockTick)
+		end
+		for _, item in ipairs(made) do
+			item:Destroy()
+		end
+		if loop then
+			loop:Destroy()
+		end
+		shocked[model] = nil
+	end)
+end
+
+local function charactersNear(position, radius)
+	local list, seen = {}, {}
+	local function consider(model)
+		if seen[model] or model == U.model or model == Player.Character then
+			return
+		end
+		seen[model] = true
+		local torso = model:FindFirstChild("Torso") or model:FindFirstChild("HumanoidRootPart")
+		if torso and torso:IsA("BasePart") and model:FindFirstChildOfClass("Humanoid") and (torso.Position - position).Magnitude <= radius then
+			list[#list + 1] = { model = model, torso = torso }
+		end
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player.Character then
+			consider(player.Character)
+		end
+	end
+	for _, item in ipairs(workspace:GetChildren()) do
+		if item:IsA("Model") and item:FindFirstChildOfClass("Humanoid") then
+			consider(item)
+		end
+	end
+	return list
+end
+
+function Blade.explosionGore(position, radius, maxDamage)
+	if not Settings.Gore or typeof(position) ~= "Vector3" then
+		return
+	end
+	for _, hit in ipairs(charactersNear(position, radius or 10)) do
+		local damage = (maxDamage or 50) * (1 - math.clamp((hit.torso.Position - position).Magnitude / math.max(radius or 10, 0.1), 0, 1))
+		if damage > 1 then
+			EBFire("GoreEvent", "ExplosionHit", hit.model, damage, hit.torso.Name, Player)
+		end
+	end
+end
+
+local function goreHit(model, result, delta)
+	if not Settings.Gore then
+		return
+	end
+	local dir = delta and delta.Magnitude > 0.001 and delta.Unit or nil
+	EBFire("GoreEvent", "Hit", result.Position, dir, Settings.Damage, result.Instance, model, Player)
+	EBFire("GoreEvent", "Feedback", Settings.Damage, nil)
+	shock(model)
 end
 
 local function buildBlade()
@@ -6268,6 +8136,7 @@ local function openHitbox(id)
 							accepted = true
 							hitOverlay("start", result, result.Instance.Color, materialName(result))
 							playSound(soundIn(EBSounds, "Hits"), Blade.handle)
+							goreHit(model, result, delta)
 						end
 					elseif not hitParts[result.Instance] then
 						hitParts[result.Instance] = true
@@ -6408,14 +8277,17 @@ function Effects.GKFinalHit()
 	airHit(CFrame.new(0, 1.5, 0))
 	local ground = groundCFrame(airTarget(), 0)
 	EBFire("GKEffectEvent", "explosion", ground * CFrame.Angles(0, math.pi, 0), Settings.GKBlastRadius, Settings.GKBlastPressure, true, U.model)
+	Blade.explosionGore(ground.Position, Settings.GKBlastRadius, 85)
 end
 function Effects.FinishExplosion()
 	local ground = groundCFrame(rootCF(), 4)
 	EBFire("GKEffectEvent", "explosion", ground, Settings.FinishBlastRadius, Settings.FinishBlastPressure, false, U.model)
+	Blade.explosionGore(ground.Position, Settings.FinishBlastRadius, 60)
 end
 function Effects.FinishPullOut()
 	local ground = groundCFrame(rootCF(), 4)
 	EBFire("GKEffectEvent", "pullOut", ground, Settings.FinishPullOutRadius, Settings.FinishPullOutPressure, U.model)
+	Blade.explosionGore(ground.Position, Settings.FinishPullOutRadius, 60)
 end
 function Effects.FinishTeleport()
 	EBFire("GKEffectEvent", "teleport", rootCF(), U.model)
@@ -6429,6 +8301,8 @@ function Effects.ExecutionEnd(context)
 		context.execution.ended = true
 		Blade.frozen = math.max(Blade.frozen - 1, 0)
 		Blade.executing = nil
+		U.model:SetAttribute("CWBodyRotationDisabled", nil)
+		U.model:SetAttribute("CWExecutionKind", nil)
 	end
 end
 
@@ -6698,6 +8572,10 @@ local function beginExecution(kind)
 	local exec = { Kind = kind, Id = Blade.attackId }
 	Blade.executing = exec
 	Blade.frozen += 1
+	if Settings.ExecutionCamera then
+		U.model:SetAttribute("CWExecutionKind", kind)
+		U.model:SetAttribute("CWBodyRotationDisabled", true)
+	end
 	return exec
 end
 
@@ -6961,6 +8839,36 @@ function Blade.stop()
 		Blade.motorPart:Destroy()
 	end
 	Blade.handle = nil
+end
+
+function Blade.applyLighter()
+	EBFlags.lighter = Settings.Lighter
+	local factor = Settings.Lighter and 0.45 or 1
+	local roots = { EBFolder, EBGeneral, EBBladeTool, Blade.model }
+	for _, root in ipairs(roots) do
+		if typeof(root) == "Instance" then
+			for _, item in ipairs(root:GetDescendants()) do
+				if item:IsA("ParticleEmitter") then
+					local rate = item:GetAttribute("EBRate0")
+					if rate == nil then
+						rate = item.Rate
+						item:SetAttribute("EBRate0", rate)
+					end
+					item.Rate = rate * factor
+					local count = item:GetAttribute("EBEmit0")
+					if count == nil then
+						count = item:GetAttribute("EmitCount")
+						if count then
+							item:SetAttribute("EBEmit0", count)
+						end
+					end
+					if type(count) == "number" then
+						item:SetAttribute("EmitCount", math.max(1, math.floor(count * factor + 0.5)))
+					end
+				end
+			end
+		end
+	end
 end
 
 Blade.Effects = Effects
@@ -8026,7 +9934,9 @@ do
 	function ctx.Owner()
 		return U.model
 	end
-	function ctx.Hurt() end
+	function ctx.Hurt(position, radius, maxDamage)
+		Blade.explosionGore(position, radius, maxDamage)
+	end
 	function ctx.HitSound(part)
 		Blade.playSound(Blade.soundIn(EBSounds, "Hits"), part)
 	end
@@ -8039,6 +9949,16 @@ do
 		ZigZag = { minHold = 0.5, maxHold = 15, maxZigZags = 8, dashSpeed = 70, stepGap = 0.25 },
 	}
 	local run = nil
+	local NAMES = { BallShot = "Ball Shot", BallSlam = "Ball Slam", ThunderStrikes = "Thunder Strikes", ZigZag = "Zig Zag" }
+	local HOLD = { BallShot = true, ThunderStrikes = true, ZigZag = true }
+	local saidAt = 0
+	local function tell(text)
+		if os.clock() - saidAt < 1 then
+			return
+		end
+		saidAt = os.clock()
+		U.K.say(text, "info", 2)
+	end
 
 	local function aim(maxDistance)
 		local camera = workspace.CurrentCamera
@@ -8088,6 +10008,7 @@ do
 		end
 		run = nil
 		U.model:SetAttribute("CWEBSkillSpeed", nil)
+		U.model:SetAttribute("CWEBZigZagCamera", nil)
 	end
 
 	local function faceTowards(position)
@@ -8179,6 +10100,9 @@ do
 				return
 			end
 			run.phase = "dash"
+			if Blade.Settings.ExecutionCamera then
+				U.model:SetAttribute("CWEBZigZagCamera", true)
+			end
 			event("ZigStart", floorUnder())
 			local root = U.parts.HumanoidRootPart
 			local camera = workspace.CurrentCamera
@@ -8195,9 +10119,29 @@ do
 		run.keyUp = true
 	end
 
+	local release
+
 	function EBSkills.key(id, state)
 		if state == Enum.UserInputState.Begin then
-			if run or not ctx.Ready() then
+			if run and run.id == id and run.tapped and not run.releasedKey then
+				run.releasedKey = true
+				release(id)
+				return
+			end
+			if run then
+				return
+			end
+			if not Blade.equipped then
+				tell("Take the blade out first, press 1")
+				return
+			end
+			if not ctx.Ready() then
+				return
+			end
+			local ends = U.model:GetAttribute("CWEBSkillEnds_" .. id)
+			local left = type(ends) == "number" and ends - workspace:GetServerTimeNow() or 0
+			if left > 0 then
+				tell((NAMES[id] or id) .. " is ready in " .. math.ceil(left) .. "s")
 				return
 			end
 			run = { id = id, started = os.clock(), finished = false }
@@ -8212,17 +10156,26 @@ do
 				startZig()
 			end
 		elseif state == Enum.UserInputState.End then
-			if not run or run.id ~= id or run.releasedKey then
+			if not run or run.id ~= id or run.releasedKey or run.tapped then
+				return
+			end
+			if HOLD[id] and os.clock() - run.started < 0.3 then
+				run.tapped = true
+				tell("Tap " .. (id == "BallShot" and "Y" or id == "ThunderStrikes" and "B" or "V") .. " again to let go")
 				return
 			end
 			run.releasedKey = true
-			if id == "BallShot" then
-				releaseBallShot()
-			elseif id == "ThunderStrikes" then
-				releaseThunder()
-			elseif id == "ZigZag" then
-				releaseZig()
-			end
+			release(id)
+		end
+	end
+
+	release = function(id)
+		if id == "BallShot" then
+			releaseBallShot()
+		elseif id == "ThunderStrikes" then
+			releaseThunder()
+		elseif id == "ZigZag" then
+			releaseZig()
 		end
 	end
 
@@ -8496,8 +10449,9 @@ function Move.crouchKey()
 end
 
 function Move.update(dt, hum, root)
-	local onground = hum:GetState() == Enum.HumanoidStateType.Running
-	local vel = root.AssemblyLinearVelocity
+	local state = hum:GetState()
+	local onground = state == Enum.HumanoidStateType.Running
+	local vel = (U.state.move or Vector3.zero) + (U.state.extra or Vector3.zero)
 	local flat = Vector3.new(vel.X, 0, vel.Z)
 	local speed = flat.Magnitude
 	if not onground then
@@ -8564,7 +10518,7 @@ function Move.update(dt, hum, root)
 	if Move.slide then
 		playLoco("Move.Sliding")
 	elseif not onground then
-		playLoco(vel.Y > 1 and Move.current ~= "Move.Falling" and "Move.Jump" or "Move.Falling")
+		playLoco(state == Enum.HumanoidStateType.Jumping and Move.current ~= "Move.Falling" and "Move.Jump" or "Move.Falling")
 	elseif Move.crouch then
 		if speed > 0.5 then
 			playLoco("Move.CrouchedWalk", math.clamp(speed / (Move.WalkSpeed * Move.CrouchMultiplier), 0.5, 2))
@@ -8584,13 +10538,6 @@ function Move.update(dt, hum, root)
 	Blade.idleWatch(moving, not onground)
 end
 
-local function shiftDown()
-	local down = false
-	pcall(function()
-		down = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
-	end)
-	return down
-end
 
 local bladeHat = { Group = "Sword", Limb = "Right Arm", Offset = CFrame.identity }
 local hiddenHat = nil
@@ -8599,7 +10546,13 @@ local function showHat(part, on)
 		part.LocalTransparencyModifier = on and 0 or 1
 	end)
 end
+local hatCheckAt = 0
 local function hideBladeHat()
+	local now = os.clock()
+	if now < hatCheckAt then
+		return
+	end
+	hatCheckAt = now + 0.25
 	local rec = U.firstOf and U.firstOf("blade")
 	local part = rec and type(rec.e) == "table" and rawget(rec.e, "p") or nil
 	if typeof(part) ~= "Instance" then
@@ -8664,9 +10617,10 @@ local BINDINGS = {
 			Move.crouchKey()
 		end
 	end },
-	{ "EB_Run", "Run", Enum.KeyCode.ButtonL3, function(state)
+	{ "EB_Run", "Shift", { Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonL3 }, function(state)
 		if state == Enum.UserInputState.Begin then
 			runToggle = not runToggle
+			U.K.say(runToggle and "Running" or "Walking", "info", 1)
 		end
 	end },
 	{ "EB_BallSlam", "R", Enum.KeyCode.R, function(state)
@@ -8696,7 +10650,7 @@ U.add(function()
 	m.ModuleType = "MOVESET"
 	m.Name = TITLE
 	m.InternalName = "ENERGYBLADE"
-	m.Description = "Lolbitter's Energy Blade, all on your side.\n1 - Hold or put away the blade\nM1 - Slash combo\nF - Parry\nX - Flourish\nG - Glory Kill\nT - Finish\nQ - Stomp\nR - Ball Slam\nY (hold) - Ball Shot\nB (hold) - Thunder Strikes\nV (hold) - Zig Zag\nE - Dash\nShift - Run\nC - Crouch, or slide while running"
+	m.Description = "Lolbitter's Energy Blade, all on your side.\n1 - Blade\nM1 - Slash combo\nF - Parry\nX - Flourish\nG - Glory Kill\nT - Finish\nQ - Stomp\nR - Ball Slam\nY - Ball Shot\nB - Thunder Strikes\nV - Zig Zag\nE - Dash\nShift - Run\nC - Crouch\nHold Y, B or V, or tap once to start and tap again to let go. Shift turns running on and off. C while running slides."
 	m.Assets = {}
 	m.Config = function(parent)
 		Util_CreateSwitch(parent, "Sounds", Settings.Sounds).Changed:Connect(function(val)
@@ -8712,17 +10666,33 @@ U.add(function()
 		Util_CreateSwitch(parent, "Screen effects", Settings.ScreenShake).Changed:Connect(function(val)
 			Settings.ScreenShake = val
 		end)
+		Util_CreateSwitch(parent, "Blood and shock on hits", Settings.Gore).Changed:Connect(function(val)
+			Settings.Gore = val
+		end)
+		Util_CreateSwitch(parent, "Execution camera", Settings.ExecutionCamera).Changed:Connect(function(val)
+			Settings.ExecutionCamera = val
+		end)
+		Util_CreateSwitch(parent, "Lighter effects", Settings.Lighter).Changed:Connect(function(val)
+			Settings.Lighter = val
+			Blade.applyLighter()
+		end)
 	end
 	m.LoadConfig = function(save)
 		Settings.Sounds = not save.Muted
 		Settings.HitboxVisual = save.NoHitbox ~= true
 		Settings.RealBlade = save.HideBlade ~= true
 		Settings.ScreenShake = save.NoShake ~= true
+		Settings.Gore = save.NoGore ~= true
+		Settings.ExecutionCamera = save.NoExecCam ~= true
+		if save.Lighter ~= nil then
+			Settings.Lighter = save.Lighter == true
+		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, NoHitbox = not Settings.HitboxVisual, HideBlade = not Settings.RealBlade, NoShake = not Settings.ScreenShake }
+		return { Muted = not Settings.Sounds, NoHitbox = not Settings.HitboxVisual, HideBlade = not Settings.RealBlade, NoShake = not Settings.ScreenShake, Lighter = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
+		Blade.applyLighter()
 		if not Blade.start() then
 			U.K.say("The Energy Blade couldn't be built", "error", 5)
 			return
@@ -8733,7 +10703,7 @@ U.add(function()
 			local fn = b[4]
 			ContextActions:BindAction(b[1], function(_, state)
 				fn(state)
-			end, true, b[3])
+			end, true, table.unpack(typeof(b[3]) == "table" and b[3] or { b[3] }))
 			ContextActions:SetTitle(b[1], b[2])
 			ContextActions:SetPosition(b[1], UDim2.new(1, -130 - ((i - 1) % 5) * 50, 1, -130 - math.floor((i - 1) / 5) * 50))
 		end
@@ -8761,7 +10731,7 @@ U.add(function()
 		if not hum or not root then
 			return
 		end
-		Move.sprint = shiftDown() or runToggle
+		Move.sprint = runToggle
 		if holding and Blade.equipped then
 			Blade.slash()
 		end

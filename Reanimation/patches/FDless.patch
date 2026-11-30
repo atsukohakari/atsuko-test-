@@ -263,7 +263,7 @@
 -	local ctrlclicktp=ctrltp --makes you teleport where u point ur mouse cursor at when click and hold ctrl down
 -	--local invisible = false --moves your parts underground so you are not visible by pressing "i"
 +	local novoid=true
-+	local antivoid=true
++	local antivoid=false
 +	local speedlimit=3000
 +	local retVelTime=0.51
 +	local walkSpeed=16

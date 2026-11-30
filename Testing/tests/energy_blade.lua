@@ -403,6 +403,17 @@ do
 	T.eq(U.Blade.frozen, 0, "glory kill and finish let you move again")
 	T.eq(dummyHum.Health, before, "and never touch the dummy")
 
+	frames(w, "walk", 40, Vector3.new(0, 0, -14))
+	local walkTrack = U.Blade.anim.Tracks["Move.Walk"]
+	T.ok(walkTrack ~= nil and walkTrack.IsPlaying, "walking plays the walk animation")
+	key(Enum.KeyCode.LeftShift)
+	frames(w, "walk", 5, Vector3.new(0, 0, -14))
+	T.eq(U.Move.sprint, true, "Shift turns running on")
+	key(Enum.KeyCode.LeftShift)
+	frames(w, "idle", 5)
+	T.eq(U.Move.sprint, false, "and off again")
+	frames(w, "idle", 30)
+
 	key(Enum.KeyCode.E)
 	frames(w, "idle", 10)
 	T.ok(U.Move.dash ~= nil, "E dashes")
@@ -422,6 +433,15 @@ do
 	frames(w, "idle", 400)
 	T.eq(attr("CWEBSkillBusy"), nil, "Ball Shot fires and ends")
 	noWarns("Ball Shot")
+
+	frames(w, "idle", 660)
+	key(Enum.KeyCode.Y)
+	frames(w, "idle", 90)
+	T.eq(attr("CWEBSkillBusy"), true, "a tap on Y starts charging Ball Shot")
+	key(Enum.KeyCode.Y)
+	frames(w, "idle", 400)
+	T.eq(attr("CWEBSkillBusy"), nil, "and a second tap fires it")
+	noWarns("Ball Shot by tapping")
 
 	frames(w, "idle", 660)
 	hold(Enum.KeyCode.B, 2, w)

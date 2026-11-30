@@ -305,7 +305,7 @@ T.section("fd_mode_model: the functions from the newer FDless")
 for _, name in ipairs({ "setShiftlock", "getShiftlock", "setInputBlocker", "setAntivoid", "getAntivoid", "setCamZoom", "getCamZoom", "setCamOverride" }) do
 	T.ok(string.find(fd, "\t\t" .. name .. "=", 1, true) ~= nil, name .. " is in the table FDless returns")
 end
-T.ok(string.find(fd, "local antivoid=true", 1, true) ~= nil, "antivoid starts on, like the newer FDless")
+T.ok(string.find(fd, "local antivoid=false", 1, true) ~= nil, "antivoid starts off, so the body always falls when it finds no ground")
 T.ok(string.find(fd, "local camOverride=nil", 1, true) ~= nil)
 T.ok(string.find(fd, "local ok,ncf=pcall(camOverride,camcf)", 1, true) ~= nil, "the camera override runs in a pcall")
 T.ok(string.find(fd, "if inputBlocker and inputBlocker(inputObject) then", 1, true) ~= nil, "a blocked touch is ignored")
