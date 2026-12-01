@@ -120,6 +120,7 @@ for _, header in ipairs({
 	"function Repo.manifestModule()",
 	"function Repo.useManifest(body)",
 	"function Repo.loadManifest(cacheOnly)",
+	"function Repo.withManifest(list)",
 	"function Repo.set(list)",
 	"function Repo.loadCache()",
 	"function Core.validSource(b)",
@@ -161,6 +162,13 @@ local function listOf(paths)
 		list[#list + 1] = Core.makeEntry(path, 100)
 	end
 	return list
+end
+
+local LISTED = 0
+for path in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
+	if Repo.isScript(path) then
+		LISTED += 1
+	end
 end
 
 T.section("repo_manifest: the shipped manifest")
@@ -295,12 +303,39 @@ disk[Core.LIST_CACHE] = '{"key":"atsukohakari/atsuko-test-@main","list":['
 net.offline = true
 T.eq(Repo.loadCache(), true)
 T.eq(Repo.state, "cached")
-T.eq(#Repo.entries, 2, "only the two real scripts are listed")
+T.eq(#Repo.entries, LISTED, "the real scripts and the ones the manifest lists, nothing from the hidden folders")
 T.eq(Repo.byPath[REAL].name, "Neptunian V", "the first paint already has the manifest name")
 T.eq(Repo.byPath["Reanimation/Hat/FDless.lua"], nil)
 T.eq(Repo.byPath["Alignment/alignment.lua"], nil)
 disk[Core.LIST_CACHE] = '{"key":"someone/else@main","list":[]}'
 T.eq(Repo.loadCache(), false, "a list saved for another source is ignored")
+
+T.section("repo_manifest: a stale file list still shows every script the manifest lists")
+fresh()
+ok = Repo.loadManifest(false)
+T.eq(ok, true)
+Repo.set(Repo.withManifest(listOf({ REAL })))
+local blade = Repo.byPath["Scripts/Hat/EnergyBlade.lua"]
+T.ok(blade ~= nil, "Energy Blade shows up even when the file list came from an old copy of the repo")
+T.eq(blade and blade.name, "Energy Blade")
+T.eq(blade and blade.kind, "hat", "on the Hat tab")
+T.eq(blade and blade.category, "Hat")
+T.eq(#Repo.entries, LISTED, "every script the manifest lists is there once")
+T.eq(Repo.byPath["Scripts/_unlisted/TheSniper.lua"], nil, "an unlisted script stays hidden")
+local seen = {}
+local twice = 0
+for _, e in ipairs(Repo.entries) do
+	if seen[e.path] then
+		twice += 1
+	end
+	seen[e.path] = true
+end
+T.eq(twice, 0, "no script is listed twice")
+T.eq(Repo.byPath[REAL].size, 100, "a file the list had keeps its size")
+Origin.root = "Atsuko Hub"
+Repo.set(Repo.withManifest(listOf({ REAL })))
+T.eq(#Repo.entries, 1, "running from your own folder lists only what is in your folder")
+Origin.root = nil
 
 T.section("repo_manifest: a bad manifest never breaks the list")
 fresh()

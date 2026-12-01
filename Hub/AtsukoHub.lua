@@ -4585,6 +4585,18 @@ function Repo.loadManifest(cacheOnly)
 	return ok, info
 end
 
+function Repo.withManifest(list)
+	if Origin.root or type(Repo.manifest) ~= "table" then return list end
+	local have = {}
+	for _, e in ipairs(list) do have[e.path] = true end
+	for path in pairs(Repo.manifest) do
+		if not have[path] and Repo.isScript(path) then
+			list[#list + 1] = Core.makeEntry(path, 0)
+		end
+	end
+	return list
+end
+
 function Repo.set(list)
 	local mod = Repo.manifestModule()
 	if mod then mod.apply(list, Repo.manifest) end
@@ -4733,7 +4745,7 @@ function Repo.loadCache()
 			list[#list + 1] = Core.makeEntry(it.path, it.size)
 		end
 	end
-	Repo.set(list)
+	Repo.set(Repo.withManifest(list))
 	Repo.state = "cached"
 	if type(data.login) == "table" then Repo.setLogin(data.login) end
 	return true
@@ -4761,7 +4773,7 @@ function Repo.refresh(manual)
 			if not HUB.alive then return end
 			local before = Repo.byPath
 			local had = next(before) ~= nil
-			Repo.set(list)
+			Repo.set(Repo.withManifest(list))
 			Repo.state = "ready"
 			Repo.err = nil
 			Repo.syncedAt = os.clock()
