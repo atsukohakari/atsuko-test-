@@ -1933,6 +1933,7 @@ function Uhh.new(cfg)
 		pcall(function()
 			root.RotVelocity = ZERO
 		end)
+		st.drive = nil
 		local ok, err = pcall(mod.Update, dt, F)
 		if not ok and err ~= lastErr then
 			lastErr = err
@@ -1968,8 +1969,10 @@ function Uhh.new(cfg)
 		if dv.Magnitude > 1e-3 then
 			st.extra += dv
 		end
-		if ground then
+		if ground and not st.drive then
 			st.extra = V3(st.extra.X * math.exp(-10 * dt), math.max(st.extra.Y, 0), st.extra.Z * math.exp(-10 * dt))
+		elseif ground then
+			st.extra = V3(st.extra.X, math.max(st.extra.Y, 0), st.extra.Z)
 		end
 		if st.extra.Magnitude > 500 then
 			st.extra = st.extra.Unit * 500

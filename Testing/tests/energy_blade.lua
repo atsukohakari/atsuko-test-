@@ -979,6 +979,126 @@ do
 	T.ok(math.abs(api.hip or 0) < 1e-3, "stopping puts the hip height back")
 end
 
+T.section("energy_blade: the slide works like the original, with speed from the run, camera steering, slopes, air and walls")
+do
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 90)
+	local U = genv.AtsukoEnergyBlade
+	local api, Move = w.api, U.Move
+	local cam = workspace.CurrentCamera
+	cam.CFrame = CFrame.Angles(0, math.pi, 0)
+	local fov0 = cam.FieldOfView
+	local function flat(v)
+		return Vector3.new(v.X, 0, v.Z)
+	end
+	local look0 = flat(cam.CFrame.LookVector).Unit
+	local fwd = look0 * 24
+	key(Enum.KeyCode.LeftShift)
+	frames(w, "walk", 30, fwd)
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 1, fwd)
+	local s = Move.slide
+	T.ok(s ~= nil, "C after a long run slides")
+	T.ok(s ~= nil and s.speed > 44 and s.speed <= 50, "at the original's full start speed of 50: " .. tostring(s and s.speed))
+	T.eq(api.ws, Move.SlideWalk, "your own walking eases to a crawl so a phone's stick still steers")
+	local e = flat(U.state.extra)
+	T.ok(e.Magnitude > 40 and e.Unit:Dot(look0) > 0.99, "it carries you where the camera looks at full speed, with no ground drag: " .. tostring(e))
+	T.eq(s and s.lines, true, "speed lines show above 42")
+	frames(w, "walk", 4, fwd)
+	T.ok(cam.FieldOfView > fov0 + 5, "and the view widens with the speed: " .. tostring(cam.FieldOfView - fov0))
+
+	cam.CFrame = CFrame.Angles(0, math.rad(90), 0)
+	local look = flat(cam.CFrame.LookVector).Unit
+	frames(w, "walk", 2, look * 24)
+	e = flat(U.state.extra)
+	T.ok(Move.slide ~= nil and e.Unit:Dot(look) > 0.99, "turning the camera steers the slide: " .. tostring(e))
+	local before = Move.slide and Move.slide.speed or 0
+	frames(w, "fall", 3, look * 24)
+	T.ok(Move.slide ~= nil, "going off a ledge mid slide keeps sliding like the original")
+	T.ok(Move.slide ~= nil and Move.slide.speed < before, "and it slows down as it goes")
+	frames(w, "walk", 1, look * 24)
+	local sp = Move.slide and Move.slide.speed or 0
+	local rootCF = api.cframes[api.V.HumanoidRootPart]
+	api.cframes[api.V.HumanoidRootPart] = rootCF - Vector3.new(0, 2, 0)
+	frames(w, "walk", 1, look * 24)
+	T.ok(Move.slide ~= nil and Move.slide.speed > sp, "going downhill speeds it up: " .. tostring(sp) .. " to " .. tostring(Move.slide and Move.slide.speed))
+	T.ok(Move.slide ~= nil and Move.slide.speed <= 50, "but never past the start speed")
+
+	local wall = Instance.new("Part")
+	wall.Name = "SlideWall"
+	wall.CanCollide = true
+	wall.Parent = workspace
+	local realRay = workspace.Raycast
+	local wallNormal = nil
+	workspace.Raycast = function(self, origin, dir, params)
+		if wallNormal and math.abs(dir.Y) < 1e-6 and dir.Magnitude > 2.9 and dir.Magnitude < 3.1 and dir.Unit:Dot(look) > 0.99 then
+			return { Position = origin + dir * 0.5, Normal = wallNormal, Instance = wall, Distance = dir.Magnitude * 0.5, Material = Enum.Material.Plastic }
+		end
+		return realRay(self, origin, dir, params)
+	end
+	wallNormal = look:Cross(Vector3.new(0, 1, 0)).Unit
+	frames(w, "walk", 2, look * 24)
+	T.ok(Move.slide ~= nil, "a wall you only brush along does not stop it")
+	wallNormal = -look
+	frames(w, "walk", 1, look * 24)
+	T.eq(Move.slide, nil, "a wall right ahead stops the slide like the original")
+	T.eq(Move.Parkour.hang, nil, "without grabbing it as a ledge")
+	wallNormal = nil
+	workspace.Raycast = realRay
+	wall:Destroy()
+	T.ok(api.ws ~= Move.SlideWalk, "your walking speed comes back")
+	frames(w, "walk", 2, look * 24)
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 1, look * 24)
+	T.eq(Move.slide, nil, "a second slide waits for the original's one second")
+	frames(w, "walk", 30, look * 24)
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 1, look * 24)
+	T.ok(Move.slide ~= nil, "then slides again")
+	frames(w, "walk", 2, -look * 24)
+	T.eq(Move.slide, nil, "pulling back the other way ends it")
+	frames(w, "walk", 20, Vector3.new())
+	T.ok(math.abs(cam.FieldOfView - fov0) < 0.05, "the view eases back after: " .. tostring(cam.FieldOfView - fov0))
+
+	frames(w, "walk", 32, look * 24)
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 2, look * 24)
+	T.ok(Move.slide ~= nil, "sliding again")
+	frames(w, "walk", 2, Vector3.new())
+	T.eq(Move.slide, nil, "letting go of the stick ends it")
+
+	U.Blade.Settings.NoCooldown = true
+	frames(w, "walk", 2, look * 24)
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 1, look * 24)
+	T.ok(Move.slide ~= nil, "with no cooldown it slides again right away")
+	U.Blade.swinging = true
+	frames(w, "walk", 1, look * 24)
+	U.Blade.swinging = false
+	T.eq(Move.slide, nil, "a swing ends the slide like the original")
+	frames(w, "walk", 1, look * 24)
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 1, look * 24)
+	T.ok(Move.slide ~= nil, "C slides")
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 1, look * 24)
+	T.eq(Move.slide, nil, "and C again lets go")
+	frames(w, "fall", 2, look * 24)
+	key(Enum.KeyCode.C)
+	frames(w, "fall", 1, look * 24)
+	T.ok(Move.slide ~= nil, "a slide can start in the air like the original")
+	T.ok(attr("CWEBSlideAir") ~= nil, "and marks it as an air slide")
+	frames(w, "walk", 4, look * 24)
+	T.ok(cam.FieldOfView > fov0 + 1, "the view is wide")
+	U.Blade.Settings.NoCooldown = false
+	local model = U.model
+	stopAll(w)
+	T.ok(math.abs(cam.FieldOfView - fov0) < 0.05, "turning it off mid slide puts the view back: " .. tostring(cam.FieldOfView - fov0))
+	T.eq(model and model:GetAttribute("CWEBSlideAir"), nil, "and clears the slide marks")
+	noWarns("the original slide")
+	cam.CFrame = CFrame.new()
+end
+
 T.section("energy_blade: slashing into walls and floors with a real material stays smooth")
 do
 	local touch, keys = UIS.TouchEnabled, UIS.KeyboardEnabled

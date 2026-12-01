@@ -7679,6 +7679,9 @@ local function fovKick(amount)
 	if not camera or not Settings.ScreenShake then
 		return
 	end
+	if Blade.dropSlideFov then
+		Blade.dropSlideFov()
+	end
 	fovBase = fovBase or camera.FieldOfView
 	camera.FieldOfView = fovBase + amount
 	local tween = TweenService:Create(camera, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = fovBase })
@@ -10595,8 +10598,23 @@ local Move = {
 	DashMultiplier = 2.75,
 	DashCooldown = 3,
 	DashFov = 7.7,
-	SlideSeconds = 1,
-	SlideBoost = 1.6,
+	SlideStartSpeed = 50,
+	SlideDeceleration = 40,
+	SlideSlopeBoost = 5,
+	SlideMinSpeed = 5,
+	SlideCooldown = 1,
+	SlideWalk = 1,
+	SlideFovBase = 70,
+	SlideFovExtra = 0.33,
+	SlideFovSpeed = 24,
+	SlideWallDistance = 3,
+	SlideLinesSpeed = 42,
+	runStartedAt = 0,
+	lastDashAt = -1000,
+	slideEndedAt = -1000,
+	slideFov = 0,
+	slideFovV = 0,
+	slideFovT = 0,
 	JumpPower = 50,
 	sprint = false,
 	crouch = false,
@@ -10660,6 +10678,29 @@ function Move.hipStep(dt)
 	end
 	Move.applyHip(Move.hipCrouch + Move.hipSlide)
 end
+
+function Move.fovStep(dt)
+	if Move.slideFov ~= 0 or Move.slideFovV ~= 0 or Move.slideFovT ~= 0 then
+		local before = Move.slideFov
+		Move.slideFov, Move.slideFovV = springStep(Move.slideFov, Move.slideFovV, Move.slideFovT, Move.SlideFovSpeed, math.min(dt, 0.05))
+		if Move.slideFovT == 0 and math.abs(Move.slideFov) < 0.01 and math.abs(Move.slideFovV) < 0.01 then
+			Move.slideFov, Move.slideFovV = 0, 0
+		end
+		local camera = workspace.CurrentCamera
+		if camera then
+			camera.FieldOfView += Move.slideFov - before
+		end
+	end
+end
+
+function Move.dropSlideFov()
+	local camera = workspace.CurrentCamera
+	if camera and Move.slideFov ~= 0 then
+		camera.FieldOfView -= Move.slideFov
+	end
+	Move.slideFov, Move.slideFovV, Move.slideFovT = 0, 0, 0
+end
+Blade.dropSlideFov = Move.dropSlideFov
 
 local LOCO = { "Move.Idle", "Move.Walk", "Move.Sprint", "Move.Jump", "Move.Falling", "Move.CrouchedIdle", "Move.CrouchedWalk", "Move.Sliding", "Move.ParkourIdle", "Move.ParkourLeft", "Move.ParkourRight" }
 
@@ -10745,6 +10786,7 @@ function Move.startDash()
 		name = rel.X > 0 and "Move.RDash" or "Move.LDash"
 	end
 	Move.dashReadyAt = os.clock() + (Settings.NoCooldown and 0 or Move.DashCooldown)
+	Move.lastDashAt = os.clock()
 	local speed = (Move.sprint and Move.RunSpeed or Move.WalkSpeed) * Move.DashMultiplier
 	Move.dash = { dir = dir, speed = speed, started = os.clock() }
 	Blade.dashing = true
@@ -10764,39 +10806,180 @@ local function stopSlide()
 		return
 	end
 	Move.slide = nil
+	Move.slideEndedAt = os.clock()
+	Move.slideFovT = 0
 	Blade.sliding = false
 	if U.state and U.state.extra then
 		U.state.extra = Vector3.new(0, math.min(U.state.extra.Y, 0), 0)
 	end
 	U.model:SetAttribute("CWSliding", nil)
+	U.model:SetAttribute("CWEBSlideAir", nil)
 	if s.sound then
-		s.sound:Destroy()
+		local fading = s.sound
+		s.sound = nil
+		pcall(function()
+			TweenService:Create(fading, TweenInfo.new(0.2, Enum.EasingStyle.Linear), { Volume = 0 }):Play()
+		end)
+		task.delay(0.2, function()
+			fading:Destroy()
+		end)
 	end
-	if EBSlideLines then
+	if s.lines and EBSlideLines then
 		EBSlideLines:Fire(U.model, false)
 	end
+end
+Move.stopSlide = stopSlide
+
+function Move.flatLook()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return nil
+	end
+	local look = camera.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.001 then
+		return nil
+	end
+	return flat.Unit
+end
+
+function Move.intent()
+	local dir = U.state and U.state.dir
+	if not dir then
+		return nil
+	end
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	return flat.Magnitude > 0.1 and flat.Unit or nil
+end
+
+function Move.backwards()
+	local look, move = Move.flatLook(), Move.intent()
+	return look ~= nil and move ~= nil and move:Dot(look) <= -0.75
+end
+
+function Move.slideBlocked()
+	if Blade.frozen > 0 or Blade.hiddenBody then
+		return true
+	end
+	for _, name in ipairs({ "CWEBSkillBusy", "CWRagdolled", "CWExecuting", "CWBodyFrozen", "CWDowned", "CWParried", "CWAfterParryStunned", "CWParrying" }) do
+		local v = U.model:GetAttribute(name)
+		if v ~= nil and v ~= false then
+			return true
+		end
+	end
+	local P = Move.Parkour
+	return P ~= nil and (P.hang ~= nil or P.pull ~= nil)
+end
+
+function Move.canSlide()
+	if Move.slide or not Move.sprint or not Move.intent() then
+		return false
+	end
+	if os.clock() - Move.slideEndedAt < (Settings.NoCooldown and 0 or Move.SlideCooldown) then
+		return false
+	end
+	return not Move.slideBlocked() and not Move.backwards()
+end
+
+function Move.slidePower()
+	local now = os.clock()
+	return math.clamp((now - Move.runStartedAt) * 2 + math.max(1 - (now - Move.lastDashAt), 0), 0.25, 1)
+end
+
+function Move.startSlide()
+	local root = U.parts.HumanoidRootPart
+	local first = Move.flatLook()
+	if not root or not first or not Move.canSlide() then
+		return false
+	end
+	local ws = tonumber(U.hum and U.hum.WalkSpeed) or Move.RunSpeed
+	local top = math.min(ws / Move.WalkSpeed, 1) * Move.SlideStartSpeed
+	if Move.dash then
+		Move.dash = nil
+		Blade.dashing = false
+	end
+	Move.crouch = false
+	Move.slide = { dir = first, speed = math.min(Move.SlideStartSpeed * Move.slidePower(), top), top = top, lastY = root.CFrame.Position.Y, started = os.clock(), lines = false, swinging = Blade.swinging == true, params = Blade.rayParams() }
+	Move.slide.params.RespectCanCollide = true
+	Blade.sliding = true
+	U.model:SetAttribute("CWSliding", true)
+	if not Move.ground then
+		U.model:SetAttribute("CWEBSlideAir", os.clock())
+	end
+	Blade.markActive()
+	local sound = Blade.playSound(generalSound("SlidingLoopedSound"), root, true)
+	if sound then
+		sound.Volume = 0
+		Move.slide.sound = sound
+	end
+	return true
+end
+
+function Move.slideStep(dt, onground, root)
+	local s = Move.slide
+	if not s then
+		return
+	end
+	local swung = Blade.swinging == true and not s.swinging
+	s.swinging = Blade.swinging == true
+	if swung or not root.Parent or Move.slideBlocked() or not Move.intent() or Move.backwards() then
+		stopSlide()
+		return
+	end
+	local at = root.CFrame.Position
+	local y = at.Y
+	local dropped = y - s.lastY
+	s.lastY = y
+	s.speed = math.min(s.speed + math.abs(math.min(dropped, 0)) * Move.SlideSlopeBoost - dt * Move.SlideDeceleration, s.top)
+	if s.speed <= Move.SlideMinSpeed then
+		stopSlide()
+		return
+	end
+	local dir = Move.flatLook()
+	if not dir then
+		return
+	end
+	s.dir = dir
+	local v = dir * s.speed
+	U.state.extra = Vector3.new(v.X, U.state.extra.Y, v.Z)
+	local fast = s.speed >= Move.SlideLinesSpeed
+	if fast ~= s.lines then
+		s.lines = fast
+		if EBSlideLines then
+			EBSlideLines:Fire(U.model, fast)
+		end
+	end
+	if s.sound then
+		if not onground then
+			if s.sound.IsPlaying then
+				s.sound:Pause()
+			end
+		else
+			s.sound.Volume = math.clamp(s.speed / 5, 0, 8)
+			if not s.sound.IsPlaying then
+				s.sound:Resume()
+			end
+		end
+	end
+	for _, height in ipairs({ 0, -1.2 }) do
+		local hit = workspace:Raycast(at + Vector3.new(0, height, 0), dir * Move.SlideWallDistance, s.params)
+		if hit and hit.Instance ~= workspace.Terrain and hit.Instance.CanCollide and math.abs(hit.Normal.Y) < 0.75 and hit.Normal:Dot(dir) < -0.5 then
+			stopSlide()
+			return
+		end
+	end
+	Move.slideFovT = Settings.ScreenShake and Move.SlideFovBase * Move.SlideFovExtra * (s.speed / Move.SlideStartSpeed) or 0
 end
 
 function Move.crouchKey()
 	if Blade.frozen > 0 or U.model:GetAttribute("CWEBSkillBusy") == true then
 		return
 	end
-	local flat = U.state.move or Vector3.zero
-	if Move.sprint and Move.ground and flat.Magnitude > 4 and not Move.slide then
-		local root = U.parts.HumanoidRootPart
-		local dir = flat.Unit
-		Move.slide = { dir = dir, speed = Move.RunSpeed * Move.SlideBoost, started = os.clock() }
-		Blade.sliding = true
-		U.model:SetAttribute("CWSliding", true)
-		Blade.markActive()
-		Move.slide.sound = Blade.playSound(generalSound("SlidingLoopedSound"), root, true)
-		if EBSlideLines then
-			EBSlideLines:Fire(U.model, true)
-		end
-		return
-	end
 	if Move.slide then
 		stopSlide()
+		return
+	end
+	if Move.startSlide() then
 		return
 	end
 	if Move.parkourDrop and Move.parkourDrop() then
@@ -10806,6 +10989,7 @@ function Move.crouchKey()
 end
 
 function Move.update(dt, hum, root)
+	Move.fovStep(dt)
 	if Move.parkourStep and Move.parkourStep(dt, hum) then
 		return
 	end
@@ -10830,16 +11014,7 @@ function Move.update(dt, hum, root)
 		Move.airTime = 0
 	end
 	Move.ground = onground
-	if Move.slide then
-		local s = Move.slide
-		local age = os.clock() - s.started
-		if age >= Move.SlideSeconds or not onground or Blade.frozen > 0 then
-			stopSlide()
-		else
-			local v = s.dir * s.speed * (1 - age / Move.SlideSeconds * 0.6)
-			U.state.extra = Vector3.new(v.X, U.state.extra.Y, v.Z)
-		end
-	end
+	Move.slideStep(dt, onground, root)
 	if Move.dash then
 		local d = Move.dash
 		local age = os.clock() - d.started
@@ -10871,7 +11046,7 @@ function Move.update(dt, hum, root)
 		walk = 0
 	end
 	if Move.slide then
-		walk = 0
+		walk = Move.SlideWalk
 	end
 	hum.WalkSpeed = walk
 	local climbed = Move.Parkour and os.clock() < Move.Parkour.jumpAllowedAt
@@ -10901,6 +11076,7 @@ function Move.update(dt, hum, root)
 		playLoco("Move.Idle")
 	end
 	local driving = Move.dash or Move.slide or (EBSkills and EBSkills.moving and EBSkills.moving())
+	U.state.drive = driving and true or nil
 	if not driving and U.state.extra then
 		local e = U.state.extra
 		local k = onground and 1 or math.exp(-6 * dt)
@@ -11684,6 +11860,9 @@ U.add(function()
 		if not hum or not root then
 			return
 		end
+		if runToggle and not Move.sprint then
+			Move.runStartedAt = os.clock()
+		end
 		Move.sprint = runToggle
 		if holding and Blade.equipped then
 			Blade.slash()
@@ -11716,6 +11895,7 @@ U.add(function()
 			EBSkills.stop()
 		end
 		stopSlide()
+		Move.dropSlideFov()
 		if hiddenHat then
 			showHat(hiddenHat, true)
 			hiddenHat = nil
