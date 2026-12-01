@@ -311,3 +311,58 @@ T.ok(string.find(fd, "local ok,ncf=pcall(camOverride,camcf)", 1, true) ~= nil, "
 T.ok(string.find(fd, "if inputBlocker and inputBlocker(inputObject) then", 1, true) ~= nil, "a blocked touch is ignored")
 T.ok(string.find(fd, "if b or (inputBlocker and inputBlocker(a)) then return end", 1, true) ~= nil, "a blocked input does not move the camera")
 T.ok(string.find(fd, "AtsukoScriptAligns", 1, true) ~= nil, "the running script's own hat list is read")
+
+T.section("fd_mode_model: walls block FDless walking")
+if not (Vector3 and Vector3.new) then
+	loadmodule("Testing/mocks/rbx_world.lua").install({})
+end
+if not (CFrame and CFrame.new) then
+	CFrame = loadmodule("Testing/mocks/cframe_math.lua").make(Vector3)
+end
+T.eq(select(2, string.gsub(fd, "pos=pos%+wallMove%(pos,xzvel%*delta%)", "")), 7, "every walking move goes through wallMove")
+T.eq(select(2, string.gsub(fd, "pos=pos%+xzvel%*delta", "")), 0, "and none walks straight through")
+for _, name in ipairs({ "wallMove", "setWallCollide", "getWallCollide" }) do
+	T.ok(string.find(fd, "\t\t" .. name .. "=", 1, true) ~= nil, name .. " is in the table FDless returns")
+end
+do
+	local a = string.find(fd, "\tlocal wallcollide=true\n", 1, true)
+	local b = a and string.find(fd, "\t\treturn moved\n\tend\n", a, true)
+	T.ok(a ~= nil and b ~= nil, "found the wall code")
+	if a and b then
+		local body = string.sub(fd, a, b + #"\t\treturn moved\n\tend\n" - 1)
+		local hits = 0
+		local env = {
+			v3 = Vector3.new,
+			v3_0 = Vector3.new(0, 0, 0),
+			vmagnitude = function(v)
+				return v.Magnitude
+			end,
+			cf = CFrame.new,
+			raycastparams = {},
+			ws = { Blockcast = function(_, cframe, size, dir)
+				local x = cframe.Position.X + size.X / 2
+				if dir.X <= 0 or x + dir.X < 3 then
+					return nil
+				end
+				hits += 1
+				local t = (3 - x) / dir.X
+				return { Distance = dir.Magnitude * t, Normal = Vector3.new(-1, 0, 0), Position = cframe.Position + dir * t }
+			end },
+		}
+		local prelude = "local E = ...\nlocal v3, v3_0, vmagnitude, cf, raycastparams, ws = E.v3, E.v3_0, E.vmagnitude, E.cf, E.raycastparams, E.ws\n"
+		local fn, err = loadstring(prelude .. body .. "\nreturn wallMove, function(b) wallcollide = b end", "=wallMove")
+		T.ok(fn ~= nil, "it compiles: " .. tostring(err))
+		if fn then
+			local wallMove, setCollide = fn(env)
+			local moved = wallMove(Vector3.new(0, 3, 0), Vector3.new(5, 0, 2))
+			T.ok(hits >= 1, "walking into a wall finds it")
+			T.ok(moved.X < 2.3 and moved.X > 2, "you stop at the wall instead of passing through: " .. tostring(moved.X))
+			T.ok(math.abs(moved.Z - 2) < 1e-6, "and slide along it")
+			local free = wallMove(Vector3.new(0, 3, 0), Vector3.new(-5, 0, 2))
+			T.ok(math.abs(free.X + 5) < 1e-6 and math.abs(free.Z - 2) < 1e-6, "walking away from it is free")
+			setCollide(false)
+			local ghost = wallMove(Vector3.new(0, 3, 0), Vector3.new(5, 0, 0))
+			T.ok(math.abs(ghost.X - 5) < 1e-6, "and walls can be switched off for scripts that need it")
+		end
+	end
+end

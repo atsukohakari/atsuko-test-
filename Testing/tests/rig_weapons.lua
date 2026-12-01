@@ -269,6 +269,22 @@ do
 		T.eq(G.AtsukoFreeWeapons(), 1, "the head hat as a weapon")
 		T.eq(fd.rigHat(by["1110"][1]), nil, "leaves the head")
 		T.eq(G.AtsukoRigHats({ mesh = "1110" }), false)
+		local realBlock = workspace.Blockcast
+		workspace.Blockcast = function(_, cframe, size, dir)
+			local x = cframe.Position.X + size.X / 2
+			if dir.X <= 0 or x + dir.X < 3 then
+				return nil
+			end
+			local t = (3 - x) / dir.X
+			return { Distance = dir.Magnitude * t, Normal = Vector3.new(-1, 0, 0), Position = cframe.Position + dir * t }
+		end
+		local moved = fd.wallMove(Vector3.new(0, 3, 0), Vector3.new(5, 0, 2))
+		T.ok(moved.X < 2.3 and moved.X > 2 and math.abs(moved.Z - 2) < 1e-6, "the rig stops at a wall and slides along it instead of walking through: " .. tostring(moved))
+		T.eq(fd.getWallCollide(), true, "walls are solid by default")
+		fd.setWallCollide(false)
+		T.ok(math.abs(fd.wallMove(Vector3.new(0, 3, 0), Vector3.new(5, 0, 0)).X - 5) < 1e-6, "and can be switched off")
+		fd.setWallCollide(true)
+		workspace.Blockcast = realBlock
 		local fx = Instance.new("Folder")
 		fx.Name = "ScriptEffects"
 		fx.Parent = workspace

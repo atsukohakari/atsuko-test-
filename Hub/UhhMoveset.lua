@@ -1977,7 +1977,18 @@ function Uhh.new(cfg)
 			st.extra = ZERO
 		end
 		if st.extra ~= ZERO then
-			nextCF = (nextCF or base) + st.extra * dt
+			local stepMove = st.extra * dt
+			local flat = V3(stepMove.X, 0, stepMove.Z)
+			if flat.Magnitude > 1e-4 and type(fd.wallMove) == "function" then
+				local okW, moved = pcall(fd.wallMove, (nextCF or base).Position, flat)
+				if okW and typeof(moved) == "Vector3" then
+					if moved.Magnitude < flat.Magnitude - 1e-3 then
+						st.extra = V3(moved.X / dt, st.extra.Y, moved.Z / dt)
+					end
+					stepMove = V3(moved.X, stepMove.Y, moved.Z)
+				end
+			end
+			nextCF = (nextCF or base) + stepMove
 		end
 		if nextCF and type(fd.setCfr) == "function" then
 			pcall(fd.setCfr, nextCF)

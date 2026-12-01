@@ -840,6 +840,21 @@ do
 	frames(w, "idle", 20)
 	T.ok(math.abs(api.hip or 0) < 0.01, "and up again after")
 
+	api.wallMove = function(p, d)
+		if d.Z < 0 and p.Z + d.Z < -3.2 then
+			return Vector3.new(d.X, d.Y, math.min(0, -3.2 - p.Z))
+		end
+		return d
+	end
+	api.cframes[api.V.HumanoidRootPart] = CFrame.new(0, 3, 0)
+	frames(w, "idle", 30)
+	key(Enum.KeyCode.E)
+	frames(w, "idle", 30)
+	local afterDash = api.cframes[api.V.HumanoidRootPart].Position
+	T.ok(afterDash.Z >= -3.25 and afterDash.Z <= -2.5, "a dash runs up to a wall and stops there instead of going through it: " .. tostring(afterDash.Z))
+	api.wallMove = nil
+	frames(w, "idle", 60)
+
 	local ledgePart = Instance.new("Part")
 	ledgePart.Name = "Ledge"
 	ledgePart.CanCollide = true

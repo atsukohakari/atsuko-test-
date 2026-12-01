@@ -643,6 +643,42 @@ local reanimate=function()
 		end
 		raycastparams.FilterDescendantsInstances=rayfilter
 	end
+	local wallcollide=true
+	local wallSize=v3(1.6,3,1.6)
+	local wallLift=v3(0,-0.2,0)
+	local wallMove=function(p,d)
+		if not wallcollide then
+			return d
+		end
+		local moved=v3_0
+		local remaining=d
+		for _=1,3 do
+			local len=vmagnitude(remaining)
+			if len<1e-4 then
+				break
+			end
+			local ok,hit=pcall(function()
+				return ws:Blockcast(cf(p+moved+wallLift),wallSize,remaining,raycastparams)
+			end)
+			if not ok or not hit then
+				moved=moved+remaining
+				break
+			end
+			local normal=hit.Normal
+			local flat=v3(normal.X,0,normal.Z)
+			if vmagnitude(flat)<0.2 then
+				moved=moved+remaining
+				break
+			end
+			flat=flat.Unit
+			local dir=remaining/len
+			local travel=math.max(hit.Distance-0.05,0)
+			moved=moved+dir*travel
+			remaining=remaining-dir*travel
+			remaining=remaining-flat*remaining:Dot(flat)
+		end
+		return moved
+	end
 	local rootparts={}
 	local rigOf={}
 	local hubWeapon=function(m,t,n)
@@ -1685,7 +1721,7 @@ local reanimate=function()
 				else
 					xzvel=vnormalize(vnormalize(camcfLV*v3_101)*FWmovement+vnormalize(camcfRV*v3_101)*RTmovement)*walkSpeed
 					if onground then
-						pos=pos+xzvel*delta
+						pos=pos+wallMove(pos,xzvel*delta)
 						cfr=cfl(pos,pos+camcfLV*v3_101)
 						camcf=cfAdd(camrot,pos+v3_0150)
 						cframes[rootpart]=cfr
@@ -1694,7 +1730,7 @@ local reanimate=function()
 						noYvelTime=min(noYvelTime+delta*0.3,1)
 						xzvel=xzvel*(1-noYvelTime)
 					elseif Yvel>0 then
-						pos=pos+(xzvel+v3_010*Yvel)*delta
+						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
 						cfr=cfl(pos,pos+camcfLV*v3_101)
 						camcf=cfAdd(camrot,pos+v3_0150)
 						cframes[rootpart]=cfr
@@ -1702,7 +1738,7 @@ local reanimate=function()
 						lerpsJump()
 						noYvelTime=0
 					else 
-						pos=pos+(xzvel+v3_010*Yvel)*delta
+						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
 						cfr=cfl(pos,pos+camcfLV*v3_101)
 						camcf=cfAdd(camrot,pos+v3_0150)
 						cframes[rootpart]=cfr
@@ -1771,7 +1807,7 @@ local reanimate=function()
 				else
 					xzvel=vnormalize(vnormalize(camcfLV*v3_101)*FWmovement+vnormalize(camcfRV*v3_101)*RTmovement)*walkSpeed
 					if onground then
-						pos=pos+xzvel*delta
+						pos=pos+wallMove(pos,xzvel*delta)
 						cfr=cfl(pos,pos+camcfLV*v3_101)
 						camcf=cfAdd(camrot,pos+v3_0150+camcfRV*1.75+camcfLV*cammag)
 						cframes[rootpart]=cfr
@@ -1780,7 +1816,7 @@ local reanimate=function()
 						noYvelTime=min(noYvelTime+delta*0.3,1)
 						xzvel=xzvel*(1-noYvelTime)
 					elseif Yvel>0 then
-						pos=pos+(xzvel+v3_010*Yvel)*delta
+						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
 						cfr=cfl(pos,pos+camcfLV*v3_101)
 						camcf=cfAdd(camrot,pos+v3_0150+camcfRV*1.75+camcfLV*cammag)
 						cframes[rootpart]=cfr
@@ -1788,7 +1824,7 @@ local reanimate=function()
 						lerpsJump()
 						noYvelTime=0
 					else
-						pos=pos+(xzvel+v3_010*Yvel)*delta
+						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
 						cfr=cfl(pos,pos+camcfLV*v3_101)
 						camcf=cfAdd(camrot,pos+v3_0150+camcfRV*1.75+camcfLV*cammag)
 						cframes[rootpart]=cfr
@@ -1857,7 +1893,7 @@ local reanimate=function()
 				else
 					xzvel=vnormalize(vnormalize(camcfLV*v3_101)*FWmovement+vnormalize(camcfRV*v3_101)*RTmovement)*walkSpeed
 					if onground then
-						pos=pos+xzvel*delta
+						pos=pos+wallMove(pos,xzvel*delta)
 						cfr=cfAdd(Lerp(cfGet(cfr,"Rotation"),cfl(v3_0,xzvel),deltaTime),pos)
 						camcf=cfAdd(camrot,pos+v3_0150+camcfLV*cammag)
 						cframes[rootpart]=cfr
@@ -2273,6 +2309,13 @@ local reanimate=function()
 		getCamCF=getCamCF,
 		isFirstPerson=isFirstPerson,
 		setHipHeight=setHipHeight,
+		wallMove=wallMove,
+		setWallCollide=function(b)
+			wallcollide=b~=false
+		end,
+		getWallCollide=function()
+			return wallcollide
+		end,
 		setShiftlock=setShiftlock,
 		getShiftlock=getShiftlock,
 		setInputBlocker=function(f)

@@ -9,7 +9,7 @@
  end
  
 ---oh you're still here? queue the reanimate
- 
+-
 ---[[
 -	FDless Reanimate by MyWorld continued by rqz
 -	"var"
@@ -17,6 +17,7 @@
 -]]
 -
 ---no need to get and index the library tables with function names every time the script uses them
++
  local osclock=os.clock
  local tspawn=task.spawn
  local tdelay=task.delay
@@ -26,11 +27,12 @@
  local crunning=coroutine.running
 -local vmagnitude=vector.magnitude --faster than indexing with Magnitude
 -local vnormalize=vector.normalize --faster than indexing with Unit
-+local vmagnitude=vector.magnitude
-+local vnormalize=vector.normalize
- 
+-
 ---the script doesnt have to read global varaibles every time to get them
 ---why not have them saved in local varaibles for faster access times
++local vmagnitude=vector.magnitude
++local vnormalize=vector.normalize
++
  local next=next
  local pcall=pcall
  local xpcall=xpcall
@@ -65,8 +67,9 @@
  local v2Get=getMetamethodFromErrorStack(v2(),function(a,b) return a[b] end,function(f) return f(v2(1,2),"Y")==2 end)
 ---multiplying and adding vector3 is faster if you use the * and + operators
 ---its faster to multiply X and Y of vector2 than to multiply vector2 and then get X and Y from it
- 
+-
 ---no need to index instances every time to call their functions
++
  local Clone=insGet(game,"Clone")
  local ClearAllChildren=insGet(game,"ClearAllChildren")
  local Destroy=insGet(game,"Destroy")
@@ -85,7 +88,7 @@
 -	--[[
 -		example: 
 -		{PartName="Right Arm",meshid="123456789",textureid="123456789",AccessoryName="Name",C0=cf(1,2,3)*angles(1,2,3)},
- 
+-
 -		PartName (required) - the name of the body part you want to align the hat to
 -		meshid (optional) - mesh id of the mesh of the accessory you want to align
 -		textureid (optional) - texture id of the mesh of the accessory you want to align
@@ -99,6 +102,7 @@
 -	]]
 -
 -	-- unknown head
++
  	{PartName="Head",meshid="11601535857",C0=angles(0,3.141592653589793,0)},
  
 -	-- patchma gear arms
@@ -253,7 +257,7 @@
 -		FDless reanimate by MyWorld continued by rqz
 -		optimize the optimized
 -	]]
- 
+-
 -	local novoid=true --prevents parts from going under workspace.FallenPartsDestroyHeight if you control them
 -	local speedlimit=3000 --makes your parts move slower if the magnitude of their velocity is higher than this
 -	local retVelTime=0.51 --time that claimed parts have velocity to reclaim in case u lose them
@@ -262,6 +266,7 @@
 -	local gravity=196.2 --how fast the characters velocity decreases while falling (can be changed at runtime)
 -	local ctrlclicktp=ctrltp --makes you teleport where u point ur mouse cursor at when click and hold ctrl down
 -	--local invisible = false --moves your parts underground so you are not visible by pressing "i"
++
 +	local novoid=true
 +	local antivoid=false
 +	local speedlimit=3000
@@ -307,9 +312,46 @@
  	local cammag=-vmagnitude((cfGet(camcf,"Position")-(pos+v3_0150)))
  
  	local R6parts={ 
-@@ -691,8 +644,69 @@
+@@ -690,9 +643,106 @@
+ 		end
  		raycastparams.FilterDescendantsInstances=rayfilter
  	end
++	local wallcollide=true
++	local wallSize=v3(1.6,3,1.6)
++	local wallLift=v3(0,-0.2,0)
++	local wallMove=function(p,d)
++		if not wallcollide then
++			return d
++		end
++		local moved=v3_0
++		local remaining=d
++		for _=1,3 do
++			local len=vmagnitude(remaining)
++			if len<1e-4 then
++				break
++			end
++			local ok,hit=pcall(function()
++				return ws:Blockcast(cf(p+moved+wallLift),wallSize,remaining,raycastparams)
++			end)
++			if not ok or not hit then
++				moved=moved+remaining
++				break
++			end
++			local normal=hit.Normal
++			local flat=v3(normal.X,0,normal.Z)
++			if vmagnitude(flat)<0.2 then
++				moved=moved+remaining
++				break
++			end
++			flat=flat.Unit
++			local dir=remaining/len
++			local travel=math.max(hit.Distance-0.05,0)
++			moved=moved+dir*travel
++			remaining=remaining-dir*travel
++			remaining=remaining-flat*remaining:Dot(flat)
++		end
++		return moved
++	end
  	local rootparts={}
 +	local rigOf={}
 +	local hubWeapon=function(m,t,n)
@@ -378,7 +420,7 @@
  		if not v.meshid then
  			v.meshid=""
  		end 
-@@ -778,8 +792,9 @@
+@@ -778,8 +828,9 @@
  						end
  					end
  					local n=insGet(insGet(p,"Parent"),"Name")
@@ -389,7 +431,7 @@
  							local t={Name=insGet(p,"Name"),l=insGet(p,"Position"),m=meshid,t=textureid,p=p}
  							makePartCons(p,t)
  							if placeholders then
-@@ -787,7 +802,9 @@
+@@ -787,7 +838,9 @@
  								t.b=false
  							end
  							cframes[t]=insGet(p,"CFrame")
@@ -400,7 +442,7 @@
  							l.p=nil
  							return
  						end
-@@ -885,7 +902,7 @@
+@@ -885,7 +938,7 @@
  	tinsert(cons,Connect(insGet(plrs,"PlayerAdded"),onplayer))
  	if disguiscripts then
  		tinsert(cons,Connect(insGet(pg,"DescendantAdded"),function(v)
@@ -409,7 +451,7 @@
  				insSet(v,"Disabled",true) 
  			end
  		end))
-@@ -1220,6 +1237,40 @@
+@@ -1220,6 +1273,40 @@
  		end
  	end
  
@@ -450,7 +492,7 @@
  	local keyW=KeyCode.W
  	local Wpressed=IsKeyDown(uis,keyW)
  	local keyA=KeyCode.A
-@@ -1240,7 +1291,6 @@
+@@ -1240,7 +1327,6 @@
  	refreshKeyboardMovement()
  
  	local keyShift=KeyCode.LeftShift
@@ -458,7 +500,7 @@
  	tinsert(cons,Connect(insGet(uis,"InputBegan"),function(a)
  		if insGet(gs,"MenuIsOpen") or GetFocusedTextBox(uis) then
  			return
-@@ -1262,9 +1312,7 @@
+@@ -1262,9 +1348,7 @@
  			jumpingInput=true
  		elseif a==keyShift then
  			shiftlock=allowshiftlock and not shiftlock
@@ -469,13 +511,14 @@
  			local modeLeft=modes[mode].modeLeft
  			if modeLeft then
  				modeLeft()
-@@ -1320,12 +1368,16 @@
+@@ -1320,12 +1404,16 @@
  
  	local thumbstickTouchStart=v3_0
  	local cameraZoomInputMagnitude=0
-+	local inputBlocker=nil
- 
+-
 -	tinsert(cons,Connect(insGet(uis,"TouchStarted"),function(inputObject)
++	local inputBlocker=nil
++
 +	tinsert(cons,Connect(insGet(uis,"TouchStarted"),function(inputObject,gp)
  		if insGet(gs,"MenuIsOpen") or GetFocusedTextBox(uis) then
  			return
@@ -487,7 +530,7 @@
  		local touchPos=insGet(inputObject,"Position")
  		local touchX=v3Get(touchPos,"X")
  		local touchY=v3Get(touchPos,"Y")
-@@ -1337,6 +1389,8 @@
+@@ -1337,6 +1425,8 @@
  		elseif (not jumpInputObject) and touchY>jumpStartY and touchX>jumpStartX and touchX<jumpEndX and touchY<jumpEndY then
  			jumpInputObject=inputObject
  			jumpingInput=true
@@ -496,7 +539,7 @@
  		elseif not cameraRotateInputObject then
  			cameraRotateInputObject=inputObject
  		else
-@@ -1429,7 +1483,7 @@
+@@ -1429,7 +1519,7 @@
  
  	local mouseCameraMove=false
  	tinsert(cons,Connect(insGet(uis,"InputChanged"),function(a,b)
@@ -505,7 +548,7 @@
  		local inputType=insGet(a,"UserInputType")
  		if mouseCameraMove and (inputType==enumMM) and cameraMoveable then
  			local rotation=GetMouseDelta(uis)
-@@ -1489,15 +1543,6 @@
+@@ -1489,15 +1579,6 @@
  			end
  			return true
  		end
@@ -521,7 +564,7 @@
  	else
  		fling=emptyfunction
  	end
-@@ -1544,6 +1589,10 @@
+@@ -1544,6 +1625,10 @@
  	local onground=nil
  	local mainFunction=function()
  		sine=osclock()
@@ -532,7 +575,7 @@
  		local delta=sine-lastsine
  		deltaTime=min(delta*10,1)
  		lastsine=sine
-@@ -1596,8 +1645,11 @@
+@@ -1596,8 +1681,11 @@
  					pos=pos+v3_010*(raycastresult+hhOff-v3Get(pos,"Y"))
  				end
  			end
@@ -545,7 +588,70 @@
  			onground=false
  		end
  
-@@ -1861,20 +1913,24 @@
+@@ -1633,7 +1721,7 @@
+ 				else
+ 					xzvel=vnormalize(vnormalize(camcfLV*v3_101)*FWmovement+vnormalize(camcfRV*v3_101)*RTmovement)*walkSpeed
+ 					if onground then
+-						pos=pos+xzvel*delta
++						pos=pos+wallMove(pos,xzvel*delta)
+ 						cfr=cfl(pos,pos+camcfLV*v3_101)
+ 						camcf=cfAdd(camrot,pos+v3_0150)
+ 						cframes[rootpart]=cfr
+@@ -1642,7 +1730,7 @@
+ 						noYvelTime=min(noYvelTime+delta*0.3,1)
+ 						xzvel=xzvel*(1-noYvelTime)
+ 					elseif Yvel>0 then
+-						pos=pos+(xzvel+v3_010*Yvel)*delta
++						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
+ 						cfr=cfl(pos,pos+camcfLV*v3_101)
+ 						camcf=cfAdd(camrot,pos+v3_0150)
+ 						cframes[rootpart]=cfr
+@@ -1650,7 +1738,7 @@
+ 						lerpsJump()
+ 						noYvelTime=0
+ 					else 
+-						pos=pos+(xzvel+v3_010*Yvel)*delta
++						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
+ 						cfr=cfl(pos,pos+camcfLV*v3_101)
+ 						camcf=cfAdd(camrot,pos+v3_0150)
+ 						cframes[rootpart]=cfr
+@@ -1719,7 +1807,7 @@
+ 				else
+ 					xzvel=vnormalize(vnormalize(camcfLV*v3_101)*FWmovement+vnormalize(camcfRV*v3_101)*RTmovement)*walkSpeed
+ 					if onground then
+-						pos=pos+xzvel*delta
++						pos=pos+wallMove(pos,xzvel*delta)
+ 						cfr=cfl(pos,pos+camcfLV*v3_101)
+ 						camcf=cfAdd(camrot,pos+v3_0150+camcfRV*1.75+camcfLV*cammag)
+ 						cframes[rootpart]=cfr
+@@ -1728,7 +1816,7 @@
+ 						noYvelTime=min(noYvelTime+delta*0.3,1)
+ 						xzvel=xzvel*(1-noYvelTime)
+ 					elseif Yvel>0 then
+-						pos=pos+(xzvel+v3_010*Yvel)*delta
++						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
+ 						cfr=cfl(pos,pos+camcfLV*v3_101)
+ 						camcf=cfAdd(camrot,pos+v3_0150+camcfRV*1.75+camcfLV*cammag)
+ 						cframes[rootpart]=cfr
+@@ -1736,7 +1824,7 @@
+ 						lerpsJump()
+ 						noYvelTime=0
+ 					else
+-						pos=pos+(xzvel+v3_010*Yvel)*delta
++						pos=pos+wallMove(pos,xzvel*delta)+v3_010*Yvel*delta
+ 						cfr=cfl(pos,pos+camcfLV*v3_101)
+ 						camcf=cfAdd(camrot,pos+v3_0150+camcfRV*1.75+camcfLV*cammag)
+ 						cframes[rootpart]=cfr
+@@ -1805,7 +1893,7 @@
+ 				else
+ 					xzvel=vnormalize(vnormalize(camcfLV*v3_101)*FWmovement+vnormalize(camcfRV*v3_101)*RTmovement)*walkSpeed
+ 					if onground then
+-						pos=pos+xzvel*delta
++						pos=pos+wallMove(pos,xzvel*delta)
+ 						cfr=cfAdd(Lerp(cfGet(cfr,"Rotation"),cfl(v3_0,xzvel),deltaTime),pos)
+ 						camcf=cfAdd(camrot,pos+v3_0150+camcfLV*cammag)
+ 						cframes[rootpart]=cfr
+@@ -1861,20 +1949,24 @@
  			end
  		end
  
@@ -574,7 +680,7 @@
  			if part then
  				if (insGet(part,"ReceiveAge")==0) and not GetJoints(part)[1] then
  					local placeholder=i.v
-@@ -1885,7 +1941,7 @@
+@@ -1885,7 +1977,7 @@
  					local lastpos=i.l
  					local vel=(vpos-lastpos)/delta
  					local mag=vmagnitude(vel)
@@ -583,7 +689,7 @@
  						if placeholder and i.b then
  							insSet(placeholder,"Parent",nil)
  							i.b=false
-@@ -1916,9 +1972,9 @@
+@@ -1916,9 +2008,9 @@
  						if (sine-claimtime)<retVelTime then
  							local offsetToPrimaryPart=claimpos-cfGet(v,"Position")
  							local a=625.5001+wsGravity*-2*v3Get(offsetToPrimaryPart,"Y")
@@ -595,7 +701,7 @@
  								insSet(part,"AssemblyLinearVelocity",v3_net+offsetToPrimaryPart*v3_101/(30.010999900019996/wsGravity))
  							end
  						else
-@@ -1972,15 +2028,15 @@
+@@ -1972,15 +2064,15 @@
  	tinsert(cons,Connect(heartbeat,mainFunction))
  	mainFunction()
  
@@ -614,7 +720,7 @@
  		local rY=Raycast(ws,cfGet(cfMul(cfr,legcfR),"Position"),raydir,raycastparams)
  		local lY=Raycast(ws,cfGet(cfMul(cfr,legcfL),"Position"),raydir,raycastparams)
  		if rY then
-@@ -1996,7 +2052,7 @@
+@@ -1996,7 +2088,7 @@
  		end
  	end
  
@@ -623,7 +729,7 @@
  		local fw=cfGet(cfr,"LookVector")*xzvel/walkSpeed
  		local rt=cfGet(cfr,"RightVector")*xzvel/walkSpeed
  		return v3Get(fw,"X")+v3Get(fw,"Z"),v3Get(rt,"X")+v3Get(rt,"Z")
-@@ -2004,8 +2060,8 @@
+@@ -2004,8 +2096,8 @@
  
  	local lastvel=v3_0
  	local velchg1=v3_0
@@ -634,7 +740,7 @@
  		lastvel=xzvel
  		velchg1=velchg1-velchg1*(deltaTime/2)
  		local fw=cfGet(cfr,"LookVector")*velchg1/32
-@@ -2015,22 +2071,22 @@
+@@ -2015,22 +2107,22 @@
  
  	local lastYvel=0
  	local velYchg1=0
@@ -662,7 +768,7 @@
  			radiansFrom=radiansFrom*100
  			radiansTo=radiansTo*100
  			joint.C0=cfMul(joint.C0,angles(mrandom(radiansFrom,radiansTo)/100,mrandom(radiansFrom,radiansTo)/100,mrandom(radiansFrom,radiansTo)/100)) 
-@@ -2057,7 +2113,7 @@
+@@ -2057,7 +2149,7 @@
  		end
  		gravity=n
  	end
@@ -671,16 +777,17 @@
  		if typeof(v)=="CFrame" then
  			local newpos=cfGet(v,"Position")
  			camcf=cfAdd(camcf,newpos-pos)
-@@ -2071,16 +2127,16 @@
+@@ -2071,16 +2163,16 @@
  			pos=v
  		end
  	end
 -	local getVel=function() --returns character velocity
 -		return xzvel+v3_010*Yvel --important: use only in lerps or it might not work
+-	end
+-	local getCamCF=function() --returns camera cframe
 +	local getVel=function()
 +		return xzvel+v3_010*Yvel
- 	end
--	local getCamCF=function() --returns camera cframe
++	end
 +	local getCamCF=function()
  		return camcf
  	end
@@ -693,7 +800,7 @@
  		cameraMoveable=b
  	end
  	local isOnGround=function()
-@@ -2092,10 +2148,105 @@
+@@ -2092,10 +2184,105 @@
  	local YvelSign=function()
  		return Yvel>0
  	end
@@ -799,7 +906,7 @@
  		fling=fling,
  		predictionfling=fling,
  		refreshjoints=refreshjoints,
-@@ -2104,6 +2255,9 @@
+@@ -2104,6 +2291,9 @@
  		velchgbycfrvec=velchgbycfrvec,
  		velYchg=velYchg,
  		addmode=addmode,
@@ -809,10 +916,17 @@
  		getPart=getPart,
  		getPartFromMesh=getPartFromMesh,
  		getAccWeldFromMesh=getAccWeldFromMesh,
-@@ -2119,6 +2273,11 @@
+@@ -2119,6 +2309,18 @@
  		getCamCF=getCamCF,
  		isFirstPerson=isFirstPerson,
  		setHipHeight=setHipHeight,
++		wallMove=wallMove,
++		setWallCollide=function(b)
++			wallcollide=b~=false
++		end,
++		getWallCollide=function()
++			return wallcollide
++		end,
 +		setShiftlock=setShiftlock,
 +		getShiftlock=getShiftlock,
 +		setInputBlocker=function(f)
@@ -821,7 +935,7 @@
  		characters=characters,
  		refreshrayfilter=function()
  			for i,v in next,characters do
-@@ -2131,15 +2290,29 @@
+@@ -2131,15 +2333,29 @@
  		setCameraMoveable=setCameraMoveable,
  		isOnGround=isOnGround,
  		isWalking=isWalking,

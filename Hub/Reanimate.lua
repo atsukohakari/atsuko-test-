@@ -451,6 +451,41 @@ local function reanimate(settings)
 	rayParams.RespectCanCollide = true
 
 	local scriptIgnores = {}
+	local wallCollide = true
+	local WALL_SIZE = V3(1.6, 3, 1.6)
+	local WALL_LIFT = V3(0, -0.2, 0)
+	local function wallMove(p, d)
+		if not wallCollide then
+			return d
+		end
+		local moved = ZERO
+		local remaining = d
+		for _ = 1, 3 do
+			local len = remaining.Magnitude
+			if len < 1e-4 then
+				break
+			end
+			local ok, hit = pcall(function()
+				return Workspace:Blockcast(CFrame.new(p + moved + WALL_LIFT), WALL_SIZE, remaining, rayParams)
+			end)
+			if not ok or not hit then
+				moved = moved + remaining
+				break
+			end
+			local flat = V3(hit.Normal.X, 0, hit.Normal.Z)
+			if flat.Magnitude < 0.2 then
+				moved = moved + remaining
+				break
+			end
+			flat = flat.Unit
+			local dir = remaining / len
+			local travel = math.max(hit.Distance - 0.05, 0)
+			moved = moved + dir * travel
+			remaining = remaining - dir * travel
+			remaining = remaining - flat * remaining:Dot(flat)
+		end
+		return moved
+	end
 	local function refreshFilter(extra)
 		local list = {rig}
 		if extra and extra ~= rig and extra.Parent then
@@ -1753,7 +1788,7 @@ local function reanimate(settings)
 			local speed = hum.WalkSpeed
 			walking = dir.Magnitude > 0.01 and speed > 0
 			xzVel = walking and dir * speed or ZERO
-			pos = pos + (xzVel + V3(0, onGround and 0 or yVel, 0)) * dt
+			pos = pos + wallMove(pos, xzVel * dt) + V3(0, onGround and 0 or yVel, 0) * dt
 		end
 		if pos.Y < fpdh + 5 then
 			pos = V3(pos.X, fpdh + 5, pos.Z)
@@ -2339,6 +2374,13 @@ local function reanimate(settings)
 			setJumpPower = setJumpPower,
 			setGravity = setGravity,
 			setHipHeight = setHipHeight,
+			wallMove = wallMove,
+			setWallCollide = function(b)
+				wallCollide = b ~= false
+			end,
+			getWallCollide = function()
+				return wallCollide
+			end,
 			setFly = setFly,
 			setFlyLift = setFlyLift,
 			setInfJump = setInfJump,
@@ -2497,6 +2539,13 @@ local function reanimate(settings)
 		setJumpPower = setJumpPower,
 		setGravity = setGravity,
 		setHipHeight = setHipHeight,
+		wallMove = wallMove,
+		setWallCollide = function(b)
+			wallCollide = b ~= false
+		end,
+		getWallCollide = function()
+			return wallCollide
+		end,
 		setFly = setFly,
 		setFlyLift = setFlyLift,
 		setInfJump = setInfJump,
