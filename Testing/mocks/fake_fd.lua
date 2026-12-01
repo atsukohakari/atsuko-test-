@@ -56,6 +56,9 @@ local function makeApi()
 	function x.setJumpPower(n)
 		x.jp = n
 	end
+	function x.setHipHeight(n)
+		x.hip = n
+	end
 	function x.getVel()
 		return x.vel
 	end

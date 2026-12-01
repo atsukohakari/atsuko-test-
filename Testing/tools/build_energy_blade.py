@@ -413,6 +413,7 @@ ANIM_SETS = [
     ("MainModule/CustomMovement/Anims/", "Move.", ["Idle", "Jump", "Sprint", "Walk", "Falling", "Land", "Sliding", "Stomp"]),
     ("MainModule/CustomMovement/Anims/Dash/", "Move.", ["FDash", "BDash", "LDash", "RDash"]),
     ("MainModule/CustomMovement/Anims/Crouched/", "Move.", ["CrouchedIdle", "CrouchedWalk", "CrouchedLand"]),
+    ("MainModule/CustomMovement/Anims/Parkour/", "Move.", ["ParkourIdle", "ParkourLeft", "ParkourRight", "ParkourPullUp"]),
 ]
 JOINTS = ["Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg", "Handle"]
 POS_EPS = 0.005

@@ -809,6 +809,161 @@ do
 	stopAll(w)
 end
 
+T.section("energy_blade: crouching sits on the floor, and ledges can be grabbed, shimmied, climbed and dropped")
+do
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 90)
+	local U = genv.AtsukoEnergyBlade
+	local api = w.api
+	T.ok(api.hip == nil or math.abs(api.hip) < 1e-3, "standing keeps the normal hip height")
+	key(Enum.KeyCode.C)
+	frames(w, "idle", 20)
+	T.eq(U.Move.crouch, true, "C crouches")
+	T.ok(math.abs((api.hip or 0) + 1.2) < 0.02, "and lowers the body 1.2 studs onto the floor like the original: " .. tostring(api.hip))
+	key(Enum.KeyCode.E)
+	frames(w, "idle", 4)
+	T.ok(U.Move.dash ~= nil and math.abs((api.hip or 0) + 1.2) < 0.02, "a crouched dash stays down on the floor")
+	frames(w, "idle", 60)
+	key(Enum.KeyCode.C)
+	frames(w, "idle", 20)
+	T.eq(U.Move.crouch, false, "C again stands up")
+	T.ok(math.abs(api.hip or 0) < 0.01, "back to the normal height")
+	key(Enum.KeyCode.LeftShift)
+	frames(w, "walk", 10, Vector3.new(0, 0, -24))
+	key(Enum.KeyCode.C)
+	frames(w, "walk", 8, Vector3.new(0, 0, -24))
+	T.ok(U.Move.slide ~= nil, "C while running slides")
+	T.ok(math.abs((api.hip or 0) + 1.4) < 0.05, "low on the floor: " .. tostring(api.hip))
+	frames(w, "walk", 40, Vector3.new(0, 0, -24))
+	T.eq(U.Move.slide, nil)
+	key(Enum.KeyCode.LeftShift)
+	frames(w, "idle", 20)
+	T.ok(math.abs(api.hip or 0) < 0.01, "and up again after")
+
+	local ledgePart = Instance.new("Part")
+	ledgePart.Name = "Ledge"
+	ledgePart.CanCollide = true
+	ledgePart.Parent = workspace
+	local floorPart = Instance.new("Part")
+	floorPart.Name = "GroundFloor"
+	floorPart.Parent = workspace
+	local BOX_MIN, BOX_MAX = Vector3.new(-10, 0, -12), Vector3.new(10, 7, -3)
+	local realRay = workspace.Raycast
+	workspace.Raycast = function(_, origin, dir)
+		local best = nil
+		local inside = origin.X > BOX_MIN.X and origin.X < BOX_MAX.X and origin.Y > BOX_MIN.Y and origin.Y < BOX_MAX.Y and origin.Z > BOX_MIN.Z and origin.Z < BOX_MAX.Z
+		if not inside then
+			local tmin, tmax, normal = 0, 1, nil
+			local ok = true
+			for _, ax in ipairs({ "X", "Y", "Z" }) do
+				local o, d, lo, hi = origin[ax], dir[ax], BOX_MIN[ax], BOX_MAX[ax]
+				if math.abs(d) < 1e-9 then
+					if o < lo or o > hi then
+						ok = false
+					end
+				else
+					local t1, t2 = (lo - o) / d, (hi - o) / d
+					local n1 = Vector3.new(ax == "X" and -1 or 0, ax == "Y" and -1 or 0, ax == "Z" and -1 or 0)
+					if t1 > t2 then
+						t1, t2 = t2, t1
+						n1 = -n1
+					end
+					if t1 > tmin then
+						tmin, normal = t1, n1
+					end
+					tmax = math.min(tmax, t2)
+				end
+			end
+			if ok and normal and tmin <= tmax and tmin >= 0 and tmin <= 1 then
+				best = { Position = origin + dir * tmin, Normal = normal, Instance = ledgePart, Distance = dir.Magnitude * tmin }
+			end
+		end
+		if dir.Y < 0 and origin.Y >= 0 and origin.Y + dir.Y <= 0 then
+			local t = origin.Y / -dir.Y
+			if not best or t * dir.Magnitude < best.Distance then
+				best = { Position = origin + dir * t, Normal = Vector3.new(0, 1, 0), Instance = floorPart, Distance = t * dir.Magnitude }
+			end
+		end
+		return best
+	end
+	api.cframes[api.V.HumanoidRootPart] = CFrame.new(0, 6, -1)
+	frames(w, "fall", 3, Vector3.new(0, 4, 0))
+	U.state.touchJump = true
+	frames(w, "fall", 2, Vector3.new(0, 4, 0))
+	U.state.touchJump = false
+	local P = U.Move.Parkour
+	T.ok(P.hang ~= nil, "jumping again in the air at a ledge grabs it")
+	local root = api.cframes[api.V.HumanoidRootPart]
+	T.ok(math.abs(root.Position.Y - 4.5) < 0.05 and math.abs(root.Position.Z + 1.5) < 0.05, "you hang just under the edge, off the wall: " .. tostring(root.Position))
+	T.ok(root.LookVector.Z < -0.99, "facing the wall")
+	T.eq(U.Move.current, "Move.ParkourIdle", "with the hanging animation")
+	T.eq(U.Blade.equipped, false, "the blade goes away while your hands are busy")
+	T.ok(math.abs((api.hip or 0) - (4.5 - 3)) < 0.05, "and the rig holds you up there")
+	frames(w, "fall", 20)
+	root = api.cframes[api.V.HumanoidRootPart]
+	T.ok(math.abs(root.Position.Y - 4.5) < 0.05, "you stay put while hanging")
+	P.inputOverride = function()
+		return Vector3.new(1, 0, 0)
+	end
+	local x0 = root.Position.X
+	frames(w, "fall", 15)
+	root = api.cframes[api.V.HumanoidRootPart]
+	T.ok(root.Position.X > x0 + 1, "D shimmies along the ledge: " .. tostring(root.Position.X - x0))
+	T.eq(U.Move.current, "Move.ParkourRight", "with its own animation")
+	P.inputOverride = function()
+		return Vector3.new(0, 0, 0)
+	end
+	frames(w, "fall", 2)
+	U.state.touchJump = true
+	frames(w, "fall", 2)
+	U.state.touchJump = false
+	T.eq(P.hang, nil, "jump again pulls you up")
+	T.ok(P.pull ~= nil, "climbing")
+	frames(w, "fall", 20)
+	root = api.cframes[api.V.HumanoidRootPart]
+	T.eq(P.pull, nil, "and the climb finishes")
+	T.ok(math.abs(root.Position.Y - 10) < 0.1 and root.Position.Z < -3.5, "standing on top of the ledge: " .. tostring(root.Position))
+	frames(w, "idle", 30)
+	T.eq(U.Blade.equipped, true, "with the blade back in hand")
+
+	api.cframes[api.V.HumanoidRootPart] = CFrame.new(0, 6, -1)
+	frames(w, "fall", 12, Vector3.new(0, -4, 0))
+	U.state.touchJump = true
+	frames(w, "fall", 2, Vector3.new(0, -4, 0))
+	U.state.touchJump = false
+	T.ok(P.hang ~= nil, "grab again")
+	P.inputOverride = function()
+		return Vector3.new(0, 0, 1)
+	end
+	frames(w, "fall", 2)
+	T.eq(P.hang, nil, "pulling back lets go")
+	P.inputOverride = nil
+	frames(w, "idle", 40)
+	api.cframes[api.V.HumanoidRootPart] = CFrame.new(0, 6, -1)
+	frames(w, "fall", 12, Vector3.new(0, -4, 0))
+	U.state.touchJump = true
+	frames(w, "fall", 2, Vector3.new(0, -4, 0))
+	U.state.touchJump = false
+	T.ok(P.hang ~= nil)
+	key(Enum.KeyCode.C)
+	frames(w, "fall", 2)
+	T.eq(P.hang, nil, "and so does C")
+	T.eq(U.Move.crouch, false, "without crouching")
+	cmdOf("eb", "ledgegrab").run(nil, { state = false })
+	api.cframes[api.V.HumanoidRootPart] = CFrame.new(0, 6, -1)
+	frames(w, "fall", 12, Vector3.new(0, -4, 0))
+	U.state.touchJump = true
+	frames(w, "fall", 2, Vector3.new(0, -4, 0))
+	U.state.touchJump = false
+	T.eq(P.hang, nil, "ledge grab can be turned off")
+	workspace.Raycast = realRay
+	ledgePart:Destroy()
+	floorPart:Destroy()
+	noWarns("crouch and parkour")
+	stopAll(w)
+	T.ok(math.abs(api.hip or 0) < 1e-3, "stopping puts the hip height back")
+end
+
 T.section("energy_blade: slashing into walls and floors with a real material stays smooth")
 do
 	local touch, keys = UIS.TouchEnabled, UIS.KeyboardEnabled

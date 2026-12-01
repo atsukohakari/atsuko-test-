@@ -416,6 +416,7 @@ do
 			Anims = { Idle = true, Jump = true, Sprint = true, Walk = true, Falling = true, Land = true, Sliding = true, Stomp = true },
 			Dash = { FDash = true, BDash = true, LDash = true, RDash = true },
 			Crouched = { CrouchedIdle = true, CrouchedWalk = true, CrouchedLand = true },
+			Parkour = { ParkourIdle = true, ParkourLeft = true, ParkourRight = true, ParkourPullUp = true },
 		}
 		local skills = { BallShot = true, ThunderStrikes = true, ZigZag = true, BallSlam = true }
 		for _, item in ipairs(EBModel:GetDescendants()) do
@@ -7537,6 +7538,7 @@ local Settings = {
 	Sounds = true,
 	HitboxVisual = false,
 	ClientBlade = false,
+	LedgeGrab = true,
 	StayOpen = true,
 	NoCooldown = false,
 	FlipBladeHat = false,
@@ -10604,9 +10606,62 @@ local Move = {
 	dashReadyAt = 0,
 	dash = nil,
 	slide = nil,
+	CrouchHipDrop = -1.2,
+	SlideHipDrop = -1.4,
+	HipSpeed = 32,
+	hipCrouch = 0,
+	hipCrouchV = 0,
+	hipSlide = 0,
+	hipSlideV = 0,
+	hipApplied = nil,
 }
 
-local LOCO = { "Move.Idle", "Move.Walk", "Move.Sprint", "Move.Jump", "Move.Falling", "Move.CrouchedIdle", "Move.CrouchedWalk", "Move.Sliding" }
+local function springStep(position, velocity, target, speed, dt)
+	local offset = position - target
+	local k = velocity + offset * speed
+	local decay = math.exp(-speed * dt)
+	return target + (offset + k * dt) * decay, (velocity - k * speed * dt) * decay
+end
+
+function Move.applyHip(value)
+	if Blade.hiddenBody then
+		Move.hipApplied = nil
+		return
+	end
+	if Move.hipApplied ~= nil and math.abs(Move.hipApplied - value) < 1e-3 then
+		return
+	end
+	Move.hipApplied = value
+	local fd = U.K and U.K.fd
+	if type(fd) == "table" and type(fd.setHipHeight) == "function" then
+		pcall(fd.setHipHeight, value)
+		return
+	end
+	local anim = Blade.anim
+	if anim then
+		local want = math.abs(value) > 1e-3 and CFrame.new(0, value, 0) or nil
+		if anim.RootOffset ~= want then
+			anim.RootOffset = want
+			anim._force = true
+		end
+	end
+end
+
+function Move.hipStep(dt)
+	dt = math.min(dt, 0.05)
+	Move.hipCrouch, Move.hipCrouchV = springStep(Move.hipCrouch, Move.hipCrouchV, Move.crouch and Move.CrouchHipDrop or 0, Move.HipSpeed, dt)
+	if not Move.slide then
+		Move.hipSlide, Move.hipSlideV = 0, 0
+	else
+		Move.hipSlide, Move.hipSlideV = springStep(Move.hipSlide, Move.hipSlideV, Move.SlideHipDrop, Move.HipSpeed, dt)
+	end
+	if not Move.crouch and math.abs(Move.hipCrouch) < 0.001 and math.abs(Move.hipCrouchV) < 0.001 then
+		Move.hipCrouch, Move.hipCrouchV = 0, 0
+	end
+	Move.applyHip(Move.hipCrouch + Move.hipSlide)
+end
+
+local LOCO = { "Move.Idle", "Move.Walk", "Move.Sprint", "Move.Jump", "Move.Falling", "Move.CrouchedIdle", "Move.CrouchedWalk", "Move.Sliding", "Move.ParkourIdle", "Move.ParkourLeft", "Move.ParkourRight" }
 
 local function setupMoveTracks()
 	for _, key in ipairs(LOCO) do
@@ -10629,6 +10684,16 @@ local function setupMoveTracks()
 		if t then
 			t.Priority, t.Looped, t.EndFade = 2, false, 0.2
 		end
+	end
+	for _, key in ipairs({ "Move.ParkourIdle", "Move.ParkourLeft", "Move.ParkourRight" }) do
+		local t = Blade.track(key)
+		if t then
+			t.Priority = 3
+		end
+	end
+	local pull = Blade.track("Move.ParkourPullUp")
+	if pull then
+		pull.Priority, pull.Looped, pull.EndFade = 3, false, 0.15
 	end
 end
 
@@ -10734,10 +10799,16 @@ function Move.crouchKey()
 		stopSlide()
 		return
 	end
+	if Move.parkourDrop and Move.parkourDrop() then
+		return
+	end
 	Move.crouch = not Move.crouch
 end
 
 function Move.update(dt, hum, root)
+	if Move.parkourStep and Move.parkourStep(dt, hum) then
+		return
+	end
 	local state = hum:GetState()
 	local onground = state == Enum.HumanoidStateType.Running
 	local vel = (U.state.move or Vector3.zero) + (U.state.extra or Vector3.zero)
@@ -10783,6 +10854,10 @@ function Move.update(dt, hum, root)
 			U.state.extra = Vector3.new(v.X, U.state.extra.Y, v.Z)
 		end
 	end
+	if Move.crouch and Move.sprint then
+		Move.crouch = false
+	end
+	Move.hipStep(dt)
 	local busy = Blade.frozen > 0 or U.model:GetAttribute("CWEBSkillBusy") == true
 	local walk = Move.sprint and Move.RunSpeed or Move.WalkSpeed
 	if Move.crouch then
@@ -10799,7 +10874,8 @@ function Move.update(dt, hum, root)
 		walk = 0
 	end
 	hum.WalkSpeed = walk
-	hum.JumpPower = (busy or Move.crouch or Move.slide) and 0 or Move.JumpPower
+	local climbed = Move.Parkour and os.clock() < Move.Parkour.jumpAllowedAt
+	hum.JumpPower = (busy or Move.crouch or Move.slide or climbed) and 0 or Move.JumpPower
 	if busy then
 		if not Move.dash and not Move.slide and type(forced) ~= "number" then
 			U.state.extra = Vector3.new(0, U.state.extra.Y, 0)
@@ -10834,6 +10910,448 @@ function Move.update(dt, hum, root)
 	Blade.idleWatch(moving, not onground)
 end
 
+
+local Parkour = nil
+do
+	Parkour = {
+		ShimmySpeed = 5,
+		PullUpSeconds = 0.4,
+		Cooldown = 0.25,
+		hang = nil,
+		pull = nil,
+		endedAt = -1000,
+		jumpWas = false,
+		jumpAllowedAt = 0,
+	}
+	Move.Parkour = Parkour
+	local UP = Vector3.new(0, 1, 0)
+	local ledgeParams = RaycastParams.new()
+	ledgeParams.FilterType = Enum.RaycastFilterType.Exclude
+	ledgeParams.IgnoreWater = true
+	local blockParams = RaycastParams.new()
+	blockParams.FilterType = Enum.RaycastFilterType.Exclude
+	blockParams.IgnoreWater = true
+	blockParams.RespectCanCollide = true
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	pcall(function()
+		overlapParams.RespectCanCollide = true
+		overlapParams.MaxParts = 1
+	end)
+	local probePart = Instance.new("Part")
+	probePart.Anchored = true
+	probePart.CanCollide = false
+	probePart.CanQuery = false
+
+	local function refreshLedgeParams()
+		local ignore = { U.model }
+		if U.K and U.K.fxFolder then
+			ignore[#ignore + 1] = U.K.fxFolder
+		end
+		if Player.Character then
+			ignore[#ignore + 1] = Player.Character
+		end
+		for _, model in ipairs(EBHumanoidModels()) do
+			ignore[#ignore + 1] = model
+		end
+		for _, name in ipairs({ "EBBoltParts", "EBCraterParts", "EffectsJunk", "EBGoreJunk" }) do
+			local item = workspace:FindFirstChild(name)
+			if item then
+				ignore[#ignore + 1] = item
+			end
+		end
+		if EBEffects then
+			ignore[#ignore + 1] = EBEffects
+		end
+		ledgeParams.FilterDescendantsInstances = ignore
+		blockParams.FilterDescendantsInstances = ignore
+		pcall(function()
+			overlapParams.FilterDescendantsInstances = ignore
+		end)
+	end
+
+	local function cast(origin, dir, params)
+		local ok, hit = pcall(function()
+			return workspace:Raycast(origin, dir, params)
+		end)
+		return ok and hit or nil
+	end
+
+	local function areaBlocked(cframe, size, offset)
+		local ok, list = pcall(function()
+			probePart.Size = size
+			probePart.CFrame = cframe * CFrame.new(offset)
+			return workspace:GetPartsInPart(probePart, overlapParams)
+		end)
+		return ok and type(list) == "table" and #list > 0
+	end
+
+	local function ledgeBlocked(torsoCFrame, cornerCFrame, grabCFrame)
+		local ok, hit = pcall(function()
+			return workspace:Blockcast(torsoCFrame, Vector3.new(2, 0, 1), -torsoCFrame.UpVector * 3.5, blockParams)
+		end)
+		if ok and hit then
+			return true
+		end
+		if areaBlocked(cornerCFrame, Vector3.new(2, 0.2, 0.35), Vector3.new(-1, 0.05, -0.25):Lerp(Vector3.new(1, 0.25, 0.1), 0.5)) then
+			return true
+		end
+		return areaBlocked(grabCFrame, Vector3.new(2, 5, 1.75), Vector3.new(-1, -5, 0.25):Lerp(Vector3.new(1, 0, 2), 0.5))
+	end
+
+	local function topCheck(forward)
+		local normal = forward.Normal
+		local alongWall = normal:Cross(-normal:Cross(UP))
+		local origin = forward.Position + alongWall * 0.2 - normal * 0.1
+		return cast(origin, -alongWall * 0.21, ledgeParams)
+	end
+
+	local function buildLedge(forward, top)
+		local topNormal = top.Normal
+		if topNormal:Dot(UP) < 0.7071067811865475 then
+			return nil
+		end
+		local corner = forward.Position + topNormal * topNormal:Dot(top.Position - forward.Position)
+		local away = topNormal:Cross(forward.Normal:Cross(topNormal))
+		if away.Magnitude < 1e-3 then
+			return nil
+		end
+		local cornerCFrame = CFrame.lookAt(corner, corner - away, topNormal)
+		local grabCFrame = CFrame.lookAt(corner, corner - away * Vector3.new(1, 0, 1), topNormal)
+		local torsoCFrame = grabCFrame * CFrame.new(0, -2.5, 1.5)
+		if torsoCFrame ~= torsoCFrame or ledgeBlocked(torsoCFrame, cornerCFrame, grabCFrame) then
+			return nil
+		end
+		return { cornerCFrame = cornerCFrame, grabCFrame = grabCFrame, torsoCFrame = torsoCFrame, forward = forward, top = top }
+	end
+
+	local function solidHit(hit)
+		if not hit then
+			return false
+		end
+		if hit.Instance == workspace.Terrain then
+			return false
+		end
+		local ok, solid = pcall(function()
+			return hit.Instance.CanCollide
+		end)
+		return ok and solid == true
+	end
+
+	local function detectLedge()
+		local root = U.parts.HumanoidRootPart
+		local cf = root.CFrame
+		local velocity = (U.K and U.K.vel and U.K.vel() or Vector3.zero) + (U.state.extra or Vector3.zero)
+		local steps = math.abs(math.floor((((velocity.Y > 0) and -1 or -4) - 4) / 0.2))
+		local look = cf.LookVector
+		local reach = math.max(velocity:Dot(look), 0) / 16 + 4
+		for _, sideways in ipairs({ 0, 1, -1, 2, -2 }) do
+			for i = 0, steps do
+				local origin = cf * Vector3.new(sideways, i * -0.2 + 4, 0.5)
+				local forward = cast(origin, look * reach, ledgeParams)
+				if solidHit(forward) then
+					local top = topCheck(forward)
+					if top then
+						local ledge = buildLedge(forward, top)
+						if ledge then
+							return ledge
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function ledgeAt(cframe, distance)
+		distance = distance or 4
+		for i = 1, 32 do
+			local height = 4 - (i - 1) * (4 / 31)
+			local origin = (cframe * CFrame.new(0, height, 0)).Position
+			local forward = cast(origin, cframe.LookVector * distance, ledgeParams)
+			if forward then
+				local top = topCheck(forward)
+				if top then
+					local ledge = buildLedge(forward, top)
+					if ledge then
+						return ledge
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local controls = nil
+	task.spawn(function()
+		local ok, playerModule = pcall(function()
+			return require(Player:WaitForChild("PlayerScripts", 5):WaitForChild("PlayerModule", 5))
+		end)
+		if ok and type(playerModule) == "table" then
+			local okC, c = pcall(function()
+				return playerModule:GetControls()
+			end)
+			if okC then
+				controls = c
+			end
+		end
+	end)
+
+	function Parkour.moveVector()
+		if Parkour.inputOverride then
+			return Parkour.inputOverride()
+		end
+		if controls then
+			local ok, vector = pcall(function()
+				return controls:GetMoveVector()
+			end)
+			if ok and typeof(vector) == "Vector3" and vector.Magnitude > 0.01 then
+				return vector
+			end
+		end
+		local x, z = 0, 0
+		pcall(function()
+			if not UserInputService:GetFocusedTextBox() then
+				x = (UserInputService:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+				z = (UserInputService:IsKeyDown(Enum.KeyCode.S) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
+			end
+		end)
+		return Vector3.new(x, 0, z)
+	end
+
+	local function canGrab(hum)
+		if not Settings.LedgeGrab or Parkour.hang or Parkour.pull or os.clock() - Parkour.endedAt < Parkour.Cooldown then
+			return false
+		end
+		local state = hum:GetState()
+		if state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall then
+			return false
+		end
+		if Blade.frozen > 0 or Blade.executing or Blade.dashing or Blade.hiddenBody then
+			return false
+		end
+		for _, name in ipairs({ "CWEBSkillBusy", "CWParrying" }) do
+			if U.model:GetAttribute(name) then
+				return false
+			end
+		end
+		return true
+	end
+
+	local function hold(on)
+		local fd = U.K and U.K.fd
+		if type(fd) ~= "table" then
+			return
+		end
+		if type(fd.setFrozen) == "function" then
+			pcall(fd.setFrozen, on, "ebparkour")
+			Parkour.frozenRig = on or nil
+		end
+		if not on then
+			Move.hipApplied = nil
+		end
+	end
+
+	local function holdHere(cframe)
+		local fd = U.K and U.K.fd
+		if type(fd) ~= "table" then
+			return
+		end
+		if not Parkour.frozenRig and type(fd.setHipHeight) == "function" then
+			local below = cast(cframe.Position, Vector3.new(0, -60, 0), blockParams)
+			if below then
+				pcall(fd.setHipHeight, (cframe.Position.Y - below.Position.Y) - 3)
+				Move.hipApplied = nil
+			end
+		end
+		if type(fd.setCfr) == "function" then
+			pcall(fd.setCfr, cframe)
+		end
+		U.state.extra = Vector3.zero
+	end
+
+	local function hangAnim(state, speed)
+		local key = state == "left" and "Move.ParkourLeft" or state == "right" and "Move.ParkourRight" or "Move.ParkourIdle"
+		if Move.current ~= key then
+			local old = Move.current and Blade.track(Move.current)
+			if old then
+				old:Stop(0.1)
+			end
+			Move.current = key
+			local t = Blade.track(key)
+			if t then
+				t:Play(0.1)
+			end
+		end
+		local t = Blade.track(key)
+		if t then
+			t:AdjustSpeed(speed or 1)
+		end
+		if Parkour.hang then
+			Parkour.hang.anim = state
+		end
+	end
+
+	local function startHang(ledge)
+		Parkour.hang = { ledge = ledge, started = os.clock(), anim = nil, wasEquipped = Blade.equipped }
+		Move.crouch = false
+		Move.dash = nil
+		Blade.dashing = false
+		if Move.slide then
+			stopSlide()
+		end
+		if Blade.equipped then
+			Blade.unequip()
+		end
+		U.model:SetAttribute("CWParkour", "idle")
+		hold(true)
+		holdHere(ledge.torsoCFrame)
+		hangAnim("idle")
+	end
+
+	local function finishHang(climb)
+		local h = Parkour.hang
+		if not h then
+			return
+		end
+		Parkour.hang = nil
+		Parkour.endedAt = os.clock()
+		U.model:SetAttribute("CWParkour", nil)
+		local old = Move.current and Blade.track(Move.current)
+		if old then
+			old:Stop(0.15)
+		end
+		Move.current = nil
+		if climb then
+			local ledge = h.ledge
+			local from = ledge.torsoCFrame
+			local inward = ledge.grabCFrame.LookVector * Vector3.new(1, 0, 1)
+			inward = inward.Magnitude > 1e-3 and inward.Unit or from.LookVector
+			local stand = ledge.grabCFrame.Position + inward * 1.25 + ledge.top.Normal * 3
+			Parkour.pull = { from = from.Position, to = stand, facing = CFrame.lookAt(Vector3.zero, inward), started = os.clock(), wasEquipped = h.wasEquipped }
+			Parkour.jumpAllowedAt = os.clock() + 0.3
+			local t = Blade.track("Move.ParkourPullUp")
+			if t then
+				Blade.playFromStart(t, 0.05)
+			end
+			return
+		end
+		hold(false)
+		if h.wasEquipped and not Blade.equipped then
+			Blade.equip()
+		end
+	end
+	Parkour.finish = finishHang
+
+	local function shimmy(dt, move)
+		local h = Parkour.hang
+		local direction = move.X > 0.5 and "right" or move.X < -0.5 and "left" or nil
+		if not direction then
+			hangAnim("idle")
+			return
+		end
+		local sign = direction == "right" and 1 or -1
+		local moved = ledgeAt(h.ledge.torsoCFrame * CFrame.new(sign * Parkour.ShimmySpeed * dt, 0, 0))
+		if moved then
+			h.ledge = moved
+			hangAnim(direction, 1.1111111111111112)
+			return
+		end
+		local wall = cast(h.ledge.torsoCFrame.Position, h.ledge.torsoCFrame.RightVector * sign * 4, ledgeParams)
+		local cornerCFrame = wall and CFrame.lookAt(wall.Position + wall.Normal, wall.Position) or h.ledge.torsoCFrame * CFrame.new(sign, 0, -2) * CFrame.fromOrientation(0, math.rad(90 * sign), 0)
+		for i = 1, 3 do
+			local nextLedge = ledgeAt(cornerCFrame * CFrame.new((i - 1) * -0.5, 0, 0))
+			if nextLedge then
+				h.ledge = nextLedge
+				hangAnim(direction, 1.1111111111111112)
+				return
+			end
+		end
+		hangAnim("idle")
+	end
+
+	function Move.parkourDrop()
+		if Parkour.hang then
+			finishHang(false)
+			return true
+		end
+		return false
+	end
+
+	function Move.parkourStep(dt, hum)
+		local jumpNow = U.state.jump == true
+		local pressed = jumpNow and not Parkour.jumpWas
+		Parkour.jumpWas = jumpNow
+		local p = Parkour.pull
+		if p then
+			local a = math.clamp((os.clock() - p.started) / Parkour.PullUpSeconds, 0, 1)
+			local mid = Vector3.new(p.from.X, p.to.Y, p.from.Z)
+			local rise = math.clamp(a / 0.6, 0, 1)
+			local over = math.clamp((a - 0.6) / 0.4, 0, 1)
+			rise = rise * rise * (3 - 2 * rise)
+			over = over * over * (3 - 2 * over)
+			local pos = p.from:Lerp(mid, rise):Lerp(p.to, over)
+			hum.WalkSpeed, hum.JumpPower = 0, 0
+			holdHere(CFrame.new(pos) * p.facing)
+			if a >= 1 then
+				Parkour.pull = nil
+				Parkour.jumpAllowedAt = os.clock() + 0.25
+				hold(false)
+				Move.hipApplied = nil
+				if p.wasEquipped and not Blade.equipped then
+					Blade.equip()
+				end
+				return false
+			end
+			return true
+		end
+		local h = Parkour.hang
+		if not h then
+			if pressed and canGrab(hum) then
+				refreshLedgeParams()
+				local ledge = detectLedge()
+				if ledge then
+					startHang(ledge)
+					return true
+				end
+			end
+			return false
+		end
+		hum.WalkSpeed, hum.JumpPower = 0, 0
+		if Blade.frozen > 0 or Blade.executing or U.model:GetAttribute("CWEBSkillBusy") == true or not Settings.LedgeGrab then
+			finishHang(false)
+			return false
+		end
+		if pressed and os.clock() - h.started > 0.15 then
+			finishHang(true)
+			return true
+		end
+		local move = Parkour.moveVector()
+		if move.Magnitude > 0 then
+			move = move.Unit
+		end
+		if move.Z >= 0.75 then
+			finishHang(false)
+			return false
+		end
+		shimmy(dt, move)
+		holdHere(h.ledge.torsoCFrame)
+		U.model:SetAttribute("CWParkour", h.anim or "idle")
+		return true
+	end
+
+	function Parkour.stop()
+		Parkour.pull = nil
+		if Parkour.hang then
+			Parkour.hang = nil
+			U.model:SetAttribute("CWParkour", nil)
+		end
+		hold(false)
+		pcall(function()
+			probePart:Destroy()
+		end)
+	end
+end
 
 local bladeHat = { Group = "Sword", Limb = "Right Arm", Offset = CFrame.identity }
 local hiltHat = { Group = "Hilt", Limb = "Right Arm", Offset = CFrame.identity }
@@ -11070,6 +11588,9 @@ U.add(function()
 		Util_CreateSwitch(parent, "Flip the blade hat", Settings.FlipBladeHat).Changed:Connect(function(val)
 			Settings.FlipBladeHat = val
 		end)
+		Util_CreateSwitch(parent, "Ledge grab", Settings.LedgeGrab).Changed:Connect(function(val)
+			Settings.LedgeGrab = val
+		end)
 		Util_CreateSwitch(parent, "Client blade over your accessory", Settings.ClientBlade).Changed:Connect(function(val)
 			Settings.ClientBlade = val
 			hatCheckAt = 0
@@ -11096,6 +11617,7 @@ U.add(function()
 		Settings.NoCooldown = save.NoCooldown == true
 		EBFlags.noCooldown = Settings.NoCooldown
 		Settings.ClientBlade = save.ClientBlade == true
+		Settings.LedgeGrab = save.NoLedgeGrab ~= true
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
 		Settings.ExecutionCamera = save.NoExecCam ~= true
@@ -11105,7 +11627,7 @@ U.add(function()
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, NoLedgeGrab = not Settings.LedgeGrab, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
@@ -11203,6 +11725,10 @@ U.add(function()
 			hiddenHilt = nil
 		end
 		forgetGroundIgnores()
+		Parkour.stop()
+		Move.hipApplied = nil
+		Move.crouch, Move.hipCrouch, Move.hipSlide = false, 0, 0
+		Move.applyHip(0)
 		Blade.stop()
 		for i = #EBStops, 1, -1 do
 			pcall(EBStops[i])
