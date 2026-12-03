@@ -154,6 +154,70 @@ do
 	T.eq(#Pure.merge(Pure.parse(Pure.DEFAULT), lots).login, Pure.MAX_LINES, "still at most " .. Pure.MAX_LINES .. " lines")
 end
 
+T.section("sounds: your own login_ files in the sounds folder join the list")
+do
+	local mp3 = "ID3" .. string.rep("x", 20)
+	local disk = {
+		["Atsuko Hub/sounds/login_atsuko.mp3"] = mp3,
+		["Atsuko Hub/sounds/login_Kitty.mp3"] = mp3,
+		["Atsuko Hub/sounds/Login_My_Cat.ogg"] = "OggS" .. string.rep("x", 20),
+		["Atsuko Hub/sounds/login_(Hiyori).mp3"] = mp3,
+		["Atsuko Hub/sounds/login_bad'name.mp3"] = mp3,
+		["Atsuko Hub/sounds/login_notes.txt"] = "hello",
+		["Atsuko Hub/sounds/click.mp3"] = mp3,
+		["Atsuko Hub/sounds/login_Broken.mp3"] = "not a sound file at all",
+	}
+	local asked = {}
+	Pure.init({
+		HAS_FS = true,
+		Core = { LOCAL_DIR = "Atsuko Hub" },
+		FS = { read = function(path)
+			return disk[path]
+		end },
+		X = {
+			listfiles = function(dir)
+				local out = {}
+				for path in pairs(disk) do
+					if string.sub(path, 1, #dir + 1) == dir .. "/" then
+						out[#out + 1] = string.gsub(path, "/", "\\")
+					end
+				end
+				return out
+			end,
+			getcustomasset = function(path)
+				asked[#asked + 1] = path
+				return "rbxasset://" .. path
+			end,
+		},
+	})
+	local list = Pure.list().login
+	local names = {}
+	for _, e in ipairs(list) do
+		names[#names + 1] = e.name
+	end
+	T.eq(#list, 16, "the twelve voices and your four: " .. table.concat(names, ", "))
+	local kitty = Pure.chosen(list, "custom/login_Kitty.mp3")
+	T.eq(kitty and kitty.name, "Kitty", "named after the file, without login_")
+	T.eq(kitty and kitty.custom, true)
+	T.eq(kitty and kitty.guess, true, "its length is read from the sound itself")
+	T.eq(Pure.chosen(list, "custom/Login_My_Cat.ogg") and Pure.chosen(list, "custom/Login_My_Cat.ogg").name, "My Cat", "any letter case, ogg too, underscores read as spaces")
+	T.eq(Pure.chosen(list, "custom/login_(Hiyori).mp3") and Pure.chosen(list, "custom/login_(Hiyori).mp3").name, "Hiyori 2", "a name a voice already has gets a number")
+	T.eq(Pure.chosen(list, "custom/login_atsuko.mp3"), nil, "the hub's own saved copy of Atsuko is not listed twice")
+	T.eq(Pure.chosen(list, "custom/login_notes.txt"), nil, "only sound files")
+	T.eq(Pure.chosen(list, "custom/click.mp3"), nil, "only files starting with login_")
+	T.eq(list[13].name, "Hiyori 2", "yours come after the hub's own")
+	local id = Pure.asset("custom/login_Kitty.mp3")
+	T.eq(id, "rbxasset://Atsuko Hub/sounds/login_Kitty.mp3", "it plays straight from your sounds folder")
+	T.eq(#asked, 1)
+	local bad, why = Pure.asset("custom/login_Broken.mp3")
+	T.eq(bad, nil, "a file that isn't really a sound is skipped")
+	T.ok(string.find(tostring(why), "login_Broken.mp3", 1, true) ~= nil, "and says which file: " .. tostring(why))
+	T.eq(Pure.customName("login_.mp3"), "My voice", "an empty name still gets one")
+	Pure.init({ Core = { LOCAL_DIR = "Atsuko Hub" } })
+	Pure.cache = nil
+	T.eq(#Pure.list().login, 12, "an executor that can't list files just has the hub's voices")
+end
+
 local function boot(extra)
 	extra = extra or {}
 	return Runner.boot({

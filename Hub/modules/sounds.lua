@@ -1,6 +1,7 @@
 local Mod = {}
 
 Mod.DIR = "Hub/sounds/"
+Mod.CUSTOM = "custom/"
 Mod.LIST = "Hub/sounds/sounds.json"
 Mod.DEFAULT = {
 	login = {
@@ -197,6 +198,71 @@ function Mod.merge(got, files)
 	return got
 end
 
+function Mod.customDir()
+	local Core = ctx and ctx.Core
+	return ((Core and Core.LOCAL_DIR) or "Atsuko Hub") .. "/sounds"
+end
+
+function Mod.customFiles()
+	local X = ctx and ctx.X
+	if not (ctx and ctx.HAS_FS and X and X.listfiles) then
+		return {}
+	end
+	local ok, items = pcall(X.listfiles, Mod.customDir())
+	if not ok or type(items) ~= "table" then
+		return {}
+	end
+	local out = {}
+	for _, full in ipairs(items) do
+		local name = string.match((string.gsub(tostring(full), "\\", "/")), "([^/]+)$")
+		if name and string.match(string.lower(name), "^login_.") and safeFile(name) then
+			out[#out + 1] = name
+		end
+	end
+	table.sort(out, function(a, b)
+		return string.lower(a) < string.lower(b)
+	end)
+	return out
+end
+
+function Mod.customName(f)
+	local base = string.gsub(tostring(f or ""), "^[Ll][Oo][Gg][Ii][Nn]_", "")
+	base = string.gsub(base, "%.[^%.]+$", "")
+	base = string.gsub(base, "[_%(%)]", " ")
+	base = string.match(string.gsub(base, "%s+", " "), "^%s*(.-)%s*$") or ""
+	if base == "" then
+		return "My voice"
+	end
+	return string.sub(base, 1, 40)
+end
+
+function Mod.addCustom(got, files)
+	if type(got) ~= "table" or type(files) ~= "table" or #files == 0 then
+		return got
+	end
+	local saved, taken = {}, {}
+	for _, e in ipairs(got.login) do
+		saved[string.lower((string.gsub(e.file, "[^%w_%.%-]", "_")))] = true
+		taken[e.name] = true
+	end
+	for _, f in ipairs(files) do
+		if #got.login >= Mod.MAX_LINES then
+			break
+		end
+		if not saved[string.lower(f)] then
+			local base = Mod.customName(f)
+			local name, n = base, 1
+			while taken[name] do
+				n += 1
+				name = base .. " " .. n
+			end
+			taken[name] = true
+			got.login[#got.login + 1] = { file = Mod.CUSTOM .. f, name = name, seconds = Mod.GUESS_SECONDS, guess = true, custom = true }
+		end
+	end
+	return got
+end
+
 function Mod.parse(raw)
 	if type(raw) ~= "table" then
 		return nil
@@ -242,6 +308,10 @@ function Mod.list()
 		if ok and type(files) == "table" then
 			got = Mod.merge(got, files)
 		end
+	end
+	local okC, mine = pcall(Mod.customFiles)
+	if okC then
+		got = Mod.addCustom(got, mine)
 	end
 	Mod.cache = got
 	return got
@@ -291,7 +361,12 @@ function Mod.asset(file)
 	local rel = Mod.DIR .. file
 	local path
 	local origin = ctx.Origin
-	if origin and origin.root then
+	if string.sub(file, 1, #Mod.CUSTOM) == Mod.CUSTOM then
+		path = Mod.customDir() .. "/" .. string.sub(file, #Mod.CUSTOM + 1)
+		if not Mod.sniff(FS.read(path)) then
+			return nil, "couldn't read " .. path
+		end
+	elseif origin and origin.root then
 		path = origin.root .. "/" .. rel
 		if not Mod.sniff(FS.read(path)) then
 			return nil, "couldn't find " .. rel
