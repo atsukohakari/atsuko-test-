@@ -39,6 +39,7 @@ local Player = Players.LocalPlayer
 
 local RunService = cloneref(game:GetService("RunService"))
 local Debris = cloneref(game:GetService("Debris"))
+local ContentProvider = cloneref(game:GetService("ContentProvider"))
 local UserInputService = cloneref(game:GetService("UserInputService"))
 local K = U.K
 local HatReanimator = U.HatReanimator
@@ -236,6 +237,9 @@ local KNIFE = {
 	{ "Blood", V3(0.058, 0.27, 0.62), Color3.fromRGB(96, 0, 6), "Glass", CF(0, 0.02, -1.1) },
 }
 local KNIFE_LEN, KNIFE_DEPTH, REACH = 1.5, 0.55, 1.5
+local STAB_UP, STAB_HOLD, STAB_HIT, STAB_STAY, STAB_END = 0.3, 0.37, 0.45, 0.82, 1.15
+local SNAP_GRAB, SNAP_AT, SNAP_FREE, SNAP_END = 0.32, 0.62, 0.9, 1.3
+local BLOW_T = 0.62
 local HOLD = CF(0, -1.05, 0) * ANG(-PI / 2, 0, 0)
 
 local function now()
@@ -280,10 +284,11 @@ local function enum(kind, names, n)
 end
 
 local Gore = {
-	Settings = { Sounds = true, Blood = true, FallDamage = true, BloodLoss = true, Part = "Random", Lighter = touchOnly },
+	Settings = { Sounds = true, Blood = true, FallDamage = true, BloodLoss = true, Part = "Random", Lighter = touchOnly, Art = true },
 	cut = {},
 	broken = {},
 	blends = {},
+	jolts = {},
 	bleeders = {},
 	pools = {},
 	streaks = {},
@@ -310,6 +315,129 @@ local function goreFolder()
 	folder.Name = "AtsukoGore"
 	folder.Parent = K.fxFolder
 	return folder
+end
+
+local ART_DIR = "Atsuko Hub/assets/gore1"
+local ART = {
+	flesh = "flesh.png",
+	bone = "bone.png",
+	fat = "fat.png",
+	gut = "gut.png",
+	stump = "stump.png",
+	splat1 = "splat1.png",
+	splat2 = "splat2.png",
+	splat3 = "splat3.png",
+	pool = "pool.png",
+	wound = "wound.png",
+	gash = "gash.png",
+	bruise = "bruise.png",
+	drip = "drip.png",
+	lump1 = "lump1.mesh",
+	lump2 = "lump2.mesh",
+	lump3 = "lump3.mesh",
+	shard1 = "shard1.mesh",
+	shard2 = "shard2.mesh",
+	ball = "ball.mesh",
+	cap = "cap.mesh",
+	coil = "gut.mesh",
+}
+local VARIANTS = { lump = { "lump1", "lump2", "lump3" }, shard = { "shard1", "shard2" }, splat = { "splat1", "splat2", "splat3" } }
+local Art = { ids = {}, ready = false, busy = false }
+Gore.Art = Art
+
+local function hubRead(path)
+	local base = type(genv.AtsukoHubRaw) == "string" and genv.AtsukoHubRaw or "https://raw.githubusercontent.com/atsukohakari/atsuko-test-/main/"
+	local ok, src = pcall(function()
+		if type(genv.AtsukoHubRead) == "function" then
+			local got = genv.AtsukoHubRead(path)
+			if got or genv.AtsukoHubLocal then
+				return got
+			end
+		end
+		return game:HttpGet(base .. path)
+	end)
+	return ok and type(src) == "string" and src or nil
+end
+
+local function artFile(file, bytes)
+	if type(bytes) ~= "string" or #bytes < 16 then
+		return false
+	end
+	if string.sub(file, -4) == ".png" then
+		return string.sub(bytes, 2, 4) == "PNG"
+	end
+	return string.sub(bytes, 1, 13) == "version 1.01\n"
+end
+
+function Art.on()
+	return S.Art and Art.ready
+end
+
+function Art.pick(key)
+	local list = VARIANTS[key]
+	return Art.ids[list and pick(list) or key] or ""
+end
+
+function Art.load()
+	if Art.ready or Art.busy or Art.failed then
+		return Art.ready
+	end
+	Art.busy = true
+	local function fail()
+		Art.busy, Art.failed = false, true
+		return false
+	end
+	local get = getcustomasset or getsynasset
+	if type(get) ~= "function" or type(writefile) ~= "function" or type(isfile) ~= "function" then
+		return fail()
+	end
+	if type(makefolder) == "function" then
+		for _, f in ipairs({ "Atsuko Hub", "Atsuko Hub/assets", ART_DIR }) do
+			pcall(makefolder, f)
+		end
+	end
+	local ids = {}
+	for key, file in pairs(ART) do
+		local path = ART_DIR .. "/" .. file
+		local okHas, has = pcall(isfile, path)
+		if not (okHas and has) then
+			local bytes = hubRead("Scripts/_data/gore/" .. file)
+			if not artFile(file, bytes) or not pcall(writefile, path, bytes) then
+				return fail()
+			end
+		end
+		local ok, id = pcall(get, path)
+		if not ok or type(id) ~= "string" or id == "" then
+			return fail()
+		end
+		ids[key] = id
+	end
+	local d = Instance.new("Decal")
+	local m = Instance.new("SpecialMesh")
+	pcall(function()
+		d.Texture = ids.splat1
+		m.MeshType = Enum.MeshType.FileMesh
+		m.MeshId = ids.lump1
+		m.TextureId = ids.flesh
+	end)
+	local bad = false
+	pcall(function()
+		ContentProvider:PreloadAsync({ d, m }, function(_, status)
+			if status ~= Enum.AssetFetchStatus.Success then
+				bad = true
+			end
+		end)
+	end)
+	pcall(function()
+		d:Destroy()
+		m:Destroy()
+	end)
+	if bad then
+		return fail()
+	end
+	Art.ids = ids
+	Art.ready, Art.busy = true, false
+	return true
 end
 
 local function light()
@@ -492,17 +620,34 @@ local function gorePart(host, name, size, color, material, local_cf, shape, tag,
 		return nil
 	end
 	opts = opts or {}
-	local p = Instance.new(opts.wedge and "WedgePart" or "Part")
+	local art = opts.art and Art.on() and opts.art or nil
+	if art and art.cf then
+		local_cf = art.cf
+	end
+	local p = Instance.new((opts.wedge and not art) and "WedgePart" or "Part")
 	p.Name = name
 	p.Size = size
 	p.Color = color
-	local m = mat(material)
+	local m = mat(art and "SmoothPlastic" or material)
 	if m then
 		pcall(function()
 			p.Material = m
 		end)
 	end
-	if shape == "Ellipsoid" then
+	if art then
+		local sm = Instance.new("SpecialMesh")
+		sm.Name = "GoreShape"
+		pcall(function()
+			sm.MeshType = Enum.MeshType.FileMesh
+			sm.MeshId = Art.pick(art[1])
+			sm.TextureId = Art.pick(art[2])
+			sm.Scale = art.scale or size
+			if art.tint then
+				sm.VertexColor = art.tint
+			end
+		end)
+		sm.Parent = p
+	elseif shape == "Ellipsoid" then
 		local sm = Instance.new("SpecialMesh")
 		sm.Name = "GoreShape"
 		pcall(function()
@@ -515,8 +660,10 @@ local function gorePart(host, name, size, color, material, local_cf, shape, tag,
 		end)
 	end
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Massless = false, false, false, false, false, true
-	p.Transparency = opts.transparency or 0
-	if opts.reflect then
+	p.Transparency = art and 0 or opts.transparency or 0
+	if art then
+		p.Reflectance = art.wet or 0.06
+	elseif opts.reflect then
 		p.Reflectance = opts.reflect
 	end
 	pcall(function()
@@ -531,6 +678,26 @@ local function gorePart(host, name, size, color, material, local_cf, shape, tag,
 	return p, wd
 end
 
+local function decal(p, key, face, transp)
+	local d = Instance.new("Decal")
+	d.Name = "GoreDecal"
+	pcall(function()
+		d.Texture = Art.pick(key)
+		d.Face = Enum.NormalId[face or "Top"]
+		d.Transparency = transp or 0
+	end)
+	d.Parent = p
+	return d
+end
+
+local function patch(host, name, w, d, local_cf, key, tag, transp)
+	local p = gorePart(host, name, V3(w, 0.02, d), BLOOD_WET, "SmoothPlastic", local_cf, nil, tag, { transparency = 1 })
+	if p then
+		decal(p, key, "Top", transp)
+	end
+	return p
+end
+
 local function wetSpots(host, F, w, d, y, count, tag)
 	for _ = 1, count do
 		gorePart(host, "GoreGlaze", V3(rr(0.18, 0.42) * w, rr(0.025, 0.05), rr(0.18, 0.42) * d), BLOOD_WET, "Glass", F * CF(rr(-0.28, 0.28) * w, y, rr(-0.28, 0.28) * d) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag, { transparency = 0.3, reflect = 0.14 })
@@ -541,13 +708,13 @@ local function splinters(host, at, dia, count, tag)
 	for i = 1, count do
 		local a = (i / count) * PI * 2 + rr(-0.35, 0.35)
 		local h = rr(0.05, 0.11)
-		gorePart(host, "GoreSplinter", V3(dia * rr(0.18, 0.26), h, dia * rr(0.2, 0.28)), BONE_EDGE, "Marble", at * CF(math.cos(a) * dia * 0.32, h * 0.5 - 0.015, math.sin(a) * dia * 0.32) * ANG(0, -a + PI / 2, rr(-0.2, 0.2)), nil, tag, { wedge = true })
+		gorePart(host, "GoreSplinter", V3(dia * rr(0.18, 0.26), h, dia * rr(0.2, 0.28)), BONE_EDGE, "Marble", at * CF(math.cos(a) * dia * 0.32, h * 0.5 - 0.015, math.sin(a) * dia * 0.32) * ANG(0, -a + PI / 2, rr(-0.2, 0.2)), nil, tag, { wedge = true, art = { "shard", "bone", scale = V3(dia * 0.16, h * 1.5, dia * 0.16) } })
 	end
 end
 
 local function boneShaft(host, F, x, z, dia, len, tag)
 	local base = F * CF(x, 0, z)
-	gorePart(host, "GoreBone", V3(len, dia, dia), BONE, "Marble", base * CF(0, len * 0.5 - 0.06, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
+	gorePart(host, "GoreBone", V3(len, dia, dia), BONE, "Marble", base * CF(0, len * 0.5 - 0.06, 0) * ANG(0, 0, PI / 2), "Cylinder", tag, { art = { "shard", "bone", scale = V3(dia, len, dia), cf = base * CF(0, len * 0.5 - 0.06, 0) * ANG(0, rr(0, PI * 2), 0) } })
 	gorePart(host, "GorePeriosteum", V3(0.06, dia * 1.1, dia * 1.1), Color3.fromRGB(198, 132, 120), "SmoothPlastic", base * CF(0, 0.06, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
 	local tip = base * CF(0, len - 0.06, 0)
 	gorePart(host, "GoreMarrow", V3(0.02, dia * 0.56, dia * 0.56), MARROW, "Pebble", tip * CF(0, 0.004, 0) * ANG(0, 0, PI / 2), "Cylinder", tag)
@@ -557,7 +724,7 @@ end
 
 local function boneHead(host, F, x, z, dia, tag)
 	local at = F * CF(x, -dia * 0.12, z)
-	gorePart(host, "GoreBone", V3(dia, dia, dia), BONE, "Marble", at, "Ball", tag)
+	gorePart(host, "GoreBone", V3(dia, dia, dia), BONE, "Marble", at, "Ball", tag, { art = { "ball", "bone", scale = V3(dia, dia * 0.92, dia), wet = 0.1 } })
 	gorePart(host, "GoreCartilage", V3(dia * 0.78, dia * 0.3, dia * 0.78), Color3.fromRGB(216, 224, 232), "SmoothPlastic", at * CF(0, dia * 0.36, 0), "Ellipsoid", tag, { reflect = 0.12 })
 	for i = 1, S.Lighter and 1 or 3 do
 		local a = (i / 3) * PI * 2 + rr(-0.4, 0.4)
@@ -623,14 +790,14 @@ function Gore.stump(hostName, pos, n, w, d, kind, tag)
 	for i = 1, fats do
 		local p, out = rim(w, d, round, (i - 1 + rr(0, 0.8)) / fats)
 		local s = rr(0.08, 0.13)
-		gorePart(host, "GoreFat", V3(s, rr(0.025, 0.045), s * rr(0.9, 1.5)), shade(FAT, rr(0.92, 1.05)), "SmoothPlastic", F * CF(p - out * rr(0.08, 0.1) + V3(0, -0.004, 0)) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag, { reflect = 0.05 })
+		gorePart(host, "GoreFat", V3(s, rr(0.025, 0.045), s * rr(0.9, 1.5)), shade(FAT, rr(0.92, 1.05)), "SmoothPlastic", F * CF(p - out * rr(0.08, 0.1) + V3(0, -0.004, 0)) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag, { reflect = 0.05, art = { "lump", "fat", scale = V3(s * 1.2, 0.07, s * 1.3) } })
 	end
 	local inner = round and 0.78 or 1
-	gorePart(host, "GoreMuscle", V3((w - 0.2) * inner, 0.04, (d - 0.2) * inner), MUSCLE_DARK, "Fabric", at(0, 0.005, 0), round and "Cylinder" or nil, tag)
+	gorePart(host, "GoreMuscle", V3((w - 0.2) * inner, 0.04, (d - 0.2) * inner), MUSCLE_DARK, "Fabric", at(0, 0.005, 0), round and "Cylinder" or nil, tag, { art = { "cap", "stump", scale = V3(w - 0.05, 0.17, d - 0.05), cf = at(0, 0.035, 0, 0, rr(0, PI * 2), 0), wet = 0.09 } })
 	for i = 1, lite and 3 or 8 do
 		local col = (i % 3 == 0) and MUSCLE_DARK or (i % 3 == 1) and MUSCLE or Color3.fromRGB(150, 30, 36)
 		local sx, sz = rr(0.24, 0.42) * w, rr(0.24, 0.42) * d
-		gorePart(host, "GoreMeat", V3(sx, rr(0.1, 0.2), sz), col, "Fabric", at(rr(-0.25, 0.25) * w, 0.005, rr(-0.25, 0.25) * d, 0, rr(0, PI), 0), "Ellipsoid", tag)
+		gorePart(host, "GoreMeat", V3(sx, rr(0.1, 0.2), sz), col, "Fabric", at(rr(-0.25, 0.25) * w, 0.005, rr(-0.25, 0.25) * d, 0, rr(0, PI), 0), "Ellipsoid", tag, { art = { "lump", "flesh", scale = V3(sx * 0.7, rr(0.1, 0.16), sz * 0.7), wet = 0.08 } })
 	end
 	if not lite then
 		for _ = 1, 2 do
@@ -669,14 +836,21 @@ function Gore.stump(hostName, pos, n, w, d, kind, tag)
 		gorePart(host, "GoreArteryHole", V3(0.145, 0.07, 0.07), Color3.fromRGB(28, 0, 2), "SmoothPlastic", at(0.12, 0.05, back - 0.2, 0, 0, PI / 2), "Cylinder", tag)
 		gorePart(host, "GoreVein", V3(0.13, 0.15, 0.15), Color3.fromRGB(70, 20, 56), "Glass", at(-0.14, 0.05, back - 0.18, 0, 0, PI / 2), "Cylinder", tag, { reflect = 0.1 })
 		for _, sx in ipairs({ -1, 1 }) do
-			gorePart(host, "GoreKidney", V3(0.3, 0.14, 0.2), Color3.fromRGB(118, 38, 42), "SmoothPlastic", at(sx * 0.5, 0.03, back - 0.04, 0, sx * 0.3, 0), "Ellipsoid", tag, { reflect = 0.1 })
+			gorePart(host, "GoreKidney", V3(0.3, 0.14, 0.2), Color3.fromRGB(118, 38, 42), "SmoothPlastic", at(sx * 0.5, 0.03, back - 0.04, 0, sx * 0.3, 0), "Ellipsoid", tag, { reflect = 0.1, art = { "lump", "flesh", tint = V3(0.62, 0.42, 0.44), wet = 0.12 } })
 		end
 		local pinks = { INTESTINE, Color3.fromRGB(200, 122, 118), Color3.fromRGB(222, 156, 150), Color3.fromRGB(186, 104, 104) }
-		for _ = 1, lite and 6 or 16 do
+		if Art.on() then
+			for i = 1, lite and 2 or 3 do
+				local size = V3(rr(0.7, 0.95), rr(0.32, 0.45), rr(0.4, 0.55))
+				gorePart(host, "GoreIntestine", size, INTESTINE, "SmoothPlastic", at(rr(-0.4, 0.4), 0.1 + i * 0.05, rr(-0.25, 0.05), rr(-0.3, 0.3), rr(0, PI * 2), rr(-0.3, 0.3)), nil, tag, { art = { "coil", "gut", wet = 0.14 } })
+			end
+			gorePart(host, "GoreIntestine", V3(0.5, 0.7, 0.35), INTESTINE, "SmoothPlastic", at(rr(-0.3, 0.3), -0.28, -0.3, rr(-0.4, 0.4), rr(0, PI * 2), 0), nil, tag, { art = { "coil", "gut", wet = 0.14 } })
+		end
+		for _ = 1, (Art.on() and 0) or (lite and 6 or 16) do
 			local s = rr(0.11, 0.17)
 			gorePart(host, "GoreIntestine", V3(s * rr(1.3, 1.9), s, s), pick(pinks), "SmoothPlastic", at(rr(-0.55, 0.55), rr(0.03, 0.16), rr(-0.3, 0.1), rr(-0.6, 0.6), rr(0, PI), rr(-0.5, 0.5)), "Ellipsoid", tag, { reflect = 0.16 })
 		end
-		for _ = 1, lite and 1 or 2 do
+		for _ = 1, (Art.on() and 0) or (lite and 1 or 2) do
 			local cur = V3(rr(-0.4, 0.4), 0.18, rr(-0.25, 0.05))
 			local dir = V3(rr(-0.4, 0.4), 1, rr(-0.5, 0.2)).Unit
 			for _ = 1, lite and 3 or 6 do
@@ -708,6 +882,10 @@ function Gore.stump(hostName, pos, n, w, d, kind, tag)
 end
 
 local function bruise(host, F, size, tag)
+	if Art.on() then
+		patch(host, "GoreBruise", size * 1.7, size * 1.9, F * CF(0, 0.012, 0) * ANG(0, rr(0, PI * 2), 0), "bruise", tag)
+		return
+	end
 	gorePart(host, "GoreBruise", V3(size * 1.35, 0.012, size * 1.5), BRUISE_OLD, "SmoothPlastic", F * CF(rr(-0.04, 0.04), 0.003, rr(-0.04, 0.04)), "Ellipsoid", tag, { transparency = 0.86 })
 	gorePart(host, "GoreBruise", V3(size, 0.016, size * 1.15), BRUISE, "SmoothPlastic", F * CF(rr(-0.04, 0.04), 0.006, rr(-0.04, 0.04)), "Ellipsoid", tag, { transparency = 0.72 })
 	gorePart(host, "GoreBruise", V3(size * 0.55, 0.02, size * 0.65), Color3.fromRGB(92, 22, 44), "SmoothPlastic", F * CF(rr(-0.03, 0.03), 0.009, rr(-0.03, 0.03)), "Ellipsoid", tag, { transparency = 0.62 })
@@ -716,6 +894,13 @@ end
 local function stain(host, F, size, tag)
 	local down = F:VectorToObjectSpace(V3(0, -1, 0))
 	local dz = math.abs(down.Z) > 0.3 and (down.Z > 0 and 1 or -1) or 1
+	if Art.on() then
+		for i = 1, S.Lighter and 1 or 2 do
+			local k = rr(0.75, 1.15) * size
+			patch(host, "GoreStain", k, k, F * CF(rr(-0.15, 0.15) * size, 0.015 + i * 0.003, dz * rr(0, 0.3) * size) * ANG(0, rr(0, PI * 2), 0), "splat", tag)
+		end
+		return
+	end
 	for i = 1, S.Lighter and 2 or 4 do
 		local k = rr(0.35, 0.6) * size
 		gorePart(host, "GoreStain", V3(k * rr(0.8, 1.1), 0.012 + i * 0.002, k * rr(1, 1.5)), i % 2 == 0 and Color3.fromRGB(96, 4, 10) or Color3.fromRGB(70, 2, 8), "Fabric", F * CF(rr(-0.25, 0.25) * size, 0.003 + i * 0.001, dz * rr(0, 0.45) * size) * ANG(0, rr(-0.5, 0.5), 0), "Ellipsoid", tag, { transparency = rr(0.15, 0.35) })
@@ -732,6 +917,16 @@ local function fracture(hostName, pos, n, tag)
 	local F = CF(pos) * upTo(n)
 	bruise(host, F, 0.7, tag)
 	stain(host, F, 0.5, tag)
+	if Art.on() then
+		patch(host, "GoreGash", 0.6, 0.6, F * CF(0, 0.024, 0) * ANG(0, rr(0, PI * 2), 0), "gash", tag)
+		gorePart(host, "GoreMeat", V3(0.24, 0.09, 0.2), MUSCLE, "Fabric", F * CF(rr(-0.03, 0.03), 0.02, rr(-0.03, 0.03)) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag, { art = { "lump", "flesh", wet = 0.08 } })
+		local tiltA = F * ANG(rr(-0.4, 0.4), rr(0, PI), rr(0.3, 0.5))
+		local lenA = rr(0.42, 0.55)
+		gorePart(host, "GoreShard", V3(0.13, lenA, 0.13), BONE, "Marble", tiltA * CF(0, lenA * 0.5 - 0.18, 0), nil, tag, { art = { "shard", "bone", wet = 0.1 } })
+		splinters(host, tiltA * CF(0, lenA - 0.18, 0), 0.13, lite and 1 or 3, tag)
+		gorePart(host, "GoreShardBlood", V3(0.2, 0.05, 0.13), BLOOD_WET, "Glass", tiltA * CF(0.02, 0.06, 0) * ANG(0, 0, PI / 2), "Ellipsoid", tag, { transparency = 0.25, reflect = 0.14 })
+		return
+	end
 	gorePart(host, "GoreMuscle", V3(0.3, 0.06, 0.24), MUSCLE_DARK, "Fabric", F * CF(0, 0.01, 0), "Ellipsoid", tag)
 	gorePart(host, "GoreMeat", V3(0.18, 0.09, 0.14), MUSCLE, "Fabric", F * CF(rr(-0.05, 0.05), 0.02, rr(-0.05, 0.05)) * ANG(0, rr(0, PI), 0), "Ellipsoid", tag)
 	for i = 1, lite and 3 or 6 do
@@ -755,6 +950,14 @@ local function stabWound(hostName, pos, n, tag)
 	end
 	local F = CF(pos) * upTo(n) * ANG(0, rr(-0.5, 0.5), 0)
 	stain(host, F, 0.62, tag)
+	if Art.on() then
+		patch(host, "GoreStab", 0.42, 0.42, F * CF(0, 0.026, 0), "wound", tag)
+		for _, sx in ipairs({ -1, 1 }) do
+			gorePart(host, "GoreStabLip", V3(0.05, 0.035, 0.26), MUSCLE_DARK, "Fabric", F * CF(sx * 0.036, 0.018, 0) * ANG(0, 0, sx * 0.25), "Ellipsoid", tag, { art = { "lump", "flesh", wet = 0.1 } })
+		end
+		gorePart(host, "GoreGlaze", V3(0.1, 0.02, 0.3), BLOOD_WET, "Glass", F * CF(rr(-0.02, 0.02), 0.02, 0.1), "Ellipsoid", tag, { transparency = 0.35, reflect = 0.14 })
+		return
+	end
 	gorePart(host, "GoreStab", V3(0.06, 0.03, 0.28), Color3.fromRGB(26, 0, 3), "SmoothPlastic", F * CF(0, 0.014, 0), "Ellipsoid", tag)
 	for _, sx in ipairs({ -1, 1 }) do
 		gorePart(host, "GoreStabLip", V3(0.04, 0.034, 0.3), MUSCLE_DARK, "Fabric", F * CF(sx * 0.038, 0.016, 0) * ANG(0, 0, sx * 0.25), "Ellipsoid", tag)
@@ -790,6 +993,60 @@ local function setVel(p, v, w)
 	end)
 end
 
+local function noCollide(a, b)
+	if not (a and b) then
+		return
+	end
+	local c = Instance.new("NoCollisionConstraint")
+	c.Part0, c.Part1 = a, b
+	c.Parent = a
+end
+
+local bodyList, bodyAt = {}, -1
+local function bodyParts()
+	local t = now()
+	if t < bodyAt then
+		return bodyList
+	end
+	bodyAt = t + 2
+	local seen, out = {}, {}
+	local function add(x)
+		if #out < 90 and typeof(x) == "Instance" and not seen[x] and x:IsA("BasePart") and not x:IsDescendantOf(K.fxFolder) then
+			seen[x] = true
+			out[#out + 1] = x
+		end
+	end
+	local function addAll(model)
+		if typeof(model) == "Instance" then
+			for _, d in ipairs(model:GetDescendants()) do
+				add(d)
+			end
+		end
+	end
+	pcall(addAll, Player.Character)
+	pcall(function()
+		if type(K.fd.realCharacter) == "function" then
+			addAll(K.fd.realCharacter())
+		end
+	end)
+	pcall(function()
+		for x in pairs(K.fd.cframes) do
+			add(x)
+		end
+	end)
+	bodyList = out
+	return out
+end
+
+local function shield(p)
+	for _, b in ipairs(bodyParts()) do
+		if b.Parent then
+			noCollide(p, b)
+		end
+	end
+	return p
+end
+
 local function proxy(name, cf)
 	local p = Instance.new("Part")
 	p.Name = "Gore" .. name
@@ -806,7 +1063,7 @@ local function proxy(name, cf)
 	end)
 	p.CFrame = cf
 	p.Parent = goreFolder()
-	return p
+	return shield(p)
 end
 
 local function baseVel()
@@ -814,32 +1071,52 @@ local function baseVel()
 	pcall(function()
 		v = K.vel() + (U.state.extra or ZERO)
 	end)
+	if v.Magnitude > 35 then
+		v = v.Unit * 35
+	end
 	return v
 end
 
 local function chunk(kind, pos, out, power)
-	local def = pick(CHUNKS[kind])
 	local p = Instance.new("Part")
 	p.Name = "GoreChunk"
-	p.Size = def[3] * def[4]
-	p.CanCollide = true
+	p.CanCollide = false
 	p.CanQuery = false
 	p.CanTouch = false
 	p.CastShadow = false
 	p.Color = kind == "bone" and BONE or FLESH
 	p.CFrame = CF(pos) * ANG(rr(-3, 3), rr(-3, 3), rr(-3, 3))
 	local mesh = Instance.new("SpecialMesh")
-	pcall(function()
-		mesh.MeshType = Enum.MeshType.FileMesh
-		mesh.MeshId = def[1]
-		mesh.TextureId = def[2]
-		mesh.Scale = V3(def[4], def[4], def[4])
-	end)
+	if Art.on() and math.random() < 0.7 then
+		local size = kind == "bone" and V3(rr(0.11, 0.17), rr(0.32, 0.6), rr(0.11, 0.17)) or V3(rr(0.26, 0.52), rr(0.18, 0.32), rr(0.22, 0.44))
+		p.Size = size
+		p.Reflectance = 0.07
+		pcall(function()
+			mesh.MeshType = Enum.MeshType.FileMesh
+			mesh.MeshId = Art.pick(kind == "bone" and "shard" or "lump")
+			mesh.TextureId = Art.pick(kind == "bone" and "bone" or (math.random() < 0.2 and "fat" or "flesh"))
+			mesh.Scale = size
+		end)
+	else
+		local def = pick(CHUNKS[kind])
+		p.Size = def[3] * def[4]
+		pcall(function()
+			mesh.MeshType = Enum.MeshType.FileMesh
+			mesh.MeshId = def[1]
+			mesh.TextureId = def[2]
+			mesh.Scale = V3(def[4], def[4], def[4])
+		end)
+	end
 	mesh.Parent = p
 	p.Parent = goreFolder()
 	local dir = (out + V3(rr(-0.6, 0.6), rr(0.2, 1), rr(-0.6, 0.6)))
 	dir = dir.Magnitude > 1e-3 and dir.Unit or V3(0, 1, 0)
 	setVel(p, dir * rr(12, 24) * (power or 1), V3(rr(-20, 20), rr(-20, 20), rr(-20, 20)))
+	task.delay(0.22, function()
+		if p.Parent then
+			p.CanCollide = true
+		end
+	end)
 	Debris:AddItem(p, S.Lighter and 10 or 20)
 	return p
 end
@@ -861,10 +1138,17 @@ local function poolCF(pos, n)
 	return CFrame.lookAt(pos + n * 0.03, pos + n) * ANG(0, PI / 2, 0)
 end
 
-local function poolPart(color, transp)
+local function poolPart(color, transp, key)
 	local part = Instance.new("Part")
 	part.Name = "BloodPool"
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+	if key then
+		part.Transparency = 1
+		part.Size = V3(0.04, 0.2, 0.2)
+		local d = decal(part, key, "Right")
+		part.Parent = goreFolder()
+		return part, d
+	end
 	pcall(function()
 		part.Shape = Enum.PartType.Cylinder
 		part.Material = Enum.Material.Glass
@@ -888,7 +1172,7 @@ local function poolLayout(p)
 	for i, b in ipairs(p.blobs) do
 		local r = p.size * b.r
 		b.part.Size = V3(b.h, r * (b.sy or 1), r * (b.sz or 1))
-		b.part.CFrame = base * CF(b.lift, b.y * p.size, b.z * p.size)
+		b.part.CFrame = base * CF(b.lift, b.y * p.size, b.z * p.size) * ANG(b.rot or 0, 0, 0)
 	end
 end
 
@@ -912,14 +1196,19 @@ function Gore.pool(pos, n, amount)
 			end)
 		end
 	end
-	local blobs = { { r = 1, sy = rr(0.85, 1.15), sz = rr(0.85, 1.15), y = 0, z = 0, h = 0.04, lift = 0, tr = 0.06, part = poolPart(POOL, 0.06) } }
+	local art = Art.on()
+	local main, mainDecal = poolPart(POOL, 0.06, art and "pool" or nil)
+	local blobs = { { r = 1, sy = rr(0.85, 1.15), sz = rr(0.85, 1.15), y = 0, z = 0, h = 0.04, lift = 0, tr = 0.06, part = main, decal = mainDecal, rot = art and rr(0, PI * 2) or 0 } }
 	blobs[1].part.Name = "BloodPool"
-	blobs[#blobs + 1] = { r = 1.14, sy = blobs[1].sy, sz = blobs[1].sz, y = rr(-0.04, 0.04), z = rr(-0.04, 0.04), h = 0.03, lift = -0.006, tr = 0.5, part = poolPart(Color3.fromRGB(48, 0, 3), 0.5) }
-	for _ = 1, S.Lighter and 1 or 4 do
+	if not art then
+		blobs[#blobs + 1] = { r = 1.14, sy = blobs[1].sy, sz = blobs[1].sz, y = rr(-0.04, 0.04), z = rr(-0.04, 0.04), h = 0.03, lift = -0.006, tr = 0.5, part = poolPart(Color3.fromRGB(48, 0, 3), 0.5) }
+	end
+	for _ = 1, S.Lighter and 1 or (art and 2 or 4) do
 		local a = rr(0, PI * 2)
 		local dist = rr(0.25, 0.48)
 		local col = math.random() < 0.5 and Color3.fromRGB(98, 2, 8) or Color3.fromRGB(70, 0, 4)
-		blobs[#blobs + 1] = { r = rr(0.3, 0.62), sy = rr(0.7, 1.3), sz = rr(0.7, 1.3), y = math.cos(a) * dist, z = math.sin(a) * dist, h = 0.035, lift = 0.001, tr = 0.08, part = poolPart(col, 0.08) }
+		local part, dc = poolPart(col, 0.08, art and "splat" or nil)
+		blobs[#blobs + 1] = { r = art and rr(0.5, 0.8) or rr(0.3, 0.62), sy = rr(0.7, 1.3), sz = rr(0.7, 1.3), y = math.cos(a) * dist, z = math.sin(a) * dist, h = 0.035, lift = 0.001 + #blobs * 0.002, tr = art and 0 or 0.08, part = part, decal = dc, rot = rr(0, PI * 2) }
 	end
 	for i, b in ipairs(blobs) do
 		if i > 1 then
@@ -930,6 +1219,54 @@ function Gore.pool(pos, n, amount)
 	poolLayout(p)
 	Gore.pools[#Gore.pools + 1] = p
 	return p
+end
+
+local splats = {}
+local function flatOn(pos, n)
+	local ref = math.abs(n.Y) > 0.9 and V3(1, 0, 0) or V3(0, 1, 0)
+	local x = ref:Cross(n).Unit
+	return CFrame.fromMatrix(pos + n * 0.012, x, n, x:Cross(n).Unit)
+end
+
+function Gore.splat(pos, n, size)
+	if not S.Blood then
+		return nil
+	end
+	if not Art.on() then
+		return n.Y > 0.6 and Gore.pool(pos, n, size * 0.3) or nil
+	end
+	local p = Instance.new("Part")
+	p.Name = "GoreSplat"
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Transparency = 1
+	p.Size = V3(size, 0.02, size)
+	p.CFrame = flatOn(pos, n) * ANG(0, rr(0, PI * 2), 0)
+	decal(p, "splat", "Top")
+	p.Parent = goreFolder()
+	splats[#splats + 1] = p
+	while #splats > (S.Lighter and 16 or 40) do
+		pcall(function()
+			table.remove(splats, 1):Destroy()
+		end)
+	end
+	Debris:AddItem(p, 120)
+	return p
+end
+
+function Gore.spray(center, count, dist)
+	if not S.Blood then
+		return
+	end
+	for _ = 1, count do
+		local dir = V3(rr(-1, 1), rr(-0.9, 0.45), rr(-1, 1))
+		if dir.Magnitude < 0.1 then
+			dir = V3(0, -1, 0)
+		end
+		local hit = K.ray(center, dir.Unit * (dist or 8), true)
+		if hit then
+			Gore.splat(hit.Position, hit.Normal, rr(0.9, 2.2))
+		end
+	end
 end
 
 function Gore.dropAt(pos, amount)
@@ -996,6 +1333,15 @@ local function attached(name)
 	return U.parts[name] ~= nil and Gore.cut[name] == nil
 end
 
+local function handFor(target)
+	for _, h in ipairs({ "Right Arm", "Left Arm" }) do
+		if h ~= target and attached(h) and not Gore.broken[h] then
+			return h
+		end
+	end
+	return nil
+end
+
 function Gore.mobility()
 	local ws, jp = 16, 50
 	local legs = (Gore.cut["Right Leg"] and 1 or 0) + (Gore.cut["Left Leg"] and 1 or 0)
@@ -1031,13 +1377,13 @@ function Gore.mobility()
 	end
 end
 
-local function noCollide(a, b)
-	if not (a and b) then
-		return
+local function moveBase(cf)
+	pcall(function()
+		U.parts.HumanoidRootPart.CFrame = cf
+	end)
+	if type(K.fd.setCfr) == "function" then
+		pcall(K.fd.setCfr, cf)
 	end
-	local c = Instance.new("NoCollisionConstraint")
-	c.Part0, c.Part1 = a, b
-	c.Parent = a
 end
 
 function Gore.ragdollOn(opts)
@@ -1051,12 +1397,17 @@ function Gore.ragdollOn(opts)
 	end
 	local rag = { parts = {}, joints = {}, t0 = now(), untilT = (not opts.stay) and (now() + (opts.seconds or 3)) or nil, followAt = 0 }
 	local v = baseVel() + (opts.push or ZERO)
+	local spin = V3(rr(-1.6, 1.6), rr(-0.8, 0.8), rr(-1.6, 1.6)) * (opts.spin or 1)
+	if spin.Magnitude > 7 then
+		spin = spin.Unit * 7
+	end
+	local center = W.Torso.Position
 	local names = opts.only or PARTS
 	for _, name in ipairs(names) do
 		if U.parts[name] and not Gore.cut[name] and W[name] then
 			local p = proxy(name, W[name])
 			rag.parts[name] = p
-			setVel(p, v, V3(rr(-3, 3), rr(-3, 3), rr(-3, 3)) * (opts.spin or 1))
+			setVel(p, v + spin:Cross(W[name].Position - center), spin)
 		end
 	end
 	local torso = rag.parts.Torso
@@ -1093,6 +1444,12 @@ function Gore.ragdollOn(opts)
 	noCollide(rag.parts.Head, rag.parts["Right Arm"])
 	noCollide(rag.parts.Head, rag.parts["Left Arm"])
 	Gore.ragdoll = rag
+	if Gore.act then
+		Gore.act = nil
+		if Gore.knife.state == "hand" then
+			Gore.knife.heldUntil = now() + 2
+		end
+	end
 	for name in pairs(rag.parts) do
 		Gore.blends[name] = nil
 	end
@@ -1114,14 +1471,17 @@ function Gore.ragdollOff(force)
 		return false
 	end
 	local torso = rag.parts.Torso
-	if torso and torso.Parent and type(K.fd.setCfr) == "function" then
+	if torso and torso.Parent then
 		local base = U.parts.HumanoidRootPart.CFrame
-		local tp = torso.Position
-		pcall(K.fd.setCfr, base + V3(tp.X - base.X, 0, tp.Z - base.Z))
+		local tp = torso.CFrame.Position
+		local pos = V3(tp.X, base.Y, tp.Z)
+		local head = torso.CFrame.UpVector
+		head = V3(head.X, 0, head.Z)
+		moveBase(head.Magnitude > 0.35 and CFrame.lookAt(pos, pos + head.Unit) or (base - base.Position + pos))
 	end
 	for name, p in pairs(rag.parts) do
 		if p.Parent then
-			Gore.blends[name] = { from = p.CFrame, t0 = now(), dur = 0.55 }
+			Gore.blends[name] = { from = p.CFrame, t0 = now(), dur = 0.7 }
 		end
 		pcall(function()
 			p:Destroy()
@@ -1150,11 +1510,19 @@ function Gore.streak(part, pos, n, tag)
 	if not part or not S.Blood or math.abs(n.Y) > 0.5 then
 		return nil
 	end
-	local a, wd = gorePart(part, "GoreStreak", V3(0.02, 0.02, 0.02), BLOOD_WET, "Glass", CF(pos + n * 0.012), "Ellipsoid", tag, { transparency = 0.12, reflect = 0.12 })
+	local art = Art.on()
+	local a, wd = gorePart(part, "GoreStreak", V3(0.02, 0.02, 0.02), BLOOD_WET, "Glass", CF(pos + n * 0.012), "Ellipsoid", tag, { transparency = art and 1 or 0.12, reflect = 0.12 })
 	if not a then
 		return nil
 	end
-	local st = { a = a, weld = wd, pos = pos, n = n, len = 0, max = rr(0.9, 1.6), w = rr(0.09, 0.15), speed = rr(0.18, 0.32), drops = {} }
+	if art then
+		local sm = a:FindFirstChild("GoreShape")
+		if sm then
+			sm:Destroy()
+		end
+		decal(a, "drip", math.abs(n.X) > 0.5 and (n.X > 0 and "Right" or "Left") or (n.Z > 0 and "Back" or "Front"))
+	end
+	local st = { a = a, weld = wd, pos = pos, n = n, len = 0, max = rr(0.9, 1.6), w = rr(0.09, 0.15) * (art and 2.4 or 1), speed = rr(0.18, 0.32), drops = {}, art = art }
 	Gore.streaks[#Gore.streaks + 1] = st
 	return st
 end
@@ -1211,6 +1579,12 @@ function Gore.cutLimb(limb, opts)
 	end
 	if opts.chunks ~= false then
 		chunks((torsoCF * CF(st.body[1])).Position, out, 0.6 * power, 2, 1)
+	end
+	if not opts.quiet then
+		Gore.spray((torsoCF * CF(st.body[1])).Position, S.Lighter and 2 or 5, 6)
+		if limb ~= "Head" then
+			Gore.jolt("Torso", ANG(0.04, 0, (st.body[1].X > 0 and -1 or 1) * 0.12), 5)
+		end
 	end
 	if limb == "Head" and not opts.noCollapse then
 		Gore.ragdollOn({ stay = true, push = out * 2 })
@@ -1292,6 +1666,7 @@ function Gore.cutHalf()
 	splash(U.parts.Torso, CF(0, -1, 0) * upTo(V3(0, -1, 0)), FX.burst, 1.6, 1.2)
 	splash(U.parts.Torso, CF(0, -1, 0) * upTo(V3(0, -1, 0)), FX.mist, 1.4, 1.2)
 	chunks((W.Torso * CF(0, -1, 0)).Position, back, 0.8, 3, 3)
+	Gore.spray((W.Torso * CF(0, -1, 0)).Position, S.Lighter and 4 or 10, 7)
 	sound(SND.rip, W.Torso.Position, 1, 0.9)
 	sound(SND.spray, W.Torso.Position, 0.9, 0.9)
 	Gore.legsFallAt = now() + 1.1
@@ -1299,12 +1674,31 @@ function Gore.cutHalf()
 	return true
 end
 
-function Gore.blowApart()
+local function glow(part, color, bright, range)
+	local l = Instance.new("PointLight")
+	l.Name = "GoreGlow"
+	l.Color = color
+	l.Brightness = bright
+	l.Range = range
+	l.Shadows = false
+	l.Parent = part
+	return l
+end
+
+function Gore.burst()
+	local b = Gore.blowing
+	Gore.blowing = nil
+	if b and b.light then
+		pcall(function()
+			b.light:Destroy()
+		end)
+	end
 	local W = Gore.W or Gore.anim
 	if not W then
 		return false
 	end
 	local center = W.Torso.Position
+	Gore.blown = true
 	for _, limb in ipairs(LIMBS) do
 		if attached(limb) then
 			Gore.cutLimb(limb, { power = 2.2, quiet = true, chunks = false, noCollapse = true, splash = 0.6 })
@@ -1317,10 +1711,40 @@ function Gore.blowApart()
 	for _ = 1, S.Lighter and 2 or 4 do
 		Gore.dropAt(center + V3(rr(-3, 3), 1, rr(-3, 3)), rr(1.2, 2.4))
 	end
+	Gore.spray(center, S.Lighter and 8 or 18, 9)
+	local torso = Gore.ragdoll and Gore.ragdoll.parts.Torso
+	if torso then
+		local flash = glow(torso, Color3.fromRGB(255, 120, 80), 6, 18)
+		task.delay(0.12, function()
+			pcall(function()
+				flash:Destroy()
+			end)
+		end)
+	end
 	sound(SND.rip, center, 1, 0.8)
 	sound(SND.thud, center, 1, 0.7)
 	sound(SND.spray, center, 1, 0.85)
 	K.say("Boom", "info", 2)
+	return true
+end
+
+function Gore.blowApart()
+	local W = Gore.W or Gore.anim
+	if not W or Gore.blowing then
+		return false
+	end
+	if Gore.ragdoll or Gore.act or not attached("Torso") then
+		return Gore.burst()
+	end
+	local b = { t0 = now() }
+	Gore.blowing = b
+	b.light = glow(U.parts.Torso, Color3.fromRGB(150, 10, 10), 0.4, 5)
+	sound(SND.thud, W.Torso.Position, 0.45, 0.5)
+	task.delay(BLOW_T * 0.5, function()
+		if Gore.blowing == b then
+			sound(SND.thud, U.parts.Torso.Position, 0.6, 0.62)
+		end
+	end)
 	return true
 end
 
@@ -1342,7 +1766,16 @@ function Gore.breakBone(name, opts)
 	local part = U.parts[name]
 	local pos = f[1] + V3(0, rr(-0.15, 0.15), 0)
 	local n = f[2]
-	Gore.broken[name] = { bend = BEND[name] or CFI, at = now() }
+	local bend = BEND[name] or CFI
+	local axis, angle = bend:ToAxisAngle()
+	Gore.broken[name] = { bend = bend, axis = angle > 1e-4 and axis or nil, angle = angle, at = now() }
+	if name == "Torso" then
+		Gore.jolt("Torso", CF(0, -0.3, 0) * ANG(-0.3, 0, 0), 4)
+	elseif string.find(name, "Leg", 1, true) then
+		Gore.jolt("Torso", CF(0, -0.45, 0) * ANG(-0.14, 0, name == "Right Leg" and 0.12 or -0.12), 3.5)
+	elseif not opts.snap then
+		Gore.jolt("Torso", ANG(0, 0, name == "Right Arm" and -0.08 or 0.08), 6)
+	end
 	local tag = "break"
 	if name ~= "Head" then
 		fracture(name, pos, n, tag)
@@ -1365,7 +1798,7 @@ function Gore.breakBone(name, opts)
 		end)
 	end
 	if name == "Head" then
-		Gore.ragdollOn({ stay = true })
+		Gore.collapseAt = now() + 0.2
 	end
 	Gore.mobility()
 	return true
@@ -1384,6 +1817,14 @@ function Gore.breakChosen()
 	if Gore.broken[name] then
 		K.say("Your " .. string.lower(name) .. " is already broken", "info", 3)
 		return false
+	end
+	if Gore.act then
+		return false
+	end
+	local helper = SHOULDER[name] and handFor(name)
+	if helper and not Gore.ragdoll and not Gore.blowing then
+		Gore.act = { kind = "snap", t0 = now(), hand = helper, target = name }
+		return true
 	end
 	return Gore.breakBone(name)
 end
@@ -1539,15 +1980,6 @@ local STAB_FACES = {
 	end,
 }
 
-local function handFor(target)
-	for _, h in ipairs({ "Right Arm", "Left Arm" }) do
-		if h ~= target and attached(h) and not Gore.broken[h] then
-			return h
-		end
-	end
-	return nil
-end
-
 function Gore.stabPress()
 	if Gore.act then
 		return false
@@ -1603,6 +2035,12 @@ local function stabHit(act, W, knifeCF)
 	stabWound(act.target, act.p, act.n, tag)
 	act.bleed = partBleed(act.target, act.p, act.n, 30, 0.3, tag)
 	splash(part, CF(act.p) * upTo(act.n), FX.burst, 0.7, 0.8)
+	if act.target == "Torso" then
+		Gore.jolt("Torso", CF(0, -0.05, 0.08) * ANG(0.16, rr(-0.08, 0.08), 0), 5)
+	else
+		Gore.jolt(act.target, ANG(rr(-0.3, 0.3), 0, rr(-0.3, 0.3)), 5)
+		Gore.jolt("Torso", ANG(0.05, rr(-0.06, 0.06), 0), 6)
+	end
 	sound(SND.cut, W[act.target].Position, 0.75, rr(1.15, 1.3))
 	sound(SND.drip, W[act.target].Position, 0.5, 1)
 end
@@ -1675,24 +2113,32 @@ local function runAct(W, A)
 		local G = gripPoint(S0, P, n)
 		local aHit = (G - S0).Unit
 		local aUp = torso:VectorToWorldSpace(V3(0.15 * side, 0.55, -0.82)).Unit
+		local aBack = (aUp + torso:VectorToWorldSpace(V3(0, 0.14, 0.16))).Unit
 		local arm, knife
-		if t < 0.3 then
-			arm = animArm:Lerp(armFrom(S0, aUp, torso), smooth(t / 0.3))
+		if t < STAB_UP then
+			local a = math.clamp(t / STAB_UP, 0, 1)
+			arm = animArm:Lerp(armFrom(S0, aUp, torso), 1 - (1 - a) * (1 - a) * (1 - a))
 			knife = arm * HOLD
-		elseif t < 0.4 then
-			local dir = aUp:Lerp(aHit, smooth((t - 0.3) / 0.1)).Unit
+		elseif t < STAB_HOLD then
+			local a = smooth((t - STAB_UP) / (STAB_HOLD - STAB_UP))
+			local sh = 0.012 * a
+			arm = armFrom(S0, aUp:Lerp(aBack, a).Unit, torso) * ANG(rr(-sh, sh), 0, rr(-sh, sh))
+			knife = arm * HOLD
+		elseif t < STAB_HIT then
+			local a = math.clamp((t - STAB_HOLD) / (STAB_HIT - STAB_HOLD), 0, 1)
+			local dir = aBack:Lerp(aHit, a * a * a).Unit
 			arm = armFrom(S0, dir, torso)
-			local handPos = S0 + dir * REACH
-			knife = CFrame.lookAt(handPos, P)
+			knife = CFrame.lookAt(S0 + dir * REACH, P)
 		else
 			if not act.hit then
 				act.hit = true
 				stabHit(act, W, CFrame.lookAt(G, P))
 			end
-			if t < 0.8 then
-				arm = armFrom(S0, aHit, torso)
-			elseif t < 1.1 then
-				arm = armFrom(S0, aHit, torso):Lerp(animArm, smooth((t - 0.8) / 0.3))
+			local x = t - STAB_HIT
+			if t < STAB_STAY then
+				arm = armFrom(S0, aHit, torso) + aHit * (-0.07 * math.exp(-x * 12))
+			elseif t < STAB_END then
+				arm = armFrom(S0, aHit, torso):Lerp(animArm, smooth((t - STAB_STAY) / (STAB_END - STAB_STAY)))
 			else
 				Gore.act = nil
 				return nil
@@ -1702,6 +2148,53 @@ local function runAct(W, A)
 			placeKnife(knife, hand, W)
 		end
 		return arm
+	end
+	if act.kind == "snap" then
+		local T = act.target
+		if not W[T] or not attached(T) or not SHOULDER[T] then
+			Gore.act = nil
+			return nil
+		end
+		local sT = T == "Right Arm" and 1 or -1
+		local ST = torso * SHOULDER[T]
+		local fwd = torso:VectorToWorldSpace(V3(-0.32 * sT, -0.06, -1)).Unit
+		local lift = torso.UpVector
+		local tArm, hArm
+		if t < SNAP_GRAB then
+			local a = smooth(t / SNAP_GRAB)
+			tArm = (A[T] or W[T]):Lerp(armFrom(ST, fwd, torso), a)
+			hArm = animArm:Lerp(armFrom(S0, ((ST + fwd * 1.25 + lift * 0.3) - S0).Unit, torso), a)
+		elseif t < SNAP_AT then
+			local a = (t - SNAP_GRAB) / (SNAP_AT - SNAP_GRAB)
+			local sh = 0.008 + 0.03 * a
+			local d = (fwd + lift * (0.12 * a)).Unit
+			tArm = armFrom(ST, d, torso) * ANG(rr(-sh, sh), 0, rr(-sh, sh))
+			hArm = armFrom(S0, ((ST + d * 1.25 + lift * 0.3) - S0).Unit, torso) * ANG(rr(-sh, sh), 0, rr(-sh, sh))
+		else
+			if not act.snapped then
+				act.snapped = true
+				Gore.breakBone(T, { snap = true })
+			end
+			local x = t - SNAP_AT
+			local f = x < 0.05 and x / 0.05 or 1 + 0.18 * math.exp(-(x - 0.05) * 9) * math.cos((x - 0.05) * 22)
+			local down = fwd:Lerp(-lift, 0.55 * f).Unit
+			tArm = armFrom(ST, down, torso) * ANG(0, sT * 1.05 * f, 0)
+			local push = armFrom(S0, ((ST + down * 1.25 + lift * 0.22) - S0).Unit, torso)
+			if t < SNAP_FREE + 0.05 then
+				hArm = push
+			elseif t < SNAP_END then
+				hArm = push:Lerp(animArm, smooth((t - SNAP_FREE - 0.05) / (SNAP_END - SNAP_FREE - 0.05)))
+			else
+				Gore.act = nil
+				return nil
+			end
+			if t >= SNAP_FREE and not act.freed then
+				act.freed = true
+				Gore.blends[T] = { from = tArm, t0 = now(), dur = 0.38, ease = "drop" }
+			end
+		end
+		act.hold = not act.freed and { [T] = tArm } or nil
+		return hArm
 	end
 	if act.kind == "pull" then
 		if not act.limb then
@@ -1757,6 +2250,13 @@ function Gore.heal()
 	end
 	table.clear(Gore.cut)
 	table.clear(Gore.broken)
+	table.clear(Gore.jolts)
+	if Gore.blowing and Gore.blowing.light then
+		pcall(function()
+			Gore.blowing.light:Destroy()
+		end)
+	end
+	Gore.blowing, Gore.blown, Gore.collapseAt = nil, nil, nil
 	Gore.half = nil
 	Gore.legsFallAt = nil
 	Gore.act = nil
@@ -1791,30 +2291,112 @@ function Gore.heal()
 	return true
 end
 
+local function bendNow(br, t)
+	local age = t - br.at
+	if age >= 1.4 or not br.axis then
+		return br.bend
+	end
+	local f
+	if age < 0.09 then
+		f = -0.16 * smooth(age / 0.09)
+	elseif age < 0.15 then
+		local a = (age - 0.09) / 0.06
+		f = -0.16 + 1.42 * a * a
+	else
+		local x = age - 0.15
+		f = 1 + 0.26 * math.exp(-x * 5) * math.cos(x * 16)
+	end
+	return CFrame.fromAxisAngle(br.axis, br.angle * f)
+end
+
+function Gore.jolt(name, cf, k)
+	Gore.jolts[name] = { cf = cf, t0 = now(), k = k or 6 }
+end
+
+local function joltOf(name, t)
+	local j = Gore.jolts[name]
+	if not j then
+		return nil
+	end
+	local age = t - j.t0
+	if age > 1.4 then
+		Gore.jolts[name] = nil
+		return nil
+	end
+	local f = age < 0.07 and smooth(age / 0.07) or math.exp(-(age - 0.07) * j.k)
+	return CFI:Lerp(j.cf, f)
+end
+
+local function still(cf)
+	return cf.Position.Magnitude < 0.004 and cf.LookVector.Z < -0.99995 and cf.UpVector.Y > 0.99995
+end
+
+local function about(cf, pivot, axis, angle)
+	return CF(pivot) * CFrame.fromAxisAngle(axis, angle) * CF(-pivot) * cf
+end
+
+
 function Gore.shape(A, base, list)
+	local t = now()
+	local dt = math.clamp(t - (Gore.shapeT or t), 0, 0.1)
+	Gore.shapeT = t
 	local W = { HumanoidRootPart = base }
 	local crawl = Gore.cut["Right Leg"] and Gore.cut["Left Leg"]
 	local oneLeg = (Gore.cut["Right Leg"] and 1 or 0) + (Gore.cut["Left Leg"] and 1 or 0) == 1
+	local want = CFI
+	if crawl then
+		want = CF(0, -2.45, 0) * ANG(-1.35, 0, 0)
+	elseif oneLeg then
+		want = CF(0, -0.15, 0) * ANG(0, 0, 0.1 * (Gore.cut["Right Leg"] and 1 or -1))
+	elseif Gore.broken.Torso then
+		want = CF(0, -0.2, 0) * ANG(-0.28, 0, 0)
+	end
+	local post = (Gore.post or CFI):Lerp(want, 1 - math.exp(-8 * dt))
+	Gore.post = not (want == CFI and still(post)) and post or nil
+	post = Gore.post or CFI
+	local blow = Gore.blowing and math.clamp((t - Gore.blowing.t0) / BLOW_T, 0, 1) or nil
+	if blow then
+		local sh = 0.012 + 0.05 * blow * blow
+		post = post * ANG(0.22 * blow * blow + rr(-sh, sh), rr(-sh, sh), rr(-sh, sh))
+	end
 	for _, d in ipairs(list) do
 		local m = d.m
-		local t = d.t
+		local tr = d.t
 		local br = Gore.broken[d.p1]
 		if br and d.p1 ~= "Torso" then
-			t = t * br.bend
+			local bent = tr * bendNow(br, t)
+			if br.lt and t - br.at > 0.6 then
+				bent = br.lt:Lerp(bent, 1 - math.exp(-10 * dt))
+			end
+			br.lt = bent
+			tr = bent
 		end
-		local w = W[d.p0] * m.C0 * t * m.C1:Inverse()
+		local j = d.p1 ~= "Torso" and joltOf(d.p1, t)
+		if j then
+			tr = tr * j
+		end
+		local w = W[d.p0] * m.C0 * tr * m.C1:Inverse()
 		if d.p1 == "Torso" then
-			local rel = base:Inverse() * w
-			if crawl then
-				w = base * CF(0, -2.45, 0) * ANG(-1.35, 0, 0) * rel
-			elseif oneLeg then
-				local s = Gore.cut["Right Leg"] and 1 or -1
-				w = base * CF(0, -0.15, 0) * ANG(0, 0, 0.1 * s) * rel
-			elseif Gore.broken.Torso then
-				w = base * CF(0, -0.2, 0) * ANG(-0.28, 0, 0) * rel
+			local jt = joltOf("Torso", t)
+			if Gore.post or jt or blow then
+				w = base * post * (jt or CFI) * (base:Inverse() * w)
 			end
 		end
 		W[d.p1] = w
+	end
+	if blow then
+		local torso = W.Torso
+		for name, side in pairs({ ["Right Arm"] = 1, ["Left Arm"] = -1 }) do
+			if W[name] then
+				W[name] = about(W[name], (torso * CF(1.5 * side, 0.5, 0)).Position, torso.LookVector, -side * 0.9 * smooth(blow))
+			end
+		end
+		local sh = 0.02 + 0.06 * blow * blow
+		for _, name in ipairs(LIMBS) do
+			if W[name] then
+				W[name] = W[name] * ANG(rr(-sh, sh), rr(-sh, sh), rr(-sh, sh))
+			end
+		end
 	end
 	for name, c in pairs(Gore.cut) do
 		if c.proxy and c.proxy.Parent then
@@ -1829,18 +2411,25 @@ function Gore.shape(A, base, list)
 			end
 		end
 	end
-	local t = now()
 	for name, b in pairs(Gore.blends) do
-		local a = smooth((t - b.t0) / b.dur)
-		W[name] = b.from:Lerp(W[name], a)
-		if a >= 1 then
+		local x = math.clamp((t - b.t0) / b.dur, 0, 1)
+		if W[name] then
+			W[name] = b.from:Lerp(W[name], b.ease == "drop" and x * x or smooth(x))
+		end
+		if x >= 1 or not W[name] then
 			Gore.blends[name] = nil
 		end
 	end
 	if Gore.act then
 		local arm = runAct(W, A)
-		if arm and Gore.act then
-			W[Gore.act.hand] = arm
+		local act = Gore.act
+		if arm and act then
+			W[act.hand] = arm
+		end
+		if act and act.hold then
+			for name, cf in pairs(act.hold) do
+				W[name] = cf
+			end
 		end
 	end
 	return W
@@ -1868,15 +2457,15 @@ end
 local animT, written = {}, {}
 local wasActive = false
 function Gore.active()
-	return next(Gore.cut) ~= nil or next(Gore.broken) ~= nil or Gore.ragdoll ~= nil or next(Gore.blends) ~= nil or Gore.act ~= nil
+	return next(Gore.cut) ~= nil or next(Gore.broken) ~= nil or Gore.ragdoll ~= nil or next(Gore.blends) ~= nil or Gore.act ~= nil or Gore.post ~= nil or next(Gore.jolts) ~= nil or Gore.blowing ~= nil
 end
 
-function Gore.pose()
+function Gore.pose(base)
 	local list = motors()
 	if not list then
 		return nil
 	end
-	local base = U.parts.HumanoidRootPart.CFrame
+	base = base or U.parts.HumanoidRootPart.CFrame
 	local A = { HumanoidRootPart = base }
 	for _, d in ipairs(list) do
 		local m = d.m
@@ -1923,7 +2512,11 @@ local function splatter(b, power)
 	local dir = cf.UpVector * rr(2.5, 5.5) * power + V3(rr(-1, 1), -rr(1.5, 3.5), rr(-1, 1))
 	local hit = K.ray(cf.Position, dir, true)
 	if hit then
-		Gore.pool(hit.Position, hit.Normal, rr(0.18, 0.4) * power)
+		if hit.Normal.Y > 0.6 then
+			Gore.pool(hit.Position, hit.Normal, rr(0.18, 0.4) * power)
+		else
+			Gore.splat(hit.Position, hit.Normal, rr(0.5, 1.1) * power)
+		end
 	end
 end
 
@@ -2037,26 +2630,30 @@ local function twitchStep(t)
 	if t < twitchAt then
 		return
 	end
-	twitchAt = t + rr(0.25, 0.5)
-	local function kick(p, age, strength)
-		if not p or not p.Parent or age > 6 then
+	twitchAt = t + rr(0.3, 0.6)
+	local function kick(p, age, strength, life)
+		if not p or not p.Parent or age > life then
 			return
 		end
-		local fade = 1 - age / 6
-		if math.random() < 0.55 * fade then
+		local fade = 1 - age / life
+		if math.random() < 0.5 * fade then
 			pcall(function()
-				p.AssemblyAngularVelocity = p.AssemblyAngularVelocity + V3(rr(-1, 1), rr(-1, 1), rr(-1, 1)) * strength * fade
+				local w = p.AssemblyAngularVelocity * 0.4 + V3(rr(-1, 1), rr(-1, 1), rr(-1, 1)) * strength * fade
+				if w.Magnitude > 8 then
+					w = w.Unit * 8
+				end
+				p.AssemblyAngularVelocity = w
 			end)
 		end
 	end
 	for _, c in pairs(Gore.cut) do
-		kick(c.proxy, t - c.at, 7)
+		kick(c.proxy, t - c.at, 4, 5)
 	end
 	local rag = Gore.ragdoll
-	if rag and not rag.untilT then
+	if rag and not rag.untilT and (Gore.out or Gore.cut.Head or Gore.half or Gore.blown) then
 		for name, p in pairs(rag.parts) do
 			if name ~= "Torso" then
-				kick(p, t - rag.t0, 4)
+				kick(p, t - rag.t0, 1.6, 3.5)
 			end
 		end
 	end
@@ -2078,7 +2675,11 @@ local function poolStep(t, dt)
 				table.remove(Gore.pools, i)
 			else
 				for _, b in ipairs(p.blobs) do
-					b.part.Transparency = b.tr + (1 - b.tr) * a
+					if b.decal then
+						b.decal.Transparency = b.tr + (1 - b.tr) * a
+					else
+						b.part.Transparency = b.tr + (1 - b.tr) * a
+					end
 				end
 			end
 		else
@@ -2103,7 +2704,7 @@ local function poolStep(t, dt)
 				st.a.Size = size
 				st.weld.C0 = CF(st.pos + V3(0, -st.len * 0.5, 0) + st.n * 0.012)
 			end)
-			if st.len >= st.max and #st.drops == 0 then
+			if st.len >= st.max and #st.drops == 0 and not st.art then
 				local d = gorePart(st.weld.Part0, "GoreStreakDrop", V3(wide * 1.3, wide * 1.3, wide * 1.3), BLOOD_WET, "Glass", CF(st.pos + V3(0, -st.len, 0) + st.n * 0.02), "Ball", "streak", { transparency = 0.12, reflect = 0.1 })
 				st.drops[1] = d
 			end
@@ -2143,7 +2744,7 @@ function Gore.knifeStep(W, t)
 	local act = Gore.act
 	if act then
 		local at = t - act.t0
-		if (act.kind == "stab" and at < 0.4) or (act.kind == "pull" and at >= 0.25 and at < 0.42) then
+		if (act.kind == "stab" and at < STAB_HIT) or (act.kind == "pull" and at >= 0.25 and at < 0.42) then
 			return
 		end
 	end
@@ -2202,7 +2803,7 @@ local function fallStep()
 	end
 end
 
-local function followStep(t)
+local function followStep(t, dt, base)
 	local rag = Gore.ragdoll
 	if not rag then
 		return
@@ -2214,14 +2815,14 @@ local function followStep(t)
 		return
 	end
 	local torso = rag.parts.Torso
-	if torso and torso.Parent and t >= rag.followAt and type(K.fd.setCfr) == "function" then
-		rag.followAt = t + 0.25
-		local base = U.parts.HumanoidRootPart.CFrame
-		local tp = torso.Position
-		local flat = V3(tp.X - base.X, 0, tp.Z - base.Z)
-		if flat.Magnitude > 2.5 then
-			pcall(K.fd.setCfr, base + flat)
-		end
+	if not (torso and torso.Parent) then
+		return
+	end
+	local tp = torso.CFrame.Position
+	local flat = V3(tp.X - base.X, 0, tp.Z - base.Z)
+	local d = flat.Magnitude
+	if d > 0.4 then
+		moveBase(base + (d > 14 and flat or flat * math.min(1, dt * 4)))
 	end
 end
 
@@ -2266,10 +2867,26 @@ function Gore.update(dt)
 		Gore.mobAt = t + 0.5
 		Gore.mobility()
 	end
+	local base = U.parts.HumanoidRootPart.CFrame
 	ignoreForGround(false)
 	fallStep()
-	followStep(t)
-	local W = Gore.pose()
+	followStep(t, dt, base)
+	if Gore.collapseAt and t >= Gore.collapseAt then
+		Gore.collapseAt = nil
+		Gore.ragdollOn({ stay = true })
+	end
+	local bl = Gore.blowing
+	if bl then
+		local a = math.clamp((t - bl.t0) / BLOW_T, 0, 1)
+		pcall(function()
+			bl.light.Brightness = 0.4 + 3.2 * a * a
+			bl.light.Range = 5 + 9 * a
+		end)
+		if a >= 1 then
+			Gore.burst()
+		end
+	end
+	local W = Gore.pose(base)
 	if W then
 		Gore.knifeStep(W, t)
 	end
@@ -2307,6 +2924,9 @@ local BINDINGS = {
 
 function Gore.start()
 	goreFolder()
+	if S.Art then
+		task.spawn(Art.load)
+	end
 	ignoreForGround(true)
 	buildSkeleton()
 	table.insert(HatReanimator.HatCFrameOverride, knifeHat)
@@ -2361,6 +2981,8 @@ function Gore.stop()
 	table.clear(Gore.cut)
 	table.clear(Gore.broken)
 	table.clear(Gore.blends)
+	table.clear(Gore.jolts)
+	Gore.blowing, Gore.blown, Gore.collapseAt, Gore.post = nil, nil, nil, nil
 	table.clear(Gore.pools)
 	table.clear(Gore.streaks)
 	Gore.blood = 100
@@ -2398,6 +3020,12 @@ function Gore.config(parent)
 	Util_CreateSwitch(parent, "Lighter gore", S.Lighter).Changed:Connect(function(val)
 		S.Lighter = val
 	end)
+	Util_CreateSwitch(parent, "Realistic gore textures", S.Art).Changed:Connect(function(val)
+		S.Art = val
+		if val then
+			task.spawn(Art.load)
+		end
+	end)
 	Util_CreateDropdown(parent, "Body part", PART_OPTIONS, S.Part).Changed:Connect(function(val)
 		if table.find(PART_OPTIONS, val) then
 			S.Part = val
@@ -2422,6 +3050,7 @@ function Gore.load(save)
 	S.Blood = save.NoBlood ~= true
 	S.FallDamage = save.NoFallDamage ~= true
 	S.BloodLoss = save.NoBloodLoss ~= true
+	S.Art = save.PlainGore ~= true
 	if type(save.Part) == "string" and table.find(PART_OPTIONS, save.Part) then
 		S.Part = save.Part
 	end
@@ -2436,6 +3065,7 @@ function Gore.save(out)
 	out.NoBlood = not S.Blood
 	out.NoFallDamage = not S.FallDamage
 	out.NoBloodLoss = not S.BloodLoss
+	out.PlainGore = not S.Art
 	out.Part = S.Part
 	out[touchOnly and "LighterPhone" or "Lighter"] = S.Lighter
 	return out

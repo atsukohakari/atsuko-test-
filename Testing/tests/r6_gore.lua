@@ -336,6 +336,11 @@ local function goreFolder(U)
 	return U.K.fxFolder:FindFirstChild("AtsukoGore")
 end
 
+local function shapeOf(p, field)
+	local m = p and p:FindFirstChild("GoreShape")
+	return m and m[field] or ""
+end
+
 local function count(list, tag)
 	local n = 0
 	for _, m in ipairs(list) do
@@ -382,6 +387,7 @@ do
 	local w = start("Scripts/Hat/R6.lua")
 	local U = genv.AtsukoR6
 	local G = U.Gore
+	G.Settings.Art = false
 	frames(w, "idle", 5)
 	noWarns("R6 with gore")
 	T.ok(type(G) == "table", "the gore system is there")
@@ -461,6 +467,9 @@ do
 	T.eq(w.api.ws, 4, "with none you crawl")
 	T.eq(w.api.jp, 0, "and can't jump")
 	local root = U.parts.HumanoidRootPart.CFrame
+	T.ok(U.parts.Torso.CFrame.Position.Y > root.Position.Y - 2, "you sink down smoothly instead of snapping")
+	frames(w, "idle", 40)
+	root = U.parts.HumanoidRootPart.CFrame
 	T.ok(math.abs(U.parts.Torso.CFrame.Position.Y - (root.Position.Y - 2.45)) < 1e-2, "your body drops to the floor")
 	T.ok(U.parts.Torso.CFrame.UpVector.Y < 0.4, "lying face down")
 	key(Enum.KeyCode.H)
@@ -524,6 +533,7 @@ do
 	local w = start("Scripts/Hat/R6.lua")
 	local U = genv.AtsukoR6
 	local G = U.Gore
+	G.Settings.Art = false
 	frames(w, "idle", 3)
 	key(Enum.KeyCode.C)
 	frames(w, "idle", 1)
@@ -611,6 +621,9 @@ do
 	T.eq(G.half, nil)
 	key(Enum.KeyCode.G)
 	frames(w, "idle", 1)
+	T.ok(G.blowing ~= nil and next(G.cut) == nil, "G first swells and shakes before it bursts")
+	T.ok(U.parts.Torso:FindFirstChild("GoreGlow") ~= nil, "glowing red from inside")
+	frames(w, "idle", 24)
 	local cuts = 0
 	for _ in pairs(G.cut) do
 		cuts += 1
@@ -639,4 +652,131 @@ do
 	T.eq(workspace.CurrentCamera:FindFirstChild("AtsukoGoreVision"), nil, "with clear vision")
 	noWarns("half, boom and blood loss")
 	stopAll(w)
+end
+
+T.section("r6_gore: realistic textures and meshes")
+do
+	local w = start("Scripts/Hat/R6.lua")
+	local U = genv.AtsukoR6
+	local G = U.Gore
+	G.Settings.Art = true
+	G.Art.load()
+	frames(w, "idle", 3)
+	T.eq(G.Art.ready, true, "the gore textures and meshes load")
+	T.ok(files["Atsuko Hub/assets/gore1/flesh.png"] ~= nil and files["Atsuko Hub/assets/gore1/cap.mesh"] ~= nil, "and are kept for next time")
+	G.cutLimb("Right Arm")
+	frames(w, "idle", 2)
+	local cap = welded(U, U.parts.Torso, "GoreMuscle")[1]
+	local sm = cap and cap:FindFirstChild("GoreShape")
+	T.ok(sm and sm.MeshType == Enum.MeshType.FileMesh and string.find(shapeOf(cap, "MeshId"), "cap.mesh", 1, true) ~= nil and string.find(shapeOf(cap, "TextureId"), "stump.png", 1, true) ~= nil, "the stump is a torn flesh mesh with a real texture")
+	local meat = welded(U, U.parts.Torso, "GoreMeat")[1]
+	T.ok(meat and string.find(shapeOf(meat, "MeshId"), "lump", 1, true) ~= nil and string.find(shapeOf(meat, "TextureId"), "flesh.png", 1, true) ~= nil, "with lumps of textured meat")
+	local fat = welded(U, U.parts.Torso, "GoreFat")[1]
+	T.ok(fat and string.find(shapeOf(fat, "TextureId"), "fat.png", 1, true) ~= nil, "and fat")
+	local bone = welded(U, U.parts["Right Arm"], "GoreBone")[1]
+	T.ok(bone and string.find(shapeOf(bone, "MeshId"), "shard", 1, true) ~= nil and string.find(shapeOf(bone, "TextureId"), "bone.png", 1, true) ~= nil, "the arm shows a jagged broken bone")
+	T.ok(meat and meat.Material == Enum.Material.SmoothPlastic and meat.Reflectance > 0, "wet, not plastic glass")
+	G.breakBone("Left Leg")
+	frames(w, "idle", 2)
+	local gash = welded(U, U.parts["Left Leg"], "GoreGash")[1]
+	local gd = gash and gash:FindFirstChild("GoreDecal")
+	T.ok(gash and gash.Transparency == 1 and gd and string.find(gd.Texture or "", "gash.png", 1, true) ~= nil and gd.Face == Enum.NormalId.Top, "a broken bone tears the skin open")
+	T.ok(#welded(U, U.parts["Left Leg"], "GoreBruise") == 1, "with a bruise")
+	frames(w, "idle", 45)
+	local pool = G.pools[1]
+	T.ok(pool and pool.blobs[1].decal and string.find(pool.blobs[1].decal.Texture or "", "pool.png", 1, true) ~= nil, "blood pools look like real blood")
+	local wall = G.splat(Vector3.new(0, 2, 6), Vector3.new(0, 0, -1), 1.5)
+	T.ok(wall and wall.Anchored and wall:FindFirstChild("GoreDecal") and near(wall.CFrame.UpVector, Vector3.new(0, 0, -1), 1e-3), "blood splatters stick to walls")
+	G.Settings.Art = false
+	G.cutLimb("Left Arm")
+	frames(w, "idle", 1)
+	local plain = welded(U, U.parts["Left Arm"], "GoreBone")[1]
+	T.ok(plain and plain:FindFirstChild("GoreShape") == nil and plain.Shape == Enum.PartType.Cylinder, "turning it off goes back to the simple look")
+	noWarns("realistic gore")
+	stopAll(w)
+	for path in pairs(files) do
+		if string.find(path, "gore1", 1, true) then
+			files[path] = nil
+		end
+	end
+	local plainRead = genv.AtsukoHubRead
+	genv.AtsukoHubRead = function(path)
+		if string.find(path, "_data/gore/", 1, true) then
+			return "not a file"
+		end
+		return plainRead(path)
+	end
+	local w2 = start("Scripts/Hat/R6.lua")
+	local G2 = genv.AtsukoR6.Gore
+	frames(w2, "idle", 3)
+	T.eq(G2.Art.ready, false, "if the textures can't load")
+	G2.cutLimb("Right Arm")
+	frames(w2, "idle", 1)
+	local m2 = welded(genv.AtsukoR6, genv.AtsukoR6.parts.Torso, "GoreMuscle")[1]
+	T.ok(m2 and m2.Material == Enum.Material.Fabric, "the gore still works with the simple look")
+	genv.AtsukoHubRead = plainRead
+	noWarns("gore without textures")
+	stopAll(w2)
+end
+
+T.section("r6_gore: smooth arm snap, stab and ragdoll physics")
+do
+	local lp = Players.LocalPlayer
+	local body = Instance.new("Part")
+	body.Name = "RealTorso"
+	body.Parent = lp.Character
+	local w = start("Scripts/Hat/R6.lua")
+	local U = genv.AtsukoR6
+	local G = U.Gore
+	frames(w, "idle", 3)
+	G.Settings.Part = "Right Arm"
+	key(Enum.KeyCode.B)
+	T.eq(G.act and G.act.kind, "snap", "B on an arm grabs it with the other hand")
+	T.eq(G.act and G.act.hand, "Left Arm")
+	frames(w, "idle", 12)
+	T.eq(G.broken["Right Arm"], nil, "it strains before it gives")
+	T.ok(math.abs(U.parts["Right Arm"].CFrame.UpVector.Y) < 0.45, "the arm is held out in front")
+	frames(w, "idle", 8)
+	T.ok(G.broken["Right Arm"] ~= nil, "then it snaps")
+	T.ok(#welded(U, U.parts["Right Arm"], "GoreShard") == 1, "the bone pokes out")
+	frames(w, "idle", 30)
+	T.eq(G.act, nil, "the other hand lets go")
+	T.eq(G.blends["Right Arm"], nil, "and the broken arm drops limp")
+	key(Enum.KeyCode.H)
+	frames(w, "idle", 30)
+	G.Settings.Part = "Torso"
+	key(Enum.KeyCode.X)
+	frames(w, "idle", 16)
+	T.eq(G.knife.state, "stuck", "the stab still lands")
+	T.ok(G.jolts.Torso ~= nil, "and your body flinches from it")
+	key(Enum.KeyCode.H)
+	frames(w, "idle", 40)
+	key(Enum.KeyCode.C)
+	frames(w, "idle", 1)
+	local rag = G.ragdoll
+	local guarded = false
+	for _, c in ipairs(rag.parts.Torso:GetChildren()) do
+		if c.ClassName == "NoCollisionConstraint" and c.Part1 == body then
+			guarded = true
+		end
+	end
+	T.ok(guarded, "the ragdoll never collides with your real body")
+	local fast = 0
+	for _, p in pairs(rag.parts) do
+		if p.AssemblyLinearVelocity.Magnitude > 60 then
+			fast += 1
+		end
+	end
+	T.eq(fast, 0, "and starts without a violent fling")
+	local before = w.api.cframes[w.api.V.HumanoidRootPart].Position
+	rag.parts.Torso.CFrame = CFrame.new(before.X + 6, 0.5, before.Z) * CFrame.Angles(-1.5, 0, 0)
+	frames(w, "idle", 1)
+	local after = w.api.cframes[w.api.V.HumanoidRootPart].Position
+	T.ok(after.X > before.X + 0.01 and after.X < before.X + 3, "you follow your body smoothly, no camera jumps")
+	frames(w, "idle", 60)
+	after = w.api.cframes[w.api.V.HumanoidRootPart].Position
+	T.ok(math.abs(after.X - (before.X + 6)) < 0.5, "and catch up with it")
+	noWarns("snap, stab and ragdoll")
+	stopAll(w)
+	body:Destroy()
 end
