@@ -3215,7 +3215,9 @@ local Player = {
 	dir = LOCAL_DIR .. "/music",
 	lib = {},
 	byId = {},
-	cfg = { volume = 50, speed = 1, shuffle = false, rep = "all", bass = false, reverb = false, echo = false, viz = true, fade = true, resume = false, duck = false, last = "", pos = 0 },
+	cfg = { volume = 50, speed = 1, pitch = 1, shuffle = false, rep = "all", bass = false, reverb = false, echo = false, muffle = false, chorus = false, tremolo = false, distort = false, viz = true, fade = true, resume = false, duck = false, last = "", pos = 0 },
+	FX = { "bass", "reverb", "echo", "muffle", "chorus", "tremolo", "distort" },
+	ab = nil,
 	queue = {},
 	ctx = {},
 	base = {},
@@ -3240,7 +3242,8 @@ local Player = {
 
 do
 	local PLAYER_FILE, MUSIC_DIR = Player.file, Player.dir
-	local AUDIO_EXT = { mp3 = true, ogg = true, wav = true, flac = true, webm = true }
+	local AUDIO_EXT = { mp3 = true, ogg = true, wav = true, flac = true }
+	Player.AUDIO_EXT = AUDIO_EXT
 
 	function Player.reindex()
 		local by = {}
@@ -3258,7 +3261,7 @@ do
 		if t.kind == "id" and type(t.asset) == "string" and string.match(t.asset, "^%d+$") then
 			return { id = t.id, name = t.name, kind = "id", asset = t.asset, by = type(t.by) == "string" and t.by or nil, fav = t.fav == true, len = tonumber(t.len), broken = t.broken == true or nil }
 		end
-		if t.kind == "file" and type(t.path) == "string" and t.path ~= "" then
+		if t.kind == "file" and type(t.path) == "string" and t.path ~= "" and not string.find(string.lower(t.path), "%.webm$") then
 			return { id = t.id, name = t.name, kind = "file", path = t.path, url = type(t.url) == "string" and t.url or nil, src = type(t.src) == "string" and t.src or nil, by = type(t.by) == "string" and t.by or nil, fav = t.fav == true, len = tonumber(t.len), broken = t.broken == true or nil }
 		end
 		if t.kind == "song" then
@@ -3279,6 +3282,7 @@ do
 		local c = Player.cfg
 		c.volume = math.clamp(math.floor(c.volume), 0, 100)
 		c.speed = math.clamp(c.speed, 0.5, 2)
+		c.pitch = math.clamp(c.pitch, 0.5, 2)
 		if c.rep ~= "off" and c.rep ~= "all" and c.rep ~= "one" then c.rep = "all" end
 		if type(data.lib) == "table" then
 			local seen = {}
@@ -3474,6 +3478,7 @@ do
 	function Player.download(url, name, done)
 		local info, why = Player.linkInfo(url)
 		if not info then return done(false, why) end
+		if info.kind == "youtube" then return done(false, "YouTube links come as webm, use an mp3 link instead") end
 		if not (HAS_FS and X.getcustomasset) then return done(false, "Your executor can't play files") end
 		local have = Player.findSrc(info.src)
 		if have then return done(true, have, true) end
@@ -3483,24 +3488,17 @@ do
 		if Player.busyLinks[info.src] then return done(false, "That one is already downloading") end
 		Player.busyLinks[info.src] = true
 		task.spawn(function()
-			local data, err, by
+			local data, err
 			local title = Util.trim(tostring(name or ""))
-			if info.kind == "youtube" then
-				local yt, author = Player.ytTitle(info)
-				if title == "" and yt then title = yt end
-				by = author
-				data, err = Player.ytAudio(info)
-			else
-				local ok, res = Net.get(info.url)
-				if ok then data = res else err = "Couldn't download it: " .. Util.firstLine(res or "?") end
-			end
+			local ok, res = Net.get(info.url)
+			if ok then data = res else err = "Couldn't download it: " .. Util.firstLine(res or "?") end
 			Player.busyLinks[info.src] = nil
 			if not HUB.alive then return end
 			if not data then return done(false, err) end
 			local ext = (type(data) == "string" and #data > 512) and Player.sniff(data) or nil
-			if not ext then
+			if not (ext and AUDIO_EXT[ext]) then
 				if info.host == "drive.google.com" then return done(false, "Google Drive sent a page instead of the song, big files need a direct link") end
-				return done(false, "That link isn't an mp3, ogg or webm file")
+				return done(false, "That link isn't an mp3, ogg, wav or flac file")
 			end
 			local again = Player.findSrc(info.src)
 			if again then return done(true, again, true) end
@@ -3511,27 +3509,63 @@ do
 			if base == "" then base = "song" end
 			local path = MUSIC_DIR .. "/" .. base .. " " .. Util.hash(info.src) .. "." .. ext
 			if not (FS.exists(path) or FS.write(path, data)) then return done(false, "Couldn't save the file") end
-			local t, aerr, existed = Player.addFile(path, title ~= "" and title or nil, url, { src = info.src, by = by })
+			local t, aerr, existed = Player.addFile(path, title ~= "" and title or nil, url, { src = info.src })
 			done(t ~= nil, t or aerr, existed)
 		end)
+	end
+
+	function Player.nameOf(path)
+		local name = Util.prettyName((string.gsub(tostring(path), "\\", "/")))
+		local by, title = string.match(name, "^(.-)%s+[%-–—]%s+(.+)$")
+		by, title = by and Util.trim(by), title and Util.trim(title)
+		if by and by ~= "" and title and title ~= "" then return title, by end
+		return name, nil
 	end
 
 	function Player.scan()
 		if not (HAS_FS and X.listfiles) then return nil, "Your executor can't look inside folders" end
 		FS.folder(MUSIC_DIR)
-		local ok, files = pcall(X.listfiles, MUSIC_DIR)
-		if not ok or type(files) ~= "table" then return nil, "Couldn't open your music folder" end
-		local added = 0
-		for _, f in ipairs(files) do
-			if type(f) == "string" then
-				local ext = string.lower(string.match(f, "%.(%w+)$") or "")
-				if AUDIO_EXT[ext] then
-					local _, _, existed = Player.addFile(f)
-					if not existed then added += 1 end
+		local found, seen = {}, {}
+		local function walk(dir, depth)
+			local ok, files = pcall(X.listfiles, dir)
+			if not ok or type(files) ~= "table" then return false end
+			for _, f in ipairs(files) do
+				if type(f) == "string" then
+					if AUDIO_EXT[string.lower(string.match(f, "%.(%w+)$") or "")] then
+						found[#found + 1] = f
+						seen[fileKey(f)] = true
+					elseif depth < 2 and X.isfolder then
+						local isDir, yes = pcall(X.isfolder, f)
+						if isDir and yes == true then walk(f, depth + 1) end
+					end
+				end
+			end
+			return true
+		end
+		if not walk(MUSIC_DIR, 0) then return nil, "Couldn't open your music folder" end
+		local added, gone = 0, 0
+		for _, f in ipairs(found) do
+			local name, by = Player.nameOf(f)
+			local t, _, existed = Player.addFile(f, name, nil, by and { by = by } or nil)
+			if t and not existed then added += 1 end
+		end
+		if #found > 0 then
+			for _, t in ipairs(table.clone(Player.lib)) do
+				if t.kind == "file" and not t.url and not seen[fileKey(t.path)] and not FS.exists(t.path) then
+					Player.remove(t)
+					gone += 1
 				end
 			end
 		end
-		return added
+		Player.scannedAt = os.clock()
+		return added, gone
+	end
+
+	function Player.autoScan()
+		if Player.scanning or os.clock() - (Player.scannedAt or -99) < 4 then return end
+		Player.scanning = true
+		pcall(Player.scan)
+		Player.scanning = false
 	end
 
 	function Player.vol()
@@ -3723,11 +3757,33 @@ do
 		ec.Enabled = Player.cfg.echo
 		ec.Parent = s
 		Player.fx = { bass = eq, reverb = rv, echo = ec }
+		local extra = {
+			{ "muffle", "EqualizerSoundEffect", { LowGain = 4, MidGain = -12, HighGain = -45 } },
+			{ "chorus", "ChorusSoundEffect", { Depth = 0.45, Mix = 0.6, Rate = 1.5 } },
+			{ "tremolo", "TremoloSoundEffect", { Depth = 0.8, Duty = 0.5, Frequency = 6 } },
+			{ "distort", "DistortionSoundEffect", { Level = 0.55 } },
+			{ "pitch", "PitchShiftSoundEffect", { Octave = Player.cfg.pitch } },
+		}
+		for _, e in ipairs(extra) do
+			pcall(function()
+				local o = Instance.new(e[2])
+				for k, val in pairs(e[3]) do
+					o[k] = val
+				end
+				o.Enabled = e[1] == "pitch" and Player.cfg.pitch ~= 1 or Player.cfg[e[1]] == true
+				o.Parent = s
+				Player.fx[e[1]] = o
+			end)
+		end
 		s.Parent = Core.SoundService
 		Core.OWN_SOUNDS[s] = true
 		if Player.endConn then Player.endConn:Disconnect() end
 		Player.endConn = s.Ended:Connect(function()
 			if Player.sound == s and HUB.alive then Player.onEnded() end
+		end)
+		if Player.loopConn then Player.loopConn:Disconnect() end
+		Player.loopConn = s.DidLoop:Connect(function()
+			if Player.sound == s and HUB.alive and Player.sleepMins == -1 then Player.onEnded() end
 		end)
 		Player.snd = s
 		return s
@@ -4066,6 +4122,12 @@ do
 	end
 
 	function Player.onEnded()
+		if Player.sleepMins == -1 then
+			Player.setSleep(0)
+			Player.stop()
+			notify("Sleep timer", "Music stopped, sleep well", "info", 4)
+			return
+		end
 		if Player.cfg.rep == "one" then return end
 		Player.next(true)
 	end
@@ -4130,20 +4192,83 @@ do
 		Bus.fire("player")
 	end
 
+	function Player.setPitch(v)
+		Player.cfg.pitch = math.clamp(math.floor(v * 100 + 0.5) / 100, 0.5, 2)
+		local fx = Player.fx.pitch
+		if fx then
+			fx.Octave = Player.cfg.pitch
+			fx.Enabled = Player.cfg.pitch ~= 1
+		end
+		Player.save()
+		Bus.fire("player")
+	end
+
 	local PRESETS = {
-		normal = { speed = 1, bass = false, reverb = false, echo = false },
-		nightcore = { speed = 1.25, bass = false, reverb = false, echo = false },
-		slowed = { speed = 0.82, bass = false, reverb = true, echo = false },
-		bass = { speed = 1, bass = true, reverb = false, echo = false },
+		normal = {},
+		nightcore = { speed = 1.25 },
+		slowed = { speed = 0.82, reverb = true },
+		bass = { bass = true },
+		vaporwave = { speed = 0.75, reverb = true, echo = true },
+		chipmunk = { pitch = 1.6 },
+		deep = { pitch = 0.7, bass = true },
+		underwater = { muffle = true, reverb = true },
 	}
 	Player.presets = PRESETS
+	Player.presetOrder = { "normal", "nightcore", "slowed", "bass", "vaporwave", "chipmunk", "deep", "underwater" }
 	function Player.preset(name)
 		local p = PRESETS[name]
 		if not p then return end
-		Player.setSpeed(p.speed)
-		Player.setFx("bass", p.bass)
-		Player.setFx("reverb", p.reverb)
-		Player.setFx("echo", p.echo)
+		Player.setSpeed(p.speed or 1)
+		Player.setPitch(p.pitch or 1)
+		for _, k in ipairs(Player.FX) do
+			Player.setFx(k, p[k] == true)
+		end
+	end
+
+	function Player.presetNow()
+		local c = Player.cfg
+		for name, p in pairs(PRESETS) do
+			local same = math.abs(c.speed - (p.speed or 1)) < 0.001 and math.abs(c.pitch - (p.pitch or 1)) < 0.001
+			for _, k in ipairs(Player.FX) do
+				if c[k] ~= (p[k] == true) then same = false end
+			end
+			if same then return name end
+		end
+		return nil
+	end
+
+	function Player.clearLoop()
+		Player.ab = nil
+		if Player.abConn then
+			Player.abConn:Disconnect()
+			Player.abConn = nil
+		end
+		Bus.fire("player")
+	end
+
+	function Player.markLoop(which)
+		local s, t = Player.sound, Player.cur
+		if not s or not t or Player.state == "stopped" then return false, "Play a song first" end
+		local pos = s.TimePosition
+		local ab = (Player.ab and Player.ab.id == t.id) and Player.ab or { id = t.id }
+		if which == "a" then
+			ab.a = pos
+			if ab.b and ab.b <= pos + 0.5 then ab.b = nil end
+		else
+			if (ab.a or 0) >= pos - 0.5 then return false, "The end has to be after the start" end
+			ab.a = ab.a or 0
+			ab.b = pos
+		end
+		Player.ab = ab
+		if ab.b and not Player.abConn then
+			Player.abConn = RunService.Heartbeat:Connect(function()
+				local cur, snd = Player.ab, Player.sound
+				if not HUB.alive or not cur or not Player.cur or cur.id ~= Player.cur.id then return Player.clearLoop() end
+				if cur.b and snd and Player.state == "playing" and snd.TimePosition >= cur.b then snd.TimePosition = cur.a end
+			end)
+		end
+		Bus.fire("player")
+		return true
 	end
 
 	function Player.playNext(t)
@@ -4286,12 +4411,17 @@ do
 		end
 		Player.sound, Player.snd, Player.vf = nil, nil, nil
 		if Player.endConn then Player.endConn:Disconnect() end
+		if Player.loopConn then Player.loopConn:Disconnect() end
+		if Player.abConn then Player.abConn:Disconnect() end
 		if Player.vfEnd then Player.vfEnd:Disconnect() end
 		local s = jsonEncode({ cfg = Player.cfg, lib = Player.lib })
 		if s then FS.write(PLAYER_FILE, s) end
 	end
 
 	Player.load()
+	task.delay(2, function()
+		if HUB.alive then Player.autoScan() end
+	end)
 end
 
 Core.LIST_CACHE = LOCAL_DIR .. "/cache/list.json"
@@ -9365,7 +9495,7 @@ end
 local function emptyState(parent, icon, title, text, order, btnText, btnFn)
 	local f = UI.new("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, btnText and 158 or 120),
+		Size = UDim2.new(1, 0, 0, (btnText and 158 or 120) - (text and 0 or 30)),
 		LayoutOrder = order or 0,
 	}, parent)
 	local circ = UI.new("Frame", {
@@ -9384,20 +9514,22 @@ local function emptyState(parent, icon, title, text, order, btnText, btnFn)
 		Position = UDim2.fromOffset(10, 68),
 		Size = UDim2.new(1, -20, 0, 18),
 	})
-	UI.label(f, {
-		Text = text,
-		TextSize = 11,
-		TextColor3 = T.sub,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true,
-		Position = UDim2.fromOffset(16, 88),
-		Size = UDim2.new(1, -32, 0, 28),
-	})
+	if text then
+		UI.label(f, {
+			Text = text,
+			TextSize = 11,
+			TextColor3 = T.sub,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			TextWrapped = true,
+			Position = UDim2.fromOffset(16, 88),
+			Size = UDim2.new(1, -32, 0, 28),
+		})
+	end
 	if btnText then
 		local b = UI.button(f, {
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 122),
+			Position = UDim2.new(0.5, 0, 0, text and 122 or 92),
 			Size = UDim2.fromOffset(130, 30),
 		})
 		UI.corner(b, 15)
@@ -21602,8 +21734,7 @@ do
 		local st = UI.stroke(b, accentColor(), 1, 0.5)
 		UI.accent(st, "Color")
 		UI.accent(UI.icon("music", 16, accentColor(), b, { Position = UDim2.fromOffset(12, 12) }), "ImageColor3")
-		UI.label(b, { Text = "Connect Spotify", Font = FONT_B, TextSize = 12, Position = UDim2.fromOffset(36, 10), Size = UDim2.new(1, -130, 0, 16) })
-		UI.label(b, { Text = "See and control what you play on Spotify, right here.", TextSize = 10, TextColor3 = T.sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(36, 28), Size = UDim2.new(1, -130, 0, 28) })
+		UI.label(b, { Text = "Connect Spotify", Font = FONT_B, TextSize = 12, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 36, 0.5, 0), Size = UDim2.new(1, -130, 0, 16) })
 		local go = UI.button(b, { Name = "Go", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(84, 28) })
 		UI.corner(go, 14)
 		UI.accent(go, "BackgroundColor3")
@@ -21617,35 +21748,60 @@ do
 	UI.list(MP.soundBox, 6)
 	local sb = MP.soundBox
 	section(sb, "Sound", 1)
-	local presets = Ctl.buttons(sb, 2, {
-		{ nil, "Normal", function() Player.preset("normal") end },
-		{ nil, "Nightcore", function() Player.preset("nightcore") end },
-		{ nil, "Slowed", function() Player.preset("slowed") end },
-		{ nil, "Bass", function() Player.preset("bass") end },
-	}, 34)
-	MP.speed = Ctl.slider(sb, 3, "Speed", 0.5, 2, 0.05, function() return Player.cfg.speed end, function(x, final)
+	local names = { normal = "Normal", nightcore = "Nightcore", slowed = "Slowed", bass = "Bass", vaporwave = "Vaporwave", chipmunk = "Chipmunk", deep = "Deep", underwater = "Underwater" }
+	local presets = {}
+	for row = 0, 1 do
+		local list = {}
+		for i = 1, 4 do
+			local key = Player.presetOrder[row * 4 + i]
+			list[i] = { nil, names[key], function() Player.preset(key) end }
+		end
+		for i, b in ipairs(Ctl.buttons(sb, 2 + row, list, 34)) do
+			presets[row * 4 + i] = b
+		end
+	end
+	MP.speed = Ctl.slider(sb, 4, "Speed", 0.5, 2, 0.05, function() return Player.cfg.speed end, function(x, final)
 		if final then
 			Player.setSpeed(x)
 		elseif Player.snd then
 			Player.snd.PlaybackSpeed = x
 		end
 	end, function(x) return string.format("%.2fx", x) end, true)
-	MP.fxRows = {
-		Ctl.toggle(sb, 4, "Bass boost", nil, function() return Player.cfg.bass end, function(x) Player.setFx("bass", x) end),
-		Ctl.toggle(sb, 5, "Reverb", nil, function() return Player.cfg.reverb end, function(x) Player.setFx("reverb", x) end),
-		Ctl.toggle(sb, 6, "Echo", nil, function() return Player.cfg.echo end, function(x) Player.setFx("echo", x) end),
-	}
-	function MP.drawPresets()
-		local c = Player.cfg
-		local cur
-		for name, p in pairs(Player.presets) do
-			if math.abs(c.speed - p.speed) < 0.001 and c.bass == p.bass and c.reverb == p.reverb and c.echo == p.echo then cur = name end
+	MP.pitch = Ctl.slider(sb, 5, "Pitch", 0.5, 2, 0.05, function() return Player.cfg.pitch end, function(x, final)
+		if final then
+			Player.setPitch(x)
+		elseif Player.fx.pitch then
+			Player.fx.pitch.Octave = x
+			Player.fx.pitch.Enabled = x ~= 1
 		end
-		for i, key in ipairs({ "normal", "nightcore", "slowed", "bass" }) do
+	end, function(x) return string.format("%.2fx", x) end, true)
+	local fxNames = { bass = "Bass boost", reverb = "Reverb", echo = "Echo", muffle = "Muffled", chorus = "Chorus", tremolo = "Tremolo", distort = "Distortion" }
+	MP.fxRows = {}
+	for i, key in ipairs(Player.FX) do
+		MP.fxRows[i] = Ctl.toggle(sb, 5 + i, fxNames[key], nil, function() return Player.cfg[key] end, function(x) Player.setFx(key, x) end)
+	end
+	section(sb, "Loop a part", 20)
+	local function mark(which)
+		local ok, why = Player.markLoop(which)
+		if not ok then notify("Loop a part", why, "info", 2) end
+	end
+	local loopBtns = Ctl.buttons(sb, 21, {
+		{ "flag", "Start", function() mark("a") end },
+		{ "flag", "End", function() mark("b") end },
+		{ "x", "Clear", function() Player.clearLoop() end },
+	}, 34)
+	function MP.drawPresets()
+		local cur = Player.presetNow()
+		for i, key in ipairs(Player.presetOrder) do
 			local on = cur == key
 			UI.tween(presets[i].btn, 0.15, { BackgroundColor3 = on and accentColor() or T.card })
-			presets[i].set(nil, ({ "Normal", "Nightcore", "Slowed", "Bass" })[i], on and T.ink or T.text)
+			presets[i].set(nil, names[key], on and T.ink or T.text)
 		end
+		MP.pitch.render()
+		local ab = Player.ab
+		local live = ab and Player.cur and ab.id == Player.cur.id
+		loopBtns[1].set("flag", (live and ab.a) and Util.mmss(ab.a * 1000) or "Start", (live and ab.a) and accentColor() or T.text)
+		loopBtns[2].set("flag", (live and ab.b) and Util.mmss(ab.b * 1000) or "End", (live and ab.b) and accentColor() or T.text)
 	end
 
 	section(nv, "Up next", 20)
@@ -21655,7 +21811,6 @@ do
 		Player.queue = {}
 		Bus.fire("player")
 	end)
-	MP.upNote = Ctl.note(nv, 23, "Spotify doesn't let apps jump to a song in the queue.")
 
 	v.extra = function(i, src)
 		local spot = src == "spotify"
@@ -21683,7 +21838,6 @@ do
 		MP.soundBox.Visible = not spot and not Player.isVF(Player.sound)
 		if MP.hereBanner then MP.hereBanner.Visible = spot and Spot.free() and i.has end
 		MP.clearQ.Visible = not spot and #Player.queue > 0
-		MP.upNote.Visible = spot and Spot.connected()
 	end
 	NP.add(v)
 end
@@ -22002,11 +22156,11 @@ function MP.renderLyrics()
 	local i = NP.info(NP.src)
 	ly.key = i.has and i.key or nil
 	if not i.has then
-		emptyState(sv, "mic-vocal", "Nothing playing", NP.src == "spotify" and "Play a song on Spotify and the words show up here" or "Play a song and the words show up here", 1)
+		emptyState(sv, "mic-vocal", "Nothing playing", nil, 1)
 		return
 	end
 	if i.src == "spotify" and i.state and i.state.id == "ad" then
-		emptyState(sv, "mic-vocal", "Ad break", "Lyrics come back after the ad", 1)
+		emptyState(sv, "mic-vocal", "Ad break", nil, 1)
 		return
 	end
 	local res = LY.get(i)
@@ -22039,15 +22193,15 @@ function MP.renderLyrics()
 		return
 	end
 	if status == "instrumental" then
-		emptyState(sv, "music", "Instrumental", "No words in this one, just vibes", 3)
+		emptyState(sv, "music", "Instrumental", nil, 3)
 		return
 	end
 	if status == "none" then
-		emptyState(sv, "mic-vocal", "No lyrics found", i.src == "local" and "Name the song like  Artist - Title  so it can be found" or "LRCLIB doesn't have this song yet", 3)
+		emptyState(sv, "mic-vocal", "No lyrics found", nil, 3)
 		return
 	end
 	if status == "error" then
-		emptyState(sv, "wifi", "Couldn't get lyrics", "Check your connection and try again", 3, "Try again", function()
+		emptyState(sv, "wifi", "Couldn't get lyrics", nil, 3, "Try again", function()
 			local q = LY.query(i)
 			if q then
 				Spot.lrc.cache[q.id] = nil
@@ -22109,8 +22263,6 @@ function MP.renderLyrics()
 		ly.labels[k] = lab
 	end
 	UI.new("Frame", { Name = "Space", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, synced and 140 or 10), LayoutOrder = 4 }, sv)
-	local trNote = Core.LyricsTr and Core.LyricsTr.note(res)
-	Ctl.note(sv, 5, (synced and "Lyrics from LRCLIB. Tap a line to jump to it." or "Lyrics from LRCLIB.") .. (trNote and (" " .. trNote) or ""))
 	if synced then MP.lyricsTick(true) end
 end
 
@@ -22273,11 +22425,11 @@ do
 		toolBtns[3].set(favOnly and "heart-fill" or "heart", "Favorites", favOnly and accentColor() or T.text)
 		local l = filtered()
 		if #Player.lib == 0 then
-			emptyState(list, "list-music", "No songs yet", "Add Roblox audio, a link or your own files", 1, "Add songs", function() Panel.setTab(MP, 4) end)
+			emptyState(list, "list-music", "No songs yet", nil, 1, "Add songs", function() Panel.setTab(MP, 4) end)
 			return
 		end
 		if #l == 0 then
-			emptyState(list, favOnly and "heart" or "search", favOnly and "No favorites yet" or "Nothing matches", favOnly and "Tap the heart on a song to keep it here" or "Try another name", 1)
+			emptyState(list, favOnly and "heart" or "search", favOnly and "No favorites yet" or "Nothing matches", nil, 1)
 			return
 		end
 		for i, t in ipairs(l) do
@@ -22458,8 +22610,8 @@ function MP.banner(parent, order, icon, title, text, btnText, fn)
 	UI.accent(st, "Color")
 	local ic = UI.icon(icon, 16, accentColor(), b, { Position = UDim2.fromOffset(12, 12) })
 	UI.accent(ic, "ImageColor3")
-	UI.label(b, { Text = title, Font = FONT_B, TextSize = 12, Position = UDim2.fromOffset(36, 10), Size = UDim2.new(1, -130, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
-	UI.label(b, { Text = text, TextSize = 10, TextColor3 = T.sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(36, 28), Size = UDim2.new(1, -130, 0, 28) })
+	UI.label(b, { Text = title, Font = FONT_B, TextSize = 12, Position = UDim2.fromOffset(36, text and 10 or 23), Size = UDim2.new(1, -130, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
+	if text then UI.label(b, { Text = text, TextSize = 10, TextColor3 = T.sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(36, 28), Size = UDim2.new(1, -130, 0, 28) }) end
 	local btn = UI.button(b, { Name = "Go", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(84, 28) })
 	UI.corner(btn, 14)
 	UI.accent(btn, "BackgroundColor3")
@@ -22519,7 +22671,7 @@ do
 			if not got then
 				emptyState(MP.results, "circle-alert", "Search didn't work", err or "Try again", 1)
 			elseif #got == 0 then
-				emptyState(MP.results, "search", "No songs found", "Try another word", 1)
+				emptyState(MP.results, "search", "No songs found", nil, 1)
 			elseif free then
 				for k, it in ipairs(got) do
 					local row = { name = it.title, artist = it.by, duration = (it.len or 0) * 1000, thumb = it.thumb, uri = "yt:" .. it.id }
@@ -22560,12 +22712,12 @@ function MP.playHere()
 	notify("Music Player", "Finding " .. s.title .. ", pause it in Spotify so you don't hear it twice", "info", 3)
 end
 
-MP.hereBanner = MP.banner(MP.nowV.root, 6, "headphones", "Hear it in the game", "The hub can play this song itself, right from where it is.", "Play here", function() MP.playHere() end)
+MP.hereBanner = MP.banner(MP.nowV.root, 6, "headphones", "Hear it in the game", nil, "Play here", function() MP.playHere() end)
 MP.hereBanner.Name = "PlayHere"
 MP.hereBanner.Visible = false
 
 function MP.reconnectBanner(parent, order)
-	return MP.banner(parent, order, "sparkles", "Unlock playlists and likes", "Log in again once so the hub can see your library.", "Log in", function() Spot.reconnect() end)
+	return MP.banner(parent, order, "sparkles", "Unlock playlists and likes", nil, "Log in", function() Spot.reconnect() end)
 end
 
 function MP.freeRows(l)
@@ -22596,7 +22748,6 @@ end
 
 function MP.renderFreeLib(body)
 	section(body, "Spotify, no Premium", 1)
-	Ctl.note(body, 2, "Paste a Spotify song, album or playlist link and it plays right here in the game, or search any song above. The sound comes from YouTube, so once in a while a song might be a different version.")
 	MP.freeBox = Ctl.input(body, 3, "Spotify link", "https://open.spotify.com/playlist/...", function() return MP.freeTyped or "" end, function(x, enter)
 		MP.freeTyped = x ~= "" and x or nil
 		if enter and x ~= "" then MP.importFree(x) end
@@ -22608,7 +22759,7 @@ function MP.renderFreeLib(body)
 	section(body, "Your Spotify lists", 5)
 	local lists = Tube.loadLists()
 	if #lists == 0 then
-		emptyState(body, "list-music", "Nothing here yet", "Add a playlist link above, it has to be public on Spotify", 6)
+		emptyState(body, "list-music", "Nothing here yet", nil, 6)
 	end
 	for k, l in ipairs(lists) do
 		local row = UI.button(body, { Name = "Playlist", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 56), LayoutOrder = 10 + k })
@@ -22626,10 +22777,7 @@ function MP.renderFreeLib(body)
 		end)
 	end
 	if not Spot.free() then
-		Ctl.note(body, 998, "Your liked songs can't be read without Premium. Put them in a public playlist and paste its link here.")
 		Ctl.action(body, 999, "Premium? Connect your own Spotify app", "settings", false, function() Panel.setTab(MP, 5) end)
-	else
-		Ctl.note(body, 999, "Your liked songs can't be read without Premium. Put them in a public playlist and paste its link here.")
 	end
 end
 
@@ -22676,7 +22824,7 @@ function MP.renderSpotLib()
 		return
 	end
 	if L2.state == "scope" then
-		emptyState(body, "list-music", "Playlists are locked", "Log in again in the More tab to see them", 4)
+		emptyState(body, "list-music", "Playlists are locked", nil, 4)
 		return
 	end
 	if L2.state == "error" and not L2.playlists then
@@ -22685,7 +22833,7 @@ function MP.renderSpotLib()
 	end
 	local list = L2.playlists or {}
 	if #list == 0 then
-		emptyState(body, "list-music", "No playlists yet", "Make one on Spotify and it shows up here", 4)
+		emptyState(body, "list-music", "No playlists yet", nil, 4)
 		return
 	end
 	for k, p in ipairs(list) do
@@ -22705,7 +22853,6 @@ function MP.renderSpotLib()
 			MP.openList({ kind = "playlist", id = p.id, uri = p.uri, name = p.name, image = p.image or p.thumb, sub = p.owner ~= "" and ("by " .. p.owner) or nil, caption = "PLAYLIST" })
 		end)
 	end
-	Ctl.note(body, 999, "Spotify only shows the songs inside playlists you made or joined.")
 end
 
 function MP.showLibrary(force)
@@ -22719,7 +22866,10 @@ function MP.showLibrary(force)
 			Spot.fetchPlaylists()
 		end
 		MP.renderSpotLib()
-	elseif MP.libDirty or force then
+		return
+	end
+	Player.autoScan()
+	if MP.libDirty or force then
 		MP.renderLib()
 	else
 		MP.drawRowState()
@@ -22837,7 +22987,7 @@ function MP.openList(pl)
 		tracks = got
 		count.Text = (pl.sub and (pl.sub .. "  ·  ") or "") .. #got .. (#got == 1 and " song" or " songs")
 		if #got == 0 then
-			emptyState(list, "music", "No songs here", "Add some on Spotify", 1)
+			emptyState(list, "music", "No songs here", nil, 1)
 			return
 		end
 		for k, t in ipairs(got) do
@@ -22871,7 +23021,7 @@ function MP.openDevices()
 				return
 			end
 			if #list == 0 then
-				emptyState(sc, "speaker", "No devices found", "Open Spotify on your phone or computer, then try again", 1, "Refresh", load)
+				emptyState(sc, "speaker", "No devices found", nil, 1, "Refresh", load)
 				return
 			end
 			for k, d in ipairs(list) do
@@ -22898,7 +23048,6 @@ function MP.openDevices()
 					end)
 				end)
 			end
-			Ctl.note(sc, 50, "Pick where your music plays. Spotify has to be open on that device.")
 		end)
 	end
 	Aside.show("spotdev", f, "player", function()
@@ -22930,9 +23079,8 @@ do
 		end
 	end
 	Ctl.buttons(av, 4, { { "plus", "Add", function() addId(false) end }, { "play-fill", "Add and play", function() addId(true) end } })
-	Ctl.note(av, 5, "Only public audio plays. Most audio uploaded since 2022 is private to its own game.")
 	section(av, "From a link", 6)
-	local urlBox = field(7, "Song link", "mp3 / ogg link, YouTube, Dropbox, Drive, GitHub...", "url")
+	local urlBox = field(7, "Song link", "mp3 / ogg link, Dropbox, Drive, GitHub...", "url")
 	local urlNameBox = field(8, "Name (optional)", "song name", "urlName")
 	local dl
 	local busy = false
@@ -22960,12 +23108,10 @@ do
 		end)
 	end
 	dl = Ctl.buttons(av, 9, { { "download", "Download", function() download(false) end }, { "play-fill", "Download and play", function() download(true) end } })
-	Ctl.note(av, 10, "Direct links (Discord, catbox, GitHub raw) and YouTube links work right away, no converter needed. Dropbox, Google Drive and GitHub page links get fixed by themselves. Songs are saved in " .. Player.dir .. " and never added twice.")
 	section(av, "Your music folder", 11)
-	Ctl.note(av, 12, "Put .mp3 or .ogg files in " .. Player.dir .. " inside your executor's workspace folder, then tap Scan.")
 	Ctl.action(av, 13, "Scan my music folder", "folder-open", false, function()
-		local n, err = Player.scan()
-		if not n then return notify("Couldn't scan", err, "error", 3) end
+		local n, gone = Player.scan()
+		if not n then return notify("Couldn't scan", gone, "error", 3) end
 		notify("Music Player", n == 0 and "No new songs in the folder" or ("Added " .. n .. (n == 1 and " song" or " songs")), n == 0 and "info" or "ok", 2.5)
 	end)
 	section(av, "Lots at once", 14)
@@ -22985,7 +23131,6 @@ do
 	end } })
 	section(av, "Video", 20)
 	Ctl.action(av, 21, "Open the video player", "video", false, function() Core.Video.open() end)
-	Ctl.note(av, 22, "YouTube links play straight from YouTube (no converter), plus .webm or .mp4 links and Roblox video IDs. Videos up to 20 minutes.")
 
 	local YT = { results = {}, nextPage = nil, q = "", busy = {}, searching = false, typed = nil, keyTyped = nil }
 	Core.YT = YT
@@ -23161,7 +23306,6 @@ do
 	section(av, "Search YouTube", -30)
 	YT.setup = UI.new("Frame", { Name = "YouTubeSetup", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -29 }, av)
 	UI.list(YT.setup, 6)
-	Ctl.note(YT.setup, 1, "Find any song on YouTube right here. No key and no converter, tap play and it plays straight from YouTube.")
 	YT.box = Ctl.input(av, -28, "Find a song", "song or artist", function() return YT.typed or YT.q end, function(x, enter)
 		YT.typed = x
 		if enter and Util.trim(x) ~= "" then YT.run(x) end
@@ -23209,7 +23353,6 @@ do
 		Ctl.action(MP.spotOn, 2, "Pick where it plays", "speaker", false, function() MP.openDevices() end)
 		Ctl.action(MP.spotOn, 3, "Log in again (unlocks playlists and likes)", "key-round", false, function() Spot.reconnect() end)
 		Ctl.action(MP.spotOn, 4, "Disconnect Spotify", "log-out", true, function() Spot.logout("Disconnected") end, true)
-		Ctl.note(MP.spotOn, 5, "Song info updates every few seconds. Play, skip, seek and volume need Spotify Premium. Your login is saved on this device so it stays connected.")
 	end
 	MP.spotFreeOn = UI.new("Frame", { Name = "FreeConnected", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Visible = false }, MP.spotState)
 	UI.list(MP.spotFreeOn, 6)
@@ -23226,16 +23369,13 @@ do
 			Spot.stopDiscord()
 			notify("Spotify", "Stopped showing Spotify from Discord", "ok", 2)
 		end, true)
-		Ctl.note(MP.spotFreeOn, 4, "Shows the song, the time, lyrics and the visualizer. Spotify only lets Premium apps press play or skip in the app, so tap Play here on the Now tab to hear it in the game, or play your playlists from Library > Spotify.")
 	end
 	MP.spotFreeSetup = UI.new("Frame", { Name = "FreeSetup", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3 }, MP.spotState)
 	UI.list(MP.spotFreeSetup, 6)
 	do
 		local fv = MP.spotFreeSetup
 		section(fv, "Free account", 1)
-		Ctl.note(fv, 2, "No Premium needed. Your Spotify songs play right here in the game: open Library > Spotify and paste a playlist, album or song link, or search any song there.")
 		section(fv, "See what's on in your Spotify app", 6)
-		Ctl.note(fv, 7, "Discord shows what you play on Spotify and the hub reads it from there, then Play here plays it in the game.  1  In Discord, open Settings > Connections and add Spotify.  2  Join the Lanyard server.  3  Turn on Developer Mode (Settings > Advanced), tap your name, Copy User ID and paste it below.")
 		Ctl.action(fv, 3, "Open my Spotify library", "library", false, function()
 			MP.lib.side = "spotify"
 			if MP.libSwitch then MP.libSwitch(true) end
@@ -23271,9 +23411,7 @@ do
 	do
 		local sv = MP.spotSetup
 		section(sv, "Premium: your own Spotify app", 0)
-		Ctl.note(sv, 1, X.request and "See what's playing on Spotify and control it from here. It uses your own Spotify app, and Spotify makes the app's owner have Premium." or "Your executor can't send web requests, so Spotify can't work here.")
 		section(sv, "1   Make a Spotify app", 2)
-		Ctl.note(sv, 3, "Open the dashboard, tap Create app, tick Web API and add the redirect URI below. Save it.")
 		Ctl.action(sv, 4, "Copy the dashboard link", "link", false, function()
 			copyText("https://developer.spotify.com/dashboard", "Dashboard link, open it in your browser")
 		end)
@@ -23313,7 +23451,6 @@ do
 				copyText(Spot.loginUrl(), "Login link, open it in your browser")
 			end
 		end)
-		Ctl.note(sv, 11, "Open it in your browser and tap Agree. The next page won't load, that's normal. Copy the whole link from the address bar and paste it here.")
 		local btns
 		local busy = false
 		local function doConnect(text)
@@ -23357,38 +23494,35 @@ do
 			MP.secretBox.render()
 			notify("Spotify", "Keys removed", "ok", 2)
 		end, true)
-		Ctl.note(sv, 16, "Your keys stay on this device in the AtsukoHub folder. They're never in Copy my settings.")
 	end
 
-	section(ov, "YouTube", 3)
-	Ctl.note(ov, 4, "YouTube songs and videos play straight from YouTube as webm files, no converter needed.")
 
 	section(ov, "Playback", 7)
 	MP.optRows = {
-		Ctl.toggle(ov, 8, "Fade in and out", "Songs fade instead of cutting off", function() return Player.cfg.fade end, function(x)
+		Ctl.toggle(ov, 8, "Fade in and out", nil, function() return Player.cfg.fade end, function(x)
 			Player.cfg.fade = x
 			Player.save()
 		end),
-		Ctl.toggle(ov, 9, "Pick up where you left off", "Plays your last song when the hub loads", function() return Player.cfg.resume end, function(x)
+		Ctl.toggle(ov, 9, "Pick up where you left off", nil, function() return Player.cfg.resume end, function(x)
 			Player.cfg.resume = x
 			Player.save()
 		end),
-		Ctl.toggle(ov, 10, "Quiet the game's sounds", "Game music goes quiet while yours plays", function() return Player.cfg.duck end, function(x)
+		Ctl.toggle(ov, 10, "Quiet the game's sounds", nil, function() return Player.cfg.duck end, function(x)
 			Player.cfg.duck = x
 			Player.save()
 			Player.applyDuck()
 		end),
-		Ctl.toggle(ov, 11, "Visualizer", "Bars that bounce to the music, on your songs and on Spotify", function() return Player.cfg.viz end, function(x)
+		Ctl.toggle(ov, 11, "Visualizer", nil, function() return Player.cfg.viz end, function(x)
 			Player.cfg.viz = x
 			Player.save()
 			Bus.fire("player")
 		end),
-		Ctl.toggle(ov, 12, "Show the song on the top bar", "Tap the bar to see it up close", function() return S.musicBar end, function(x)
+		Ctl.toggle(ov, 12, "Show the song on the top bar", nil, function() return S.musicBar end, function(x)
 			S.musicBar = x
 			saveSettings()
 			Bus.fire("np")
 		end),
-		Ctl.toggle(ov, 13, "Words in the mini player", "Shows the line being sung under the song", function() return S.miniLyrics end, function(x)
+		Ctl.toggle(ov, 13, "Words in the mini player", nil, function() return S.miniLyrics end, function(x)
 			S.miniLyrics = x
 			saveSettings()
 			if Win.isOpen("music_mini") then
@@ -23405,20 +23539,20 @@ do
 		NP.refresh()
 		if MP.renderLyrics and Panel.page == "player" then pcall(MP.renderLyrics) end
 	end)
-	Ctl.toggle(ov, 17, "Keep the original lines", "Shows the translation under each line on the Lyrics tab", function() return S.lyricsBoth end, function(x)
+	Ctl.toggle(ov, 17, "Keep the original lines", nil, function() return S.lyricsBoth end, function(x)
 		S.lyricsBoth = x
 		saveSettings()
 		if MP.renderLyrics and Panel.page == "player" then pcall(MP.renderLyrics) end
 	end)
-	MP.sleep = Ctl.choice(ov, 14, "Sleep timer", { { 0, "Off" }, { 15, "15m" }, { 30, "30m" }, { 60, "1h" } }, function() return Player.sleepMins end, function(x)
+	MP.sleep = Ctl.choice(ov, 14, "Sleep timer", { { 0, "Off" }, { -1, "Song" }, { 15, "15m" }, { 30, "30m" }, { 60, "1h" } }, function() return Player.sleepMins end, function(x)
 		Player.setSleep(x)
+		if x == -1 then notify("Sleep timer", "Music stops after this song", "ok", 2) end
 		if x > 0 then notify("Sleep timer", "Music pauses in " .. (x == 60 and "1 hour" or (x .. " minutes")), "ok", 2) end
 	end)
 	Ctl.action(ov, 15, "Pop out the mini player", "picture-in-picture-2", false, function() NP.openMini() end)
 	section(ov, "Keys", 16)
 	keyRow(ov, 17, "Play / pause key", "playerKey")
 	keyRow(ov, 18, "Next song key", "playerNextKey")
-	Ctl.note(ov, 19, "Keys only work on a keyboard. You can also type play or skip in the command bar.")
 	section(ov, "Library", 20)
 	Ctl.action(ov, 21, "Copy my library", "upload", false, function()
 		local out = {}
@@ -23473,8 +23607,6 @@ do
 	UI.pad(MP.checkBox, 12, 12, 10, 12)
 	UI.list(MP.checkBox, 6)
 	MP.checkBtn = Ctl.action(ov, 42, "Check if YouTube songs work here", "badge-check", false, function() MP.tubeCheck() end)
-	Ctl.note(ov, 43, "It tries everything YouTube songs need on your executor and tells you what works. Nothing is changed.")
-	Ctl.note(ov, 44, "Should work on executors with full file and web support (100% sUNC), like Wave, Volt, Potassium, Velocity, Real, Volcano, Delta, Opiumware and MacSploit. Xeno, Solara and JJSploit are hit or miss, and external ones like Matcha or Severe can't do it.")
 end
 
 function MP.tubeCheck()
