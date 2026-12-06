@@ -350,7 +350,7 @@ function Mod.validate(data)
 			problems[#problems + 1] = "section '" .. name .. "' has nobody in it"
 		end
 	end
-	for _, id in ipairs({ "atsuko", "claude", "tester-11345577877", "tory" }) do
+	for _, id in ipairs({ "atsuko", "tester-11345577877", "tory" }) do
 		if not seen[id] then
 			problems[#problems + 1] = "the entry " .. id .. " is missing"
 		end

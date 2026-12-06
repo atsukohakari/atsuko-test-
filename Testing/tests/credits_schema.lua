@@ -52,7 +52,7 @@ do
 		T.eq(data.sections[i], name, "section " .. i)
 	end
 	for _, id in ipairs({
-		"atsuko", "claude", "tester-11345577877", "tory", "myworld-rqz", "stevetherealone", "boredgal", "awes955", "dubmood", "four-mat",
+		"atsuko", "tester-11345577877", "tory", "myworld-rqz", "stevetherealone", "boredgal", "awes955", "dubmood", "four-mat",
 		"master-boot-record", "gelatek", "poncho", "gelatek-hub", "vulnerali-padero", "andrfix", "mlg-super-killer", "epic", "supr14",
 		"bloxinstud10", "noobygames12", "gobl00x", "asarii-iv", "stratopsheric-aero", "gunsforgunskidd", "dangerredile", "infinite-yield",
 		"cmd-x", "fates-admin", "scriptblox", "phineas-lanyard", "yt-dlp", "lrclib", "ntfy", "lucide",
@@ -77,7 +77,7 @@ do
 			verified[#verified + 1] = entry.id
 		end
 	end
-	T.same(verified, { "atsuko", "claude", "tester-11345577877", "bluearchive" }, "the four the owner gave a badge")
+	T.same(verified, { "atsuko", "tester-11345577877", "bluearchive" }, "the three the owner gave a badge")
 	for _, pair in ipairs({ { "booga", "Main Scripts / Addict" }, { "melonscripter", "Main Scripts / InternalWar" }, { "melon", "Main Scripts / Commander V2" }, { "shackluster", "Main Scripts / Commander V2" }, { "beezeldud", "Main Scripts / InternalWar" }, { "emper", "Main Scripts / Addict" }, { "stevetherealone", "Main Scripts / Addict" }, { "helkern", "Main Scripts / Master Chief" }, { "melonscripter", "Main Scripts / Master Chief" }, { "emper", "Main Scripts / Master Chief" } }) do
 		local entry = find(data.people, pair[1])
 		local used = false
@@ -94,14 +94,16 @@ do
 	T.same(melon.links.other, { "https://x.com/MelonScripter" })
 end
 
-T.section("credits_schema: Claude, Atsuko and Tory")
+T.section("credits_schema: Atsuko and Tory")
 do
-	local claude = find(data.people, "claude")
-	T.eq(claude.kind, "assistant", "Claude is an assistant")
-	T.eq(claude.links.website, "https://www.anthropic.com/claude", "Claude's site")
-	T.eq(claude.links.other[1], "https://claude.ai", "Claude's second link")
-	T.eq(claude.description, "AI by Anthropic. Helped write, fix and test the hub with Atsuko.", "Claude's short description")
-	T.same(claude.roles, { "Bug fixes", "Code and testing" }, "and so are its roles")
+	T.eq(find(data.people, "claude"), nil, "only Atsuko is credited for the hub")
+	local hub = {}
+	for _, person in ipairs(data.people) do
+		if person.section == "The hub" then
+			hub[#hub + 1] = person.id
+		end
+	end
+	T.same(hub, { "atsuko" }, "the hub section is just Atsuko")
 	for _, person in ipairs(data.people) do
 		T.eq(person.why, nil, person.id .. " has no why any more")
 		T.eq(person.did, nil, person.id .. " has no did any more")
@@ -117,8 +119,6 @@ do
 	T.eq(Mod.pictureKind(atsuko.picture), "file", "a file in the package")
 	local png = readsource("Hub/credits/atsuko.png")
 	T.ok(type(png) == "string" and #png > 1000, "the picture file is shipped")
-	T.eq(claude.name, "Claude", "Claude's name")
-	T.eq(claude.verified, true, "Claude's badge")
 	local tory = find(data.people, "tory")
 	T.eq(tory.links.discord, "https://discord.gg/kMuXv6PuXp", "Tory's discord is the one the owner gave")
 	T.eq(tory.links.youtube, "https://youtube.com/@jskfhggjxu", "Tory's youtube without the tracking tail")
@@ -205,7 +205,7 @@ do
 	T.ok(mentions(mutated(function(d) d.people[2].id = "atsuko" end), "used twice"), "a repeated id")
 	T.ok(mentions(mutated(function(d) d.version = 2 end), "version must be 1"), "version")
 	T.ok(mentions(mutated(function(d) d.sections[#d.sections + 1] = "Empty one" end), "has nobody in it"), "a section nobody is in")
-	T.ok(mentions(mutated(function(d) table.remove(d.people, 2) end), "claude is missing"), "Claude removed")
+	T.ok(mentions(mutated(function(d) table.remove(d.people, 1) end), "atsuko is missing"), "Atsuko removed")
 	T.ok(mentions(mutated(function(d) d.people = {} end), "people must be a list"), "no people")
 	T.ok(mentions(Mod.validate("text"), "not an object"), "not an object")
 	T.ok(mentions(Mod.validate({ version = 1, sections = {}, people = {} }), "sections must be"), "no sections")
@@ -316,7 +316,7 @@ do
 	local all = Mod.groups(clean, "")
 	T.eq(#all, 7, "seven sections shown")
 	T.eq(all[1].title, "The hub", "in the file's order")
-	T.eq(#all[1].items, 2, "two people in the hub section")
+	T.eq(#all[1].items, 1, "just Atsuko in the hub section")
 	T.eq(all[2].title, "Testers", "testers second")
 	T.eq(#all[2].items, 1, "one tester")
 	local total = 0
@@ -493,11 +493,10 @@ do
 	T.eq(f[3].title, "Testers", "in the file's order")
 	T.eq(f[3].count, 1, "with their counts")
 	local spot = Mod.featured(clean)
-	T.eq(#spot, 4, "four in the spotlight")
+	T.eq(#spot, 3, "three in the spotlight")
 	T.eq(spot[1].id, "atsuko", "Atsuko first")
-	T.eq(spot[2].id, "claude", "then Claude")
-	T.eq(spot[3].id, "tester-11345577877", "then the tester")
-	T.eq(Mod.stats(clean), #data.people .. " credited  ·  7 groups  ·  4 verified", "the numbers line")
+	T.eq(spot[2].id, "tester-11345577877", "then the tester")
+	T.eq(Mod.stats(clean), #data.people .. " credited  ·  7 groups  ·  3 verified", "the numbers line")
 	T.eq(#Mod.groups(clean, "", "Testers"), 1, "a group filter keeps one group")
 	T.eq(Mod.groups(clean, "", "Testers")[1].title, "Testers", "the right one")
 	T.eq(#Mod.groups(clean, "", "All"), 7, "All keeps them all")
@@ -506,7 +505,7 @@ do
 	for _, g in ipairs(Mod.groups(clean, "verified")) do
 		verifiedOnly += #g.items
 	end
-	T.eq(verifiedOnly, 4, "searching verified finds the badges")
+	T.eq(verifiedOnly, 3, "searching verified finds the badges")
 	T.eq(Mod.blurb({ description = "", did = "Did", why = "Why" }), "", "only the description is shown, old fields are not")
 	T.eq(Mod.blurb({ description = "Desc", did = "Did" }), "Desc", "the description")
 	T.eq(Mod.blurb({}), "", "nothing at all")

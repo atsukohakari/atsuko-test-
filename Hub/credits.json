@@ -43,42 +43,6 @@
       "picture": "Hub/credits/atsuko.png"
     },
     {
-      "id": "claude",
-      "section": "The hub",
-      "name": "Claude",
-      "handle": "",
-      "kind": "assistant",
-      "roles": [
-        "Bug fixes",
-        "Code and testing"
-      ],
-      "usedIn": [
-        "Hub code",
-        "Reanimation",
-        "Tests"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "https://www.anthropic.com/claude",
-        "roblox": "",
-        "other": [
-          "https://claude.ai"
-        ]
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "AI by Anthropic. Helped write, fix and test the hub with Atsuko.",
-      "license": "",
-      "source": "the owner's request (credit, badge)",
-      "verified": true,
-      "picture": "Hub/credits/claude.png"
-    },
-    {
       "id": "tester-11345577877",
       "section": "Testers",
       "name": "Tester",

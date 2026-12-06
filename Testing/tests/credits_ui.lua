@@ -8,7 +8,7 @@ local TORY_ID = 4242
 local PICTURE = "Atsuko Hub/Hub/credits/atsuko.png"
 local BADGE = "Atsuko Hub/Hub/credits/verified.png"
 local PNG = "\137PNG\r\n\26\n" .. string.rep("x", 80)
-local TOTAL = 56
+local TOTAL = 55
 
 local USERS = {
 	[TESTER_ID] = { name = "testerlogin", display = "Test Nick" },
@@ -173,12 +173,12 @@ do
 	T.eq(first(w, "Grip").Visible, false, "no grip on a computer")
 	T.ok(withText(w, "Credits") ~= nil, "the title")
 	T.ok(withText(w, "The people and projects behind Atsuko Hub") ~= nil, "the subtitle")
-	T.eq(first(w, "Stats").Text, TOTAL .. " credited  ·  7 groups  ·  4 verified", "the numbers")
+	T.eq(first(w, "Stats").Text, TOTAL .. " credited  ·  7 groups  ·  3 verified", "the numbers")
 	T.eq(#named(w, "Chip"), 8, "All and seven groups as chips")
 	T.ok(chip(env, "All") ~= nil, "the All chip")
 	T.eq(chip(env, "All"):GetAttribute("Selected"), true, "All is picked")
 	T.eq(#cards(env), TOTAL, "a card for everyone")
-	T.eq(#featured(env), 4, "four in the spotlight, Blue Archive too")
+	T.eq(#featured(env), 3, "three in the spotlight, Blue Archive too")
 	T.eq(cardFor(cards(env), "Roblox"), nil, "Roblox is not credited")
 	local grid = first(first(body(env), "Group"), "UIGridLayout")
 	local inner = ww - 32 - 4
@@ -192,12 +192,11 @@ T.section("credits_ui: the spotlight, badges and pictures")
 do
 	local spot = featured(env)
 	local atsuko = cardFor(spot, "Atsuko")
-	local claude = cardFor(spot, "Claude")
 	local tester = cardFor(spot, "Test Nick")
 	T.ok(atsuko ~= nil, "Atsuko is in the spotlight")
-	T.ok(claude ~= nil, "Claude is in the spotlight")
+	T.eq(cardFor(spot, "Claude"), nil, "Claude is not in the credits")
 	T.ok(tester ~= nil, "the tester is in the spotlight with his Roblox nickname")
-	for _, c in ipairs({ atsuko, claude, tester }) do
+	for _, c in ipairs({ atsuko, tester }) do
 		local badge = c and first(first(c, "NameRow"), "Verified") or nil
 		T.ok(badge ~= nil, "a badge after the name")
 		local official = badge and first(badge, "Official") or nil
@@ -213,7 +212,6 @@ do
 	T.eq(first(first(atsuko, "HandleRow"), "Verified"), nil, "no badge after the @username, only after the nickname")
 	T.eq(first(tester, "Handle").Text, "@testerlogin", "the tester's username")
 	T.eq(first(first(tester, "HandleRow"), "Verified"), nil, "and no badge after it")
-	T.eq(first(claude, "HandleRow").Visible, false, "Claude has no handle line")
 	T.ok(withText(atsuko, ATSUKO) ~= nil, "Atsuko's own words on his card")
 	T.ok(withText(tester, SENTENCE) ~= nil, "the tester's sentence on his card")
 	local tory = cardFor(cards(env), "Tory")
@@ -317,7 +315,7 @@ do
 	T.ok(win(env) ~= nil, "but not the window")
 end
 
-T.section("credits_ui: Atsuko's and Claude's pages")
+T.section("credits_ui: Atsuko's page")
 do
 	tap(cardFor(featured(env), "Atsuko"))
 	env.run(1)
@@ -328,17 +326,6 @@ do
 	T.eq(first(d, "Username").Text, "@AtsukoHakariBA", "his Roblox username")
 	T.ok(withText(d, "Hub author") ~= nil, "his role")
 	tap(first(d, "Back"))
-	env.run(1)
-	tap(cardFor(featured(env), "Claude"))
-	env.run(1)
-	local c = detail(env)
-	T.eq(first(c, "Name").Text, "Claude", "Claude's page")
-	T.ok(first(first(c, "NameRow"), "Verified") ~= nil, "with a badge")
-	T.eq(#named(c, "Copy"), 2, "two links")
-	T.ok(withText(c, "AI ASSISTANT") ~= nil, "what it is")
-	T.ok(withText(c, "Bug fixes") ~= nil, "its formal role")
-	T.ok(withText(first(c, "Description"), "AI by Anthropic. Helped write, fix and test the hub with Atsuko.") ~= nil, "its description")
-	tap(first(c, "Back"))
 	env.run(1)
 end
 
@@ -357,19 +344,19 @@ do
 	T.ok(withText(body(env), "Nobody matches that.") ~= nil, "and it says so")
 	box.Text = "verified"
 	env.run(0.5)
-	T.eq(#cards(env), 4, "verified finds the four badges")
+	T.eq(#cards(env), 3, "verified finds the three badges")
 	box.Text = "  Dubstep "
 	env.run(0.5)
 	T.ok(#cards(env) >= 2, "a script name finds the people around it")
 	for i = 1, 8 do
-		box.Text = string.sub("claude anthropic", 1, i)
+		box.Text = string.sub("blue archive", 1, i)
 	end
 	env.run(0.5)
 	T.ok(#cards(env) >= 1, "typing fast ends on the last word")
 	box.Text = ""
 	env.run(0.5)
 	T.eq(#cards(env), TOTAL, "everyone again")
-	T.eq(#featured(env), 4, "and the spotlight")
+	T.eq(#featured(env), 3, "and the spotlight")
 	tap(chip(env, "Testers"))
 	env.run(0.5)
 	T.eq(#cards(env), 1, "the Testers chip shows one card")
@@ -574,14 +561,6 @@ do
 		local room = cellW - 100
 		T.ok(shown == 1 or used <= room, "role chips are only shown when they fit: " .. used .. " in " .. room)
 	end
-	local claude = cardFor(featured(e), "Claude")
-	local hidden = 0
-	for _, p in ipairs(named(first(claude, "Roles"), "Pill")) do
-		if not p.Visible then
-			hidden += 1
-		end
-	end
-	T.eq(hidden, 1, "Claude's second role does not fit here, so it is left out, not cut in half")
 	b.open("atsuko")
 	e.run(1.5)
 	local d = detail(e)
@@ -606,7 +585,6 @@ do
 	T.eq(first(w, "Search").Size.X.Scale, 1, "and the search across the top")
 	T.eq(first(w, "Chips").Position.X.Offset, 0)
 	T.eq(first(w, "Box").PlaceholderText, "Search names, roles or scripts")
-	T.eq(#named(first(claude, "Roles"), "Pill"), 2, "the roles are all still there")
 	T.eq(#errorsOf(e), 0, "no errors: " .. table.concat(errorsOf(e), " | "))
 	T.eq(#(e.badProps or {}), 0, "no bad GUI values: " .. table.concat(e.badProps or {}, " | "))
 end

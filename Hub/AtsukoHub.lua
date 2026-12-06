@@ -15995,6 +15995,19 @@ do
 		end,
 	})
 
+	Cmd.add({
+		id = "stop", name = "Stop reanimate", icon = "square-fill", cat = "Utility", kind = "action",
+		usage = "stop", aliases = { "deanimate", "unreanimate" },
+		desc = "Stops the reanimation and the script running on it.",
+		run = function()
+			local R = Core.Reanim
+			if R.busy then return false, "The reanimation is busy, try again in a moment" end
+			if not R.current() and not R.on() then return false, "You're not reanimated" end
+			R.stop()
+			return true
+		end,
+	})
+
 	local function lightLock(id, values)
 		local st = {}
 		return function()

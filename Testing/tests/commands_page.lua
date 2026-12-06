@@ -132,6 +132,12 @@ end
 T.section("commands_page: the registry check")
 T.eq(#Cmd.check(), 0, "the hub's own commands have no clashes")
 T.eq(Cmd.by.fly.id, "fly")
+T.eq(Cmd.by.stop.id, "stop", "the stop command is there")
+T.eq(Cmd.by.deanimate, Cmd.by.stop, "deanimate is an alias")
+T.eq(Cmd.by.unreanimate, Cmd.by.stop, "unreanimate is an alias")
+local okStop, msgStop = Cmd.by.stop.run()
+T.eq(okStop, false, "stop says no when not reanimated")
+T.eq(msgStop, "You're not reanimated")
 
 hub.Panel.nav("commands")
 env.run(2)

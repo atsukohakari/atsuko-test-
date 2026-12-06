@@ -182,7 +182,7 @@ def validate(data):
     for section in sections:
         if not any(isinstance(p, dict) and p.get("section") == section for p in people):
             problems.append("section '" + section + "' has nobody in it")
-    for required in ("atsuko", "claude", TESTER_ID, "tory"):
+    for required in ("atsuko", TESTER_ID, "tory"):
         if required not in seen:
             problems.append("the entry " + required + " is missing")
     return problems
@@ -223,7 +223,7 @@ def selftest(data):
         ("repeated id", lambda d: d["people"][1].update(id="atsuko"), "used twice"),
         ("version", lambda d: d.update(version=2), "version must be 1"),
         ("empty section", lambda d: d["sections"].append("Empty one"), "has nobody in it"),
-        ("claude removed", lambda d: d["people"].pop(1), "claude is missing"),
+        ("atsuko removed", lambda d: d["people"].pop(0), "atsuko is missing"),
         ("tory no description", lambda d: person(d, "tory").update(description=""), "description is missing"),
         ("verified as text", lambda d: person(d, "tory").update(verified="yes"), "verified must be"),
         ("picture outside Hub/credits", lambda d: person(d, "tory").update(picture="Hub/logo.png"), "picture must be"),
