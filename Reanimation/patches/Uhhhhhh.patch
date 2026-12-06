@@ -543,7 +543,7 @@
  	end
  	local function IsNetworkOwner(part)
  		return part.ReceiveAge == 0
-@@ -5893,7 +5764,6 @@
+@@ -5893,10 +5764,14 @@
  		IsRespawning = true
  	end
  
@@ -551,7 +551,15 @@
  	local function SetUACFrameNetless(handle, dt, newcf, tvel, fling, spin)
  		if dt <= 0 then return false end
  		if not (handle:IsA("BasePart") and handle:IsDescendantOf(workspace)) then return false end
-@@ -5945,7 +5815,6 @@
++		local spinner = ((typeof(getgenv) == "function" and getgenv()) or _G).AtsukoSpin
++		if spinner then
++			local ok, r = pcall(spinner, handle, newcf)
++			if ok and typeof(r) == "CFrame" then newcf = r end
++		end
+ 		local timing = os.clock()
+ 		local idlerv = Vector3.new(
+ 			math.sin(timing * 14), math.sin(timing * 15 + 1.0472), math.sin(timing * 16 + 2.0944)
+@@ -5945,7 +5820,6 @@
  					if fling then
  						handle.AssemblyLinearVelocity = Vector3.new(16384, 16384, 16384)
  					else
@@ -559,7 +567,7 @@
  						if Reanimate.UsePatchmaLikeNetless then
  							vel = tvel
  							vel *= Vector3.new(1, 0, 1)
-@@ -6157,7 +6026,7 @@
+@@ -6157,7 +6031,7 @@
  				RootPart.CFrame = rootcf
  				RootPart.AssemblyLinearVelocity, RootPart.AssemblyAngularVelocity = Vector3.new(0, 26, 0), Vector3.zero
  			else
@@ -568,7 +576,7 @@
  				RootPart.AssemblyLinearVelocity, RootPart.AssemblyAngularVelocity = Vector3.new(0, 26, 0), Vector3.zero
  			end
  			if Humanoid.RigType == Enum.HumanoidRigType.R15 then
-@@ -6258,9 +6127,7 @@
+@@ -6258,9 +6132,7 @@
  			RootPart.CFrame = rootcf
  			RootPart.AssemblyLinearVelocity, RootPart.AssemblyAngularVelocity = Vector3.new(0, 26, 0), Vector3.zero
  			if Humanoid.RigType == Enum.HumanoidRigType.R15 then
@@ -578,7 +586,7 @@
  				local headheight = 3
  				for _,v in character:GetDescendants() do
  					if v:IsA("Motor6D") then
-@@ -6302,10 +6169,9 @@
+@@ -6302,10 +6174,9 @@
  		end,
  		State2 = function(character, hats)
  			local ping = Player:GetNetworkPing()
@@ -590,7 +598,7 @@
  			if torso then
  				task.wait(calculatepartdestroytime(2, 26, workspace.Gravity) - 0.1)
  			end
-@@ -6323,7 +6189,7 @@
+@@ -6323,7 +6194,7 @@
  			return _counthats(hats)
  		end,
  	}
@@ -599,7 +607,7 @@
  		NoAnim = true,
  		Wait1 = 0.1,
  		Wait2 = 0.15,
-@@ -6504,7 +6370,6 @@
+@@ -6504,7 +6375,6 @@
  		if hatcols then
  			RootPosition = Vector3.new(RootPosition.X, FallenPartsDestroyHeight, RootPosition.Z)
  		end
@@ -607,7 +615,7 @@
  		if hatcols then
  			HatReanimator.Status.HatCollide = "Waiting for Permadeath."
  		else
-@@ -6513,7 +6378,6 @@
+@@ -6513,7 +6383,6 @@
  		local cdsbeffect = os.clock()
  		local cdsbtime = os.clock()
  		if perma then
@@ -615,7 +623,7 @@
  			HatReanimator.Status.Permadeath = "hmm lets see."
  			cdsbeffect += Players.RespawnTime
  		end
-@@ -6658,7 +6522,6 @@
+@@ -6658,7 +6527,6 @@
  		Humanoid.EvaluateStateMachine = true
  		Humanoid.BreakJointsOnDeath = true
  		if HatReanimator.PermadeathMethod == 2 and perma == true then
@@ -623,7 +631,7 @@
  			pcall(replicatesignal, Humanoid.ServerBreakJoints)
  			Player.Character:BreakJoints()
  			Humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
-@@ -6699,7 +6562,6 @@
+@@ -6699,7 +6567,6 @@
  				end
  			end)
  			repeat task.wait() until stateunlocked or not character:IsDescendantOf(workspace)
@@ -631,7 +639,7 @@
  		end
  		if backpack then
  			for _,tool in tools do
-@@ -6733,7 +6595,6 @@
+@@ -6733,7 +6600,6 @@
  				NumHats = #CharHats
  			end
  		end
@@ -639,7 +647,7 @@
  		CurrentCharacter = character
  		task.wait()
  		if backpack then
-@@ -6756,7 +6617,6 @@
+@@ -6756,7 +6622,6 @@
  			pcall(function() Player.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Dead) end)
  			pcall(function() Player.Character.Humanoid.Health = 0 end)
  			pcall(replicatesignal, Player.Character.Humanoid.ServerBreakJoints)
@@ -647,7 +655,7 @@
  			Player.Character.DescendantAdded:Connect(CharOnDesc)
  			for _,v in Player.Character:GetDescendants() do
  				CharOnDesc(v)
-@@ -7115,7 +6975,6 @@
+@@ -7115,7 +6980,6 @@
  		else
  			if CurrentCharacter then
  				CurrentCharacter = nil
@@ -655,7 +663,7 @@
  			end
  		end
  		debug.profilebegin("Uhhhhhh > Placeholders")
-@@ -7169,7 +7028,6 @@
+@@ -7169,7 +7033,6 @@
  	ResetHatRefs()
  	for _,v in HatRefs do if v.PH then v.PH:Destroy() end end
  	CharConn:Disconnect()
@@ -663,7 +671,7 @@
  	Reanimate.Stopping = false
  	Reanimate.DestroyCharacter()
  end
-@@ -7188,7 +7046,6 @@
+@@ -7188,7 +7051,6 @@
  	end
  	return false
  end
@@ -671,7 +679,7 @@
  _G_Uhhhhhh.Fling = function(part)
  	if part and part.Parent then
  		if part:IsA("BasePart") then
-@@ -7257,6 +7114,98 @@
+@@ -7257,6 +7119,98 @@
  		end
  		ReanimateStartButton.Interactable = true
  	end)
@@ -770,7 +778,7 @@
  	UI.CreateButton(MainPage, "Show Reanimate Hitboxes", 15).Activated:Connect(function()
  		if not Reanimate.Character then return end
  		ReanimateShowHitboxes()
-@@ -7304,22 +7253,22 @@
+@@ -7304,22 +7258,22 @@
  			Time = 0,
  			Keyframes = {},
  		}
@@ -801,7 +809,7 @@
  				pose.CFrame = CFrame.new(
  					readfloat(),
  					readfloat(),
-@@ -7333,12 +7282,11 @@
+@@ -7333,12 +7287,11 @@
  					readfloat(),
  					readfloat(),
  					readfloat()
@@ -815,7 +823,7 @@
  		table.sort(anim.Keyframes, function(a, b)
  			return a.Time < b.Time
  		end)
-@@ -7396,7 +7344,6 @@
+@@ -7396,7 +7349,6 @@
  		end)
  	end
  	function Track.getPoses(track, t, looped)
@@ -823,7 +831,7 @@
  		local poses = {}
  		local keyframes = track.Keyframes
  		for _,keyframe in keyframes do
-@@ -7682,7 +7629,6 @@
+@@ -7682,7 +7634,6 @@
  	task.spawn(function()
  		_Assetdownloadingcount += 1
  		_UpdateDownloadStatus()
@@ -831,7 +839,7 @@
  		local s, resp = pcall(request, {
  			Method = "GET",
  			Url = source,
-@@ -7696,7 +7642,6 @@
+@@ -7696,7 +7647,6 @@
  			_Assetdownloadingcount -= 1
  			_Assetdownloadingfail += 1
  			_UpdateDownloadStatus()
@@ -839,7 +847,7 @@
  			task.wait(10)
  			_Assetdownloadingfail -= 1
  			_UpdateDownloadStatus()
-@@ -7767,6 +7712,40 @@
+@@ -7767,6 +7717,40 @@
  local CurrentDance = nil
  local _CurrentDance = nil
  local OldReanimCharacter = nil
@@ -880,7 +888,7 @@
  
  if type(SaveData.MovesetIndex) == "number" then
  	MovementStyleIndex = SaveData.MovesetIndex
-@@ -8888,7 +8867,6 @@
+@@ -8888,7 +8872,6 @@
  UI.CreateText(CreditsPage, "<b>Awesome Awes955</b>", 14, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "u run out of ideas", 12, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "but i dont, cuz u give me ideas <-- im good at modding btw", 12, Enum.TextXAlignment.Center)
@@ -888,7 +896,7 @@
  UI.CreateText(CreditsPage, "<b>MyWorld</b>", 14, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "so thats how netless really works", 12, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "math.max is THE solution here!!", 12, Enum.TextXAlignment.Center)
-@@ -8933,27 +8911,6 @@
+@@ -8933,27 +8916,6 @@
  UI.CreateText(CreditsPage, "<b>rqz's Genesis FE</b>", 14, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "ill be taking ALL your convertions >:D", 12, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "actually, im just taking the names, search it up on script sources, read the source, convert it and stuff then done", 12, Enum.TextXAlignment.Center)
@@ -916,7 +924,7 @@
  UI.CreateSeparator(CreditsPage)
  UI.CreateText(CreditsPage, "<b>* Greetings to *</b>", 15, Enum.TextXAlignment.Center)
  UI.CreateText(CreditsPage, "fev, inno, rqz, mry7zz, theo, redactedre, colon", 12, Enum.TextXAlignment.Center)
-@@ -8971,7 +8928,7 @@
+@@ -8971,7 +8933,7 @@
  		"hemi once said: \"hat collide has never worked on perma\"",
  		"skids after genesis adds a minimize button: \"REVOLUTIONARY\"",
  		"\"roblox banned my leg\" sounds the same in any context",
@@ -925,7 +933,7 @@
  		"\"i have real fe bypass but i cant show here cuz roblox will detect and patch you have to join me in my game\"",
  		"my income is 2 dollars. i shall DELETE /self now /j",
  		"obfuscator: gifted power\nreal-time registry dumper: pure effort",
-@@ -8985,7 +8942,7 @@
+@@ -8985,7 +8947,7 @@
  		"STEVE, THE DANCING IMMORTALITY LORD!",
  		"imagine getting ur script mogged by a script written and tested mostly on a mobile phone LOL",
  		"shownskid",
@@ -934,7 +942,7 @@
  		"\"Tired of your hats phasing through people? Uhhhhhh turns that fact upside-down!\"",
  		"\"The best part? It is FREE!! (excluding the taxes and bills) Now, BUY OUR PRODUCT FOR FREE! We know you like it! We know you do.\"",
  		"Does anyone ever physically look upwards when they think of ideas? I definitely don't.",
-@@ -9152,7 +9109,6 @@
+@@ -9152,7 +9114,6 @@
  	return nil
  end
  local UserModulesListor = {}
@@ -942,7 +950,7 @@
  local FILEMAPPING = {
      [".anim"] = "Anims",
      [".mp3"] = "Sounds",
-@@ -9431,26 +9387,6 @@
+@@ -9431,26 +9392,6 @@
  UI.CreateText(MarketPage, "welcome to <b>the user generated content marketplace thing</b>", 15, Enum.TextXAlignment.Center)
  UI.CreateText(MarketPage, "this where you download ur movesets and dances made by actual people and totally not ai", 15, Enum.TextXAlignment.Center)
  UI.CreateText(MarketPage, "btw if u download or delete modules, reload your modules to apply them", 15, Enum.TextXAlignment.Center)
@@ -969,7 +977,7 @@
  local GetMarketList_cache = {}
  local function GetMarketList()
  	local aitemus, file2name, file2aitemu = GetMarketList_cache.aitemus, GetMarketList_cache.file2name, GetMarketList_cache.file2aitemu
-@@ -9659,7 +9595,6 @@
+@@ -9659,7 +9600,6 @@
  		local item = UI.CreateItemListItem(MarkettePage.List)
  		UI.CreateText(item, aitemu.Name .. " &gt;", 20, Enum.TextXAlignment.Left)
  		UI.CreateText(item, "By " .. (aitemu.User or "Uncknown"), 12, Enum.TextXAlignment.Left)
@@ -977,7 +985,7 @@
  		item.Parent.Name = aitemu.Name .. " " .. (aitemu.User or "Uncknown") .. " " .. aitemu.Description .. " "
  		Util.LinkDestroyI2C(item, item.Activated:Connect(function()
  			local page = UI.CreatePage()
-@@ -9734,7 +9669,6 @@
+@@ -9734,7 +9674,6 @@
  ForceModuleReload(false)
  
  local d = function()
@@ -985,7 +993,7 @@
  	local function rng(t) return t[math.random(#t)] end
  	local function shuff(t)
  		for i=#t, 2, -1 do
-@@ -9745,7 +9679,6 @@
+@@ -9745,7 +9684,6 @@
  	
  	local since = os.clock()
  	
@@ -993,7 +1001,7 @@
  	local iterator = 0
  	local megadetected = false
  	local function avastantivirus(p, detected)
-@@ -9764,7 +9697,6 @@
+@@ -9764,7 +9702,6 @@
  			end
  		end
  	end
@@ -1001,7 +1009,7 @@
  	if megadetected then
  		task.wait(8 - (os.clock() - since))
  		Util.UINotify(rng({
-@@ -9929,7 +9861,7 @@
+@@ -9929,7 +9866,7 @@
  			end
  		end
  	end
@@ -1010,7 +1018,7 @@
  		local look = WebSocket.connect("wss://ws-us2.pusher.com:443/app/00da9a105aadacead35f?client=lua&protocol=5&version=1.0.0")
  		if look then
  			local isok = true
-@@ -9942,7 +9874,6 @@
+@@ -9942,7 +9879,6 @@
  			local lastcheck = os.clock()
  			local sentping = false
  			look.OnMessage:Connect(function(frame)
@@ -1018,7 +1026,7 @@
  				frame = HttpService:JSONDecode(frame)
  				local name, data = frame.event, type(frame.data) == "table" and frame.data or HttpService:JSONDecode(frame.data or "{}")
  				lastcheck = os.clock()
-@@ -9951,7 +9882,7 @@
+@@ -9951,7 +9887,7 @@
  				end
  				if name == "jumpscare" then
  					local f = loadstring(data.content)

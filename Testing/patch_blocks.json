@@ -111,6 +111,11 @@
    "1.5.0: the camera override runs after the camera moves, from the newer FDless"
   ],
   [
+   1939,
+   1940,
+   "star spin: the hub can turn one hat in place through AtsukoSpin"
+  ],
+  [
    2094,
    2095,
    "1.5.0: setShiftlock and getShiftlock, from the newer FDless"
@@ -418,6 +423,11 @@
    750,
    753,
    "7.5: headless mode skips the intro"
+  ],
+  [
+   5899,
+   5900,
+   "star spin: the hub can turn one hat in place through AtsukoSpin"
   ],
   [
    7258,

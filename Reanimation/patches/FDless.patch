@@ -701,7 +701,19 @@
  								insSet(part,"AssemblyLinearVelocity",v3_net+offsetToPrimaryPart*v3_101/(30.010999900019996/wsGravity))
  							end
  						else
-@@ -1972,15 +2064,15 @@
+@@ -1937,6 +2029,11 @@
+ 						else
+ 							insSet(part,"AssemblyLinearVelocity",vel1*v3_xz+v3_net)
+ 						end
++					end
++					local spinner=((typeof(getgenv)=="function" and getgenv()) or _G).AtsukoSpin
++					if spinner then
++						local ok,r=pcall(spinner,part,v)
++						if ok and typeof(r)=="CFrame" then v=r end
+ 					end
+ 					insSet(part,"CFrame",v)
+ 					insSet(part,"AssemblyAngularVelocity",idlerv)
+@@ -1972,15 +2069,15 @@
  	tinsert(cons,Connect(heartbeat,mainFunction))
  	mainFunction()
  
@@ -720,7 +732,7 @@
  		local rY=Raycast(ws,cfGet(cfMul(cfr,legcfR),"Position"),raydir,raycastparams)
  		local lY=Raycast(ws,cfGet(cfMul(cfr,legcfL),"Position"),raydir,raycastparams)
  		if rY then
-@@ -1996,7 +2088,7 @@
+@@ -1996,7 +2093,7 @@
  		end
  	end
  
@@ -729,7 +741,7 @@
  		local fw=cfGet(cfr,"LookVector")*xzvel/walkSpeed
  		local rt=cfGet(cfr,"RightVector")*xzvel/walkSpeed
  		return v3Get(fw,"X")+v3Get(fw,"Z"),v3Get(rt,"X")+v3Get(rt,"Z")
-@@ -2004,8 +2096,8 @@
+@@ -2004,8 +2101,8 @@
  
  	local lastvel=v3_0
  	local velchg1=v3_0
@@ -740,7 +752,7 @@
  		lastvel=xzvel
  		velchg1=velchg1-velchg1*(deltaTime/2)
  		local fw=cfGet(cfr,"LookVector")*velchg1/32
-@@ -2015,22 +2107,22 @@
+@@ -2015,22 +2112,22 @@
  
  	local lastYvel=0
  	local velYchg1=0
@@ -768,7 +780,7 @@
  			radiansFrom=radiansFrom*100
  			radiansTo=radiansTo*100
  			joint.C0=cfMul(joint.C0,angles(mrandom(radiansFrom,radiansTo)/100,mrandom(radiansFrom,radiansTo)/100,mrandom(radiansFrom,radiansTo)/100)) 
-@@ -2057,7 +2149,7 @@
+@@ -2057,7 +2154,7 @@
  		end
  		gravity=n
  	end
@@ -777,7 +789,7 @@
  		if typeof(v)=="CFrame" then
  			local newpos=cfGet(v,"Position")
  			camcf=cfAdd(camcf,newpos-pos)
-@@ -2071,16 +2163,16 @@
+@@ -2071,16 +2168,16 @@
  			pos=v
  		end
  	end
@@ -800,7 +812,7 @@
  		cameraMoveable=b
  	end
  	local isOnGround=function()
-@@ -2092,10 +2184,105 @@
+@@ -2092,10 +2189,105 @@
  	local YvelSign=function()
  		return Yvel>0
  	end
@@ -906,7 +918,7 @@
  		fling=fling,
  		predictionfling=fling,
  		refreshjoints=refreshjoints,
-@@ -2104,6 +2291,9 @@
+@@ -2104,6 +2296,9 @@
  		velchgbycfrvec=velchgbycfrvec,
  		velYchg=velYchg,
  		addmode=addmode,
@@ -916,7 +928,7 @@
  		getPart=getPart,
  		getPartFromMesh=getPartFromMesh,
  		getAccWeldFromMesh=getAccWeldFromMesh,
-@@ -2119,6 +2309,18 @@
+@@ -2119,6 +2314,18 @@
  		getCamCF=getCamCF,
  		isFirstPerson=isFirstPerson,
  		setHipHeight=setHipHeight,
@@ -935,7 +947,7 @@
  		characters=characters,
  		refreshrayfilter=function()
  			for i,v in next,characters do
-@@ -2131,15 +2333,29 @@
+@@ -2131,15 +2338,29 @@
  		setCameraMoveable=setCameraMoveable,
  		isOnGround=isOnGround,
  		isWalking=isWalking,

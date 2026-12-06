@@ -47,6 +47,13 @@ function Module.init(ctx)
 	}, Root)
 	local corner = UI.corner(f, 26)
 	local stroke = UI.stroke(f, T.stroke, 1, 1)
+	local function shell()
+		local c = T.text
+		if typeof(c) == "Color3" and (c.R * 0.299 + c.G * 0.587 + c.B * 0.114) > 0.5 then
+			return Color3.new(0, 0, 0)
+		end
+		return T.pillBg
+	end
 	local inner = UI.new("Frame", {
 		Name = "Inner",
 		BackgroundTransparency = 1,
@@ -474,7 +481,8 @@ function Module.init(ctx)
 			setShape(pillCx, pillEdge, pw, ph, down)
 			corner.CornerRadius = UDim.new(0, math.floor(ph / 2))
 			f.BackgroundTransparency = 1
-			stroke.Transparency = 0.45
+			f.BackgroundColor3 = shell()
+			stroke.Transparency = 1
 			inner.Visible = true
 			resetSlots()
 			f.Visible = true
@@ -487,10 +495,9 @@ function Module.init(ctx)
 		Pill.frame.ZIndex = 4000
 		f.ZIndex = 4001
 		local grow = S.animations and 0.45 or 0
-		UI.tween(f, math.min(grow, 0.12), { BackgroundTransparency = 0.04 }, Enum.EasingStyle.Quad)
+		UI.tween(f, math.min(grow, 0.12), { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
 		local sizeTween = UI.tween(f, grow, { Position = UDim2.fromOffset(cx, edgeY), Size = UDim2.fromOffset(w, V.H) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-		UI.tween(corner, grow, { CornerRadius = UDim.new(0, 26) }, Enum.EasingStyle.Quint)
-		UI.tween(stroke, grow, { Transparency = 0.4 })
+		UI.tween(corner, grow, { CornerRadius = UDim.new(0, 32) }, Enum.EasingStyle.Quint)
 		inner.Visible = true
 		if not S.animations then
 			for name in pairs(slots) do
@@ -555,7 +562,6 @@ function Module.init(ctx)
 			f.AnchorPoint = Vector2.new(0.5, down and 0 or 1)
 			local tw = UI.tween(f, 0.25, { Position = UDim2.fromOffset(pillCx, pillEdge), Size = UDim2.fromOffset(pw, ph) }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 			UI.tween(corner, 0.25, { CornerRadius = UDim.new(0, math.floor(ph / 2)) }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
-			UI.tween(stroke, 0.25, { Transparency = 0.45 })
 			UI.done(tw, function()
 				if not state:current(tk) or state.state ~= "closing" then
 					return

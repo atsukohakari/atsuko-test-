@@ -1635,6 +1635,13 @@ local function reanimate(settings)
 			showGhost(s, target)
 			return
 		end
+		local spinner = env.AtsukoSpin
+		if spinner then
+			local ok, turned = pcall(spinner, part, target)
+			if ok and typeof(turned) == "CFrame" then
+				target = turned
+			end
+		end
 		if part.Anchored or not owns(part) or #part:GetJoints() > 0 then
 			s.last = part.Position
 			showGhost(s, target)

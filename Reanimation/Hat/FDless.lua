@@ -2030,6 +2030,11 @@ local reanimate=function()
 							insSet(part,"AssemblyLinearVelocity",vel1*v3_xz+v3_net)
 						end
 					end
+					local spinner=((typeof(getgenv)=="function" and getgenv()) or _G).AtsukoSpin
+					if spinner then
+						local ok,r=pcall(spinner,part,v)
+						if ok and typeof(r)=="CFrame" then v=r end
+					end
 					insSet(part,"CFrame",v)
 					insSet(part,"AssemblyAngularVelocity",idlerv)
 				else

@@ -5767,6 +5767,11 @@ function HatReanimator.Start()
 	local function SetUACFrameNetless(handle, dt, newcf, tvel, fling, spin)
 		if dt <= 0 then return false end
 		if not (handle:IsA("BasePart") and handle:IsDescendantOf(workspace)) then return false end
+		local spinner = ((typeof(getgenv) == "function" and getgenv()) or _G).AtsukoSpin
+		if spinner then
+			local ok, r = pcall(spinner, handle, newcf)
+			if ok and typeof(r) == "CFrame" then newcf = r end
+		end
 		local timing = os.clock()
 		local idlerv = Vector3.new(
 			math.sin(timing * 14), math.sin(timing * 15 + 1.0472), math.sin(timing * 16 + 2.0944)

@@ -11083,6 +11083,110 @@ do
 	end)
 end
 
+Core.Spin = { ASSET = "105175908832169", SPEED = 4, FILE = LOCAL_DIR .. "/cache/spin.json", want = nil, parts = setmetatable({}, { __mode = "k" }), held = nil }
+do
+	local Spin = Core.Spin
+	local function digits(id)
+		return string.match(tostring(id or ""), "(%d+)%D*$")
+	end
+	function Spin.info(part)
+		if part:IsA("MeshPart") then return digits(part.MeshId), digits(part.TextureID) end
+		local sm = part:FindFirstChildOfClass("SpecialMesh")
+		if sm then return digits(sm.MeshId), digits(sm.TextureId) end
+		return nil, nil
+	end
+	function Spin.resolve()
+		local saved = jsonDecode(FS.read(Spin.FILE) or "")
+		if type(saved) == "table" and saved.asset == Spin.ASSET and type(saved.mesh) == "string" then
+			Spin.want = saved
+			return true
+		end
+		local ok, objs = pcall(function() return game:GetObjects("rbxassetid://" .. Spin.ASSET) end)
+		if not ok or type(objs) ~= "table" then return false end
+		for _, o in ipairs(objs) do
+			local h = typeof(o) == "Instance" and (o:IsA("BasePart") and o or o:FindFirstChild("Handle", true))
+			if h and h:IsA("BasePart") and not Spin.want then
+				local mesh, tex = Spin.info(h)
+				if mesh then Spin.want = { asset = Spin.ASSET, mesh = mesh, tex = tex } end
+			end
+			pcall(function() o:Destroy() end)
+		end
+		local s = Spin.want and jsonEncode(Spin.want)
+		if s then FS.write(Spin.FILE, s) end
+		return Spin.want ~= nil
+	end
+	function Spin.rig(part)
+		local w = Spin.want
+		local mesh, tex = Spin.info(part)
+		if not (mesh and mesh == w.mesh and (not w.tex or not tex or tex == w.tex)) then return false end
+		local axis = Vector3.zAxis
+		for _, a in ipairs(part:GetChildren()) do
+			if a:IsA("Attachment") then
+				if typeof(a.CFrame) == "CFrame" then axis = a.CFrame.ZVector end
+				break
+			end
+		end
+		local sm = part:FindFirstChildOfClass("SpecialMesh")
+		return { axis = axis, off = sm and sm.Offset or Vector3.zero }
+	end
+	function Spin.apply(part, cf)
+		if not Spin.want or typeof(part) ~= "Instance" or not part:IsA("BasePart") then return nil end
+		local r = Spin.parts[part]
+		if r == nil then
+			r = Spin.rig(part)
+			Spin.parts[part] = r
+		end
+		if not r then return nil end
+		local turn = CFrame.fromAxisAngle(r.axis, (os.clock() * Spin.SPEED) % (math.pi * 2))
+		if r.off.Magnitude > 0 then return cf * CFrame.new(r.off) * turn * CFrame.new(-r.off) end
+		return cf * turn
+	end
+	function Spin.release()
+		local h = Spin.held
+		Spin.held = nil
+		if not h then return end
+		if h.conn then h.conn:Disconnect() end
+		pcall(function() h.weld.Enabled = true end)
+	end
+	function Spin.welded()
+		local reg = Core.Reanim.reg
+		local ok, p = pcall(function() return reg and reg:active() end)
+		if not (ok and type(p) == "table" and p.id == "gelatek" and GENV.Reanimated == true) then return Spin.release() end
+		local h = Spin.held
+		if h and h.handle.Parent and h.base.Parent then return end
+		Spin.release()
+		local char = LP.Character
+		for _, acc in ipairs(char and char:GetChildren() or {}) do
+			local handle = acc:IsA("Accessory") and acc:FindFirstChild("Handle")
+			local weld = handle and handle:FindFirstChildWhichIsA("JointInstance")
+			local base = weld and (weld.Part0 == handle and weld.Part1 or weld.Part0)
+			if base and Spin.apply(handle, CFrame.identity) then
+				local rel = base.CFrame:ToObjectSpace(handle.CFrame)
+				weld.Enabled = false
+				h = { handle = handle, base = base, weld = weld }
+				h.conn = RunService.Heartbeat:Connect(function()
+					if not (HUB.alive and handle.Parent and base.Parent) then return Spin.release() end
+					handle.CFrame = Spin.apply(handle, base.CFrame * rel) or base.CFrame * rel
+					handle.AssemblyLinearVelocity = typeof(GENV.Settings) == "table" and typeof(GENV.Settings.Velocity) == "Vector3" and GENV.Settings.Velocity or Vector3.new(35, 0, 0)
+					handle.AssemblyAngularVelocity = Vector3.zero
+				end)
+				Spin.held = h
+				return
+			end
+		end
+	end
+	function Spin.tick()
+		if not Spin.want then
+			if Spin.tried and os.clock() - Spin.tried < 30 then return end
+			Spin.tried = os.clock()
+			task.spawn(Spin.resolve)
+			return
+		end
+		pcall(Spin.welded)
+	end
+	GENV.AtsukoSpin = Spin.apply
+end
+
 function Core.emotesAvailable()
 	local R = Core.Reanim
 	if R.busy == "stopping" then return false end
@@ -24293,6 +24397,7 @@ function Core.frame(dt)
 		end
 		NP.slowTick()
 		Player.watch()
+		Core.Spin.tick()
 		if Player.sleepAt and os.clock() >= Player.sleepAt then
 			Player.sleepAt, Player.sleepMins = nil, 0
 			Player.pause()
@@ -25976,6 +26081,8 @@ function HUB.Destroy()
 	if GENV.AtsukoHub == Core.API then GENV.AtsukoHub = nil end
 	if GENV.AtsukoNotify == Core.API.Notify then GENV.AtsukoNotify = nil end
 	if Core.emoteWeaponsApi and GENV.AtsukoEmoteWeapons == Core.emoteWeaponsApi then GENV.AtsukoEmoteWeapons = nil end
+	pcall(Core.Spin.release)
+	if GENV.AtsukoSpin == Core.Spin.apply then GENV.AtsukoSpin = nil end
 end
 
 Core.Boot.mark("gui")

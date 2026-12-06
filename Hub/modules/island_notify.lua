@@ -66,7 +66,7 @@ function Mod.init(ctx)
 		ZIndex = 4100,
 	}, Root)
 	local corner = UI.corner(f, 28)
-	local ring = UI.stroke(f, T.stroke, 1, 0.45)
+	local ring = UI.stroke(f, T.stroke, 1, 1)
 	local hit = UI.button(f, { Name = "Hit", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4101, Text = "" })
 	local mark = UI.new("Frame", { Name = "Mark", BorderSizePixel = 0, Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(10, 10), ZIndex = 4102 }, f)
 	UI.corner(mark, 18)
@@ -187,7 +187,9 @@ function Mod.init(ctx)
 			glyph.TextColor3 = c
 		end
 		ring.Color = item.kind == "error" and c or T.stroke
-		ring.Transparency = item.kind == "error" and 0.25 or 0.45
+		ring.Transparency = item.kind == "error" and 0.25 or 1
+		local tc = T.text
+		f.BackgroundColor3 = (typeof(tc) == "Color3" and (tc.R * 0.299 + tc.G * 0.587 + tc.B * 0.114) > 0.5) and Color3.new(0, 0, 0) or T.pillBg
 		title.Text = item.title ~= "" and item.title or "Atsuko Hub"
 		body.Text = item.rich and item.text or item.plain
 		body.RichText = item.rich == true

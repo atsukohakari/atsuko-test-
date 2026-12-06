@@ -337,6 +337,8 @@ function World.install(opts)
 			return G.Vector3.new(1, 0, 0)
 		elseif k == "UpVector" or k == "upVector" then
 			return G.Vector3.new(0, 1, 0)
+		elseif k == "ZVector" then
+			return G.Vector3.new(0, 0, 1)
 		elseif k == "Rotation" then
 			return setmetatable({ Position = G.Vector3.new() }, CFrame)
 		end
@@ -409,6 +411,9 @@ function World.install(opts)
 			return cframe()
 		end,
 		fromOrientation = function()
+			return cframe()
+		end,
+		fromAxisAngle = function()
 			return cframe()
 		end,
 		lookAt = function(at)
