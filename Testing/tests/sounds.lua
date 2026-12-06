@@ -39,7 +39,7 @@ do
 		T.eq(Pure.safeFile(bad), nil, "turned down: " .. tostring(bad))
 	end
 	T.eq(Pure.safeFile("login/new_one.ogg"), "login/new_one.ogg", "ogg works too")
-	local p = Pure.parse({ login = { { file = "login/a.mp3", seconds = 99 }, { file = "../b.mp3" }, "login/c.mp3", { file = "login/d.mp3", seconds = -1, name = "" } }, click = "../no.mp3" })
+	local p = Pure.parse({ login = { { file = "login/a.mp3", seconds = 900 }, { file = "../b.mp3" }, "login/c.mp3", { file = "login/d.mp3", seconds = -1, name = "" } }, click = "../no.mp3" })
 	T.eq(#p.login, 3, "bad lines are left out")
 	T.eq(p.login[1].seconds, Pure.MAX_SECONDS, "a very long line is capped")
 	T.eq(p.login[2].seconds, 6, "a line with no length gets six seconds")
@@ -331,6 +331,29 @@ do
 	env.run(3)
 	T.eq(S.loginPick, "", "Random goes back to a different one each time")
 	env.run(12)
+end
+
+T.section("sounds: a login song over a minute plays all the way")
+do
+	st.untilAt, st.started = 0, 0
+	T.eq(mod.playLogin(), true, "a voice starts")
+	local v = voices(env)[1]
+	T.ok(v ~= nil, "and plays")
+	if v then
+		v.TimeLength = 75
+	end
+	env.run(1)
+	T.ok(st.untilAt - st.started > 74, "once the song loads the hub knows it is 75 seconds long: " .. tostring(st.untilAt - st.started))
+	env.run(25)
+	local ok, why = mod.playLogin()
+	T.eq(ok, false, "25 seconds in, opening the hub again does not cut it off")
+	T.eq(why, "playing")
+	T.eq(voices(env)[1], v, "the song keeps going")
+	st.untilAt = 0
+	if v then
+		v:Destroy()
+	end
+	env.run(5)
 end
 
 T.section("sounds: the click and the notification")

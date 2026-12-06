@@ -23,7 +23,7 @@ Mod.DEFAULT = {
 }
 Mod.GAIN = { click = 1, ping = 0.9, login = 1.4 }
 Mod.COOLDOWN = 4
-Mod.MAX_SECONDS = 20
+Mod.MAX_SECONDS = 600
 Mod.MAX_LINES = 60
 Mod.GUESS_SECONDS = 6
 Mod.SETTLE = { after = 1, frames = 4, frameTime = 1 / 30, max = 4, readyWait = 40 }
@@ -523,12 +523,35 @@ function Mod.playLogin(opts)
 	end
 	local t = os.clock()
 	local length = entry.seconds
-	pcall(function()
-		local real = tonumber(s.TimeLength)
-		if real and real > 0 and real < Mod.MAX_SECONDS then
-			length = entry.guess and real or math.max(length, real)
+	local function realLength()
+		local ok, real = pcall(function()
+			return tonumber(s.TimeLength)
+		end)
+		if ok and real and real > 0 and real < Mod.MAX_SECONDS then
+			return real
 		end
-	end)
+		return nil
+	end
+	local known = realLength()
+	if known then
+		length = entry.guess and known or math.max(length, known)
+	else
+		task.spawn(function()
+			for _ = 1, 40 do
+				task.wait(0.5)
+				if st.sound ~= s or not s.Parent then
+					return
+				end
+				local real = realLength()
+				if real then
+					if entry.guess or real > length then
+						st.untilAt = t + real + 0.3
+					end
+					return
+				end
+			end
+		end)
+	end
 	st.started = t
 	st.untilAt = t + length + 0.3
 	st.count = (st.count or 0) + 1
@@ -553,13 +576,24 @@ function Mod.playLogin(opts)
 			end)
 		end)
 	end)
-	task.delay(length + 2, function()
-		if s.Parent then
-			pcall(function()
-				s:Destroy()
-			end)
+	local function guard()
+		if not s.Parent then
+			return
 		end
-	end)
+		local at = os.clock()
+		local due = (st.sound == s and st.untilAt or 0) + 2
+		local ok, playing = pcall(function()
+			return s.IsPlaying
+		end)
+		if at < due or (ok and playing == true and at - t < Mod.MAX_SECONDS) then
+			task.delay(math.max(due - at, 1), guard)
+			return
+		end
+		pcall(function()
+			s:Destroy()
+		end)
+	end
+	task.delay(length + 2, guard)
 	return true, entry
 end
 
