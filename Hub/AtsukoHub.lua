@@ -728,9 +728,6 @@ local DEFAULTS = {
 	homeWidgets = {},
 	musicSource = "local",
 	miniLyrics = true,
-	ytApi = "",
-	ytKey = "",
-	ytAuto = true,
 	ytSearchKey = "",
 	myPic = "",
 	theme = "midnight",
@@ -916,8 +913,6 @@ function Core.normalizeSettings()
 	if type(S.accentHex) ~= "string" or not string.match(S.accentHex, "^#%x%x%x%x%x%x$") then S.accentHex = "#c8a8ff" end
 	if S.musicSource ~= "local" and S.musicSource ~= "spotify" then S.musicSource = "local" end
 	S.editorFontSize = math.clamp(math.floor(tonumber(S.editorFontSize) or 13), 10, 20)
-	S.ytApi = Util.trim(tostring(S.ytApi or ""))
-	S.ytKey = Util.trim(tostring(S.ytKey or ""))
 	S.ytSearchKey = Util.trim(tostring(S.ytSearchKey or ""))
 	S.myPic = string.sub(Util.trim(tostring(S.myPic or "")), 1, 500)
 	Core.normalizeThemes()
@@ -1062,13 +1057,8 @@ function Core.loadSettings()
 end
 
 Core.saveQueued = false
-Core.SECRET_SETTINGS = { ytKey = true, ytSearchKey = true, aikoRelayKey = true, aikoFishKey = true }
+Core.SECRET_SETTINGS = { ytSearchKey = true, aikoRelayKey = true, aikoFishKey = true }
 
-Core.YT_CONVERTERS = {
-	{ base = "https://cobalt-7.kwiatekmiki.com", api = "v7" },
-	{ base = "https://downloadapi.stuff.solutions", api = "v7" },
-	{ base = "https://c.blahaj.ca", api = "v10" },
-}
 local function saveSettings()
 	if Core.saveQueued then return end
 	Core.saveQueued = true
@@ -2947,6 +2937,19 @@ function Tube.pickVideo(sd, maxH)
 	return { url = best.url, len = tonumber(best.contentLength), itag = tonumber(best.itag), h = bh }
 end
 
+function Tube.pickMP4(sd, maxH)
+	local list = type(sd) == "table" and type(sd.formats) == "table" and sd.formats or {}
+	local best, bh = nil, -1
+	for _, f in ipairs(list) do
+		if type(f) == "table" and type(f.url) == "string" and type(f.mimeType) == "string" and string.find(f.mimeType, "^video/mp4") then
+			local h = tonumber(f.height) or 0
+			if h > 0 and h <= (maxH or 480) and h > bh then best, bh = f, h end
+		end
+	end
+	if not best then return nil end
+	return { url = best.url, len = tonumber(best.contentLength), itag = tonumber(best.itag), h = bh }
+end
+
 function Tube.video(id, say)
 	Tube.loadCfg()
 	Tube.visitor()
@@ -2996,7 +2999,17 @@ function Tube.video(id, say)
 						why = verr
 					end
 				else
-					why = "YouTube didn't send a version that plays here"
+					local mp4 = Tube.pickMP4(d.streamingData, secs <= 600 and 480 or 360)
+					if mp4 then
+						tell("Downloading the video (" .. mp4.h .. "p)...")
+						local mdata, merr = Tube.fetch(mp4, c.ua, 90, function(p)
+							tell("Downloading the video " .. math.floor(p * 100) .. "%")
+						end)
+						if mdata then return mdata, det, secs end
+						why = merr
+					else
+						why = "YouTube didn't send a version that plays here"
+					end
 				end
 			end
 		end
@@ -3454,110 +3467,7 @@ do
 		return title, by
 	end
 
-	function Player.pickLink(d)
-		if type(d) ~= "table" then return nil end
-		for _, k in ipairs({ "url", "link", "download_url", "downloadUrl", "dlink", "download" }) do
-			if type(d[k]) == "string" and string.find(d[k], "^https?://") then return d[k] end
-		end
-		if type(d.data) == "table" then return Player.pickLink(d.data) end
-		return nil
-	end
-
-	function Player.convertAt(base, apiType, mode, info)
-		base = Util.trim(tostring(base or ""))
-		if base == "" then return nil, "no converter" end
-		if not string.find(base, "^https?://") then base = "https://" .. base end
-		local key = S.ytKey
-		if string.find(base, "{id}", 1, true) or string.find(base, "{url}", 1, true) then
-			local u = string.gsub(base, "{id}", info.id)
-			u = string.gsub(u, "{url}", Util.urlEncode(info.url))
-			local ok, res = Net.get(u, key ~= "" and { Authorization = key } or nil)
-			if not ok then return nil, "the converter didn't answer" end
-			if type(res) == "string" and #res > 512 and Player.sniff(res) then return res end
-			local link = Player.pickLink(jsonDecode(res))
-			if not link then return nil, "the converter sent something odd back" end
-			local ok2, data = Net.get(link)
-			if not ok2 then return nil, "couldn't download it" end
-			return data
-		end
-		if not X.request then return nil, "your executor can't send web requests" end
-		local headers = { Accept = "application/json", ["Content-Type"] = "application/json" }
-		if key ~= "" then headers.Authorization = string.find(key, " ", 1, true) and key or ("Api-Key " .. key) end
-		local endpoint, body
-		if apiType == "v7" then
-			endpoint = (string.sub(base, -1) == "/" and base or base .. "/") .. "api/json"
-			if mode == "video" then
-				body = { url = info.url, isAudioOnly = false, vQuality = "480", filenamePattern = "basic" }
-			else
-				body = { url = info.url, isAudioOnly = true, aFormat = "mp3" }
-			end
-		else
-			endpoint = string.sub(base, -1) == "/" and base or base .. "/"
-			if mode == "video" then
-				body = { url = info.url, downloadMode = "auto", videoQuality = "480", youtubeVideoCodec = "vp9", filenameStyle = "basic" }
-			else
-				body = { url = info.url, downloadMode = "audio", audioFormat = "mp3", audioBitrate = "128", filenameStyle = "basic" }
-			end
-		end
-		local code, raw = Net.request("POST", endpoint, headers, jsonEncode(body))
-		if code == 0 then return nil, "couldn't reach the converter" end
-		local d = jsonDecode(raw)
-		if type(d) == "table" and (d.status == "error" or d.error ~= nil) then
-			local e = type(d.error) == "table" and tostring(d.error.code or "") or tostring(d.text or d.error or "")
-			local le = string.lower(e)
-			if string.find(le, "auth", 1, true) or string.find(le, "jwt", 1, true) or string.find(le, "token", 1, true) then
-				return nil, "that converter wants a key, add it under YouTube in the More tab"
-			end
-			return nil, "the converter said no (" .. (e ~= "" and e or ("HTTP " .. code)) .. ")"
-		end
-		local link = Player.pickLink(d)
-		if not link and type(d) == "table" and type(d.picker) == "table" then
-			for _, it in ipairs(d.picker) do
-				if type(it) == "table" and type(it.url) == "string" then
-					link = it.url
-					break
-				end
-			end
-		end
-		if not link then return nil, "the converter sent something odd back (HTTP " .. code .. ")" end
-		local ok, data = Net.get(link)
-		if not ok then return nil, "couldn't download it" end
-		return data
-	end
-
-	function Player.converters()
-		local out = {}
-		local api = Util.trim(tostring(S.ytApi or ""))
-		if api ~= "" then
-			local tmpl = string.find(api, "{id}", 1, true) or string.find(api, "{url}", 1, true)
-			out[#out + 1] = { base = api, api = tmpl and "tmpl" or "auto" }
-		elseif S.ytAuto ~= false then
-			for _, c in ipairs(Core.YT_CONVERTERS) do
-				out[#out + 1] = c
-			end
-		end
-		return out
-	end
-
-	function Player.ytConvert(info, mode)
-		mode = mode or "audio"
-		local list = Player.converters()
-		if #list == 0 then return nil, "no converter set" end
-		local lastErr
-		for _, c in ipairs(list) do
-			local tries = c.api == "auto" and { "v10", "v7" } or { c.api }
-			for _, t in ipairs(tries) do
-				local ok, data, err = pcall(Player.convertAt, c.base, t, mode, info)
-				if ok and data and Player.sniff(data) then return data end
-				lastErr = (ok and err) or lastErr
-			end
-		end
-		return nil, lastErr or "no converter worked"
-	end
-
 	function Player.ytAudio(info)
-		local data = Player.ytConvert(info, "audio")
-		if data then return data end
 		return Tube.audio(info.id)
 	end
 
@@ -23438,22 +23348,7 @@ do
 	end
 
 	section(ov, "YouTube", 3)
-	Ctl.note(ov, 4, "YouTube songs come through a tiny converter so they work on every executor: it turns them into mp3s the game plays through a Sound (the straight-from-YouTube webm way only works on some executors). The hub uses a free shared converter by default. For the best speed, paste your own below (a cobalt server, or any link with {id} or {url}), or host one.")
-	MP.ytAutoRow = Ctl.toggle(ov, 5, "Use a free converter automatically", "Plays YouTube songs as mp3s so they work on more executors. Turn off to play straight from YouTube (webm) instead.", function() return S.ytAuto ~= false end, function(x)
-		S.ytAuto = x
-		saveSettings()
-	end)
-	MP.ytBox = Ctl.input(ov, 6, "Your own converter (optional, recommended)", "https://...", function() return S.ytApi end, function(x)
-		S.ytApi = Util.trim(x)
-		saveSettings()
-	end)
-	MP.ytKeyBox = Ctl.input(ov, 6, "Converter key (if it needs one)", "leave empty if it doesn't", function() return S.ytKey ~= "" and ("saved  ·  ends in " .. string.sub(S.ytKey, -4)) or "" end, function(x)
-		x = Util.trim(x)
-		if string.find(x, "^saved") then return end
-		S.ytKey = x
-		saveSettings()
-	end)
-	MP.ytKeyBox.box.ClearTextOnFocus = true
+	Ctl.note(ov, 4, "YouTube songs and videos play straight from YouTube as webm files, no converter needed.")
 
 	section(ov, "Playback", 7)
 	MP.optRows = {
@@ -23665,7 +23560,7 @@ function MP.tubeCheck()
 		head.Text = works and ("YouTube songs should work on " .. ex) or ("YouTube songs won't work on " .. ex)
 		head.TextColor3 = works and T.green or T.red
 		if not works then
-			row(nil, "What you can do", "Add a converter link above (they come through as mp3s), or use an executor that has request, getcustomasset and file saving.")
+			row(nil, "What you can do", "Use an executor that supports request, getcustomasset, file saving and VideoFrame.")
 		end
 		MP.checking = false
 	end)
@@ -23704,8 +23599,6 @@ MP.onTab = function(i)
 		MP.syncSpotify()
 		MP.idBox.render()
 		MP.secretBox.render()
-		MP.ytBox.render()
-		MP.ytKeyBox.render()
 		for _, r in ipairs(MP.optRows) do
 			r.render(false)
 		end
@@ -25382,7 +25275,7 @@ Cmd.add({
 	end,
 })
 
-local Video = { dir = LOCAL_DIR .. "/videos", busy = {}, token = 0, frame = nil, cur = nil }
+local Video = { dir = LOCAL_DIR .. "/videos", busy = {}, token = 0, frame = nil, cur = nil, ytQ = "", ytTyped = "", ytResults = {}, ytSearching = false, ytStatus = "", ytSeq = 0 }
 Core.Video = Video
 Video.EXT = { webm = true, mp4 = true, mov = true }
 
@@ -25414,46 +25307,9 @@ function Video.scan()
 end
 
 function Video.ytVideo(info)
-	local data, why = Tube.video(info.id, function(t)
+	return Tube.video(info.id, function(t)
 		Video.say(t, T.sub)
 	end)
-	if data then return data end
-	local cdata = Player.ytConvert(info, "video")
-	if cdata then return cdata end
-	return nil, why
-end
-
-function Video.ytConvert(info)
-	local api = S.ytApi
-	if api == "" then return nil, "YouTube needs a converter first. Add one in Music > More > YouTube" end
-	if not string.find(api, "^https?://") then api = "https://" .. api end
-	if string.find(api, "{id}", 1, true) or string.find(api, "{url}", 1, true) then
-		return nil, "Your converter link only does audio, videos need a cobalt server link"
-	end
-	if not X.request then return nil, "Your executor can't send web requests" end
-	if string.sub(api, -1) ~= "/" then api = api .. "/" end
-	local headers = { Accept = "application/json", ["Content-Type"] = "application/json" }
-	if S.ytKey ~= "" then headers.Authorization = string.find(S.ytKey, " ", 1, true) and S.ytKey or ("Api-Key " .. S.ytKey) end
-	local code, raw = Net.request("POST", api, headers, jsonEncode({ url = info.url, downloadMode = "auto", videoQuality = "480", youtubeVideoCodec = "vp9", filenameStyle = "basic" }))
-	local d = jsonDecode(raw)
-	if code == 0 then return nil, "Couldn't reach the converter" end
-	if type(d) == "table" and d.status == "error" then
-		local e = type(d.error) == "table" and tostring(d.error.code or "") or ""
-		return nil, "The converter said no (" .. (e ~= "" and e or ("HTTP " .. code)) .. ")"
-	end
-	local link = type(d) == "table" and type(d.url) == "string" and d.url or nil
-	if not link and type(d) == "table" and type(d.picker) == "table" then
-		for _, it in ipairs(d.picker) do
-			if type(it) == "table" and it.type == "video" and type(it.url) == "string" then
-				link = it.url
-				break
-			end
-		end
-	end
-	if not link then return nil, "The converter sent something odd back (HTTP " .. code .. ")" end
-	local ok, data = Net.get(link)
-	if not ok then return nil, "Couldn't download the video" end
-	return data
 end
 
 function Video.download(url, done)
@@ -25636,27 +25492,82 @@ function Video.showPicker(on)
 	if on then Video.fillPicker() end
 end
 
+function Video.searchYT(q)
+	q = Util.trim(tostring(q or ""))
+	if q == "" then return end
+	Video.ytSeq += 1
+	local my = Video.ytSeq
+	Video.ytQ = q
+	Video.ytTyped = q
+	Video.ytSearching = true
+	Video.ytStatus = "Searching YouTube..."
+	Video.ytResults = {}
+	Video.fillPicker()
+	task.spawn(function()
+		Tube.loadCfg()
+		local items, err = Tube.videos(q)
+		if Video.ytSeq ~= my or not HUB.alive then return end
+		Video.ytSearching = false
+		if not items then
+			Video.ytStatus = err or "Couldn't search YouTube"
+			Video.ytResults = {}
+		elseif #items == 0 then
+			Video.ytStatus = "No videos found for " .. q
+			Video.ytResults = {}
+		else
+			Video.ytStatus = ""
+			Video.ytResults = items
+		end
+		Video.fillPicker()
+	end)
+end
+
 function Video.fillPicker()
 	local list = Video.pickList
 	if not (list and list.Parent) then return end
 	clearList(list)
-	Ctl.note(list, 1, "Paste a YouTube link (it plays straight from YouTube, no converter needed), a direct .webm or .mp4 link, or a Roblox video ID. Videos are saved in " .. Video.dir .. ".")
-	Video.linkBox = Ctl.input(list, 2, "Link or video ID", "https://...", function() return Video.typed or "" end, function(x, enter)
+	section(list, "Search YouTube", 1)
+	Video.ytBox = Ctl.input(list, 2, "Find a video", "search YouTube videos", function() return Video.ytTyped or Video.ytQ or "" end, function(x, enter)
+		Video.ytTyped = x
+		if enter and Util.trim(x) ~= "" then Video.searchYT(x) end
+	end)
+	Ctl.buttons(list, 3, { { "search", "Search", function()
+		local x = Video.ytTyped or (Video.ytBox and Video.ytBox.box and Video.ytBox.box.Text) or ""
+		if Util.trim(x) == "" then return notify("Video", "Type something to search first", "info", 2) end
+		Video.searchYT(x)
+	end } })
+	if Video.ytStatus ~= "" then Ctl.note(list, 4, Video.ytStatus) end
+	for i, it in ipairs(Video.ytResults) do
+		local row = card(list, 44, 4 + i)
+		row.Name = "YTResult"
+		UI.icon("video", 14, T.sub, row, { Position = UDim2.fromOffset(12, 15) })
+		UI.label(row, { Text = it.title, Font = FONT_B, TextSize = 11, Position = UDim2.fromOffset(34, 6), Size = UDim2.new(1, -76, 0, 15), TextTruncate = Enum.TextTruncate.AtEnd })
+		local sub = it.by or ""
+		if (it.len or 0) > 0 then sub = (sub ~= "" and (sub .. "  ·  ") or "") .. Util.mmss(it.len * 1000) end
+		UI.label(row, { Text = sub, TextSize = 10, TextColor3 = T.sub, Position = UDim2.fromOffset(34, 23), Size = UDim2.new(1, -76, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
+		local pb = UI.button(row, { Name = "Play", BackgroundColor3 = T.card2, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(28, 28) })
+		UI.corner(pb, 14)
+		UI.icon("play-fill", 12, T.text, pb, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
+		pb.Activated:Connect(function() Video.load("https://www.youtube.com/watch?v=" .. it.id) end)
+	end
+	section(list, "Link or video ID", 30)
+	Ctl.note(list, 31, "Paste a YouTube link (it plays straight from YouTube, no converter needed), a direct .webm or .mp4 link, or a Roblox video ID. Videos are saved in " .. Video.dir .. ".")
+	Video.linkBox = Ctl.input(list, 32, "Link or video ID", "https://...", function() return Video.typed or "" end, function(x, enter)
 		Video.typed = x
 		if enter and x ~= "" then Video.load(x) end
 	end)
-	Ctl.buttons(list, 3, { { "play-fill", "Play it", function()
+	Ctl.buttons(list, 33, { { "play-fill", "Play it", function()
 		local x = Video.typed or Video.linkBox.box.Text
 		if Util.trim(x) == "" then return notify("Video", "Paste a link first", "info", 2) end
 		Video.load(x)
 	end } })
 	local saved = Video.scan()
-	section(list, #saved > 0 and ("Saved videos (" .. #saved .. ")") or "Saved videos", 10)
+	section(list, #saved > 0 and ("Saved videos (" .. #saved .. ")") or "Saved videos", 40)
 	if #saved == 0 then
-		Ctl.note(list, 11, "Nothing saved yet. Put .webm files in " .. Video.dir .. " or play a link and it lands here.")
+		Ctl.note(list, 41, "Nothing saved yet. Put .webm files in " .. Video.dir .. " or play a link and it lands here.")
 	end
 	for i, v in ipairs(saved) do
-		local row = card(list, 42, 10 + i)
+		local row = card(list, 42, 40 + i)
 		row.Name = "Saved"
 		UI.icon("video", 14, T.sub, row, { Position = UDim2.fromOffset(12, 14) })
 		UI.label(row, { Text = v.name, TextSize = 12, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -110, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
