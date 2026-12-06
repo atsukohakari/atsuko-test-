@@ -713,7 +713,7 @@ end
 
 T.section("aiko: Enable Aiko in Settings, AI")
 do
-	local env = Runner.boot({ seconds = 6 })
+	local env = Runner.boot({ seconds = 6, before = function(e) e.genv.AtsukoAIOn = true end })
 	local hub, core = env.hub, env.core
 	local S = hub.S
 	T.eq(S.voiceBeta, false, "voiceBeta is off by default")
@@ -754,7 +754,7 @@ end
 
 T.section("aiko: the AI page talks with Aiko's own brain, no key needed")
 do
-	local env = Runner.boot({ seconds = 6 })
+	local env = Runner.boot({ seconds = 6, before = function(e) e.genv.AtsukoAIOn = true end })
 	local hub, core = env.hub, env.core
 	local before = #env.errors
 	hub.Panel.go("ai")
@@ -776,4 +776,31 @@ do
 		T.eq(last and last.role, "assistant", "she chats too")
 	end
 	T.eq(#env.errors, before, "no errors: " .. table.concat(env.errors, " / "))
+end
+
+T.section("aiko: the AI is off for now")
+do
+	local env = Runner.boot({ seconds = 4 })
+	local hub, core = env.hub, env.core
+	local before = #env.errors
+	T.eq(core.AI_OFF, true, "the hub ships with the AI off")
+	T.eq(core.aiko(), nil, "Aiko never loads")
+	T.eq(core.Aiko, nil)
+	T.eq(core.mods.aiko, nil, "her module isn't even fetched")
+	hub.Panel.go("ai")
+	env.run(1)
+	T.ok(hub.Panel.page ~= "ai", "the AI page doesn't open")
+	T.eq(hub.Pages.ai.api, nil, "and the AI part isn't downloaded")
+	hub.Panel.go("settings")
+	hub.Panel.setTab(hub.Pages.settings, 3)
+	env.run(0.5)
+	local enable, off = false, false
+	for _, d in ipairs(hub.Pages.settings.views[3]:GetDescendants()) do
+		if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text == "Enable Aiko" then enable = true end
+		if d:IsA("TextLabel") and d.Text == "The AI is off for now." then off = true end
+	end
+	T.eq(enable, false, "Settings, AI has no Aiko switches")
+	T.eq(off, true, "it just says the AI is off")
+	T.eq(hub.Ed.aiBtn.Visible, false, "the editor's AI button is hidden")
+	T.eq(#env.errors, before, "no errors: " .. table.concat(env.errors, " / ", before + 1))
 end

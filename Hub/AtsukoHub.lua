@@ -88,6 +88,7 @@ do
 		if ok and type(t) == "table" then GENV = t end
 	end
 end
+Core.AI_OFF = GENV.AtsukoAIOn ~= true
 
 local SHARED = GENV.__AtsukoHubShared
 if type(SHARED) ~= "table" or type(SHARED.running) ~= "table" or type(SHARED.owners) ~= "table" then
@@ -7016,7 +7017,7 @@ UI.onHover(Edge, function(on)
 	UI.tween(Core.edgeStroke, 0.15, { Transparency = on and 0 or 0.3 })
 end)
 
-local Dock = { items = {}, order = {}, hidden = { emotes = true }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
+local Dock = { items = {}, order = {}, hidden = { emotes = true, ai = Core.AI_OFF or nil }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
 do
 	local f = UI.new("Frame", {
 		Name = "Dock",
@@ -8979,6 +8980,7 @@ function Panel.switch(id, instant)
 		notify("Emotes", "Reanimate a script first", "info", 2.5)
 		return
 	end
+	if id == "ai" and Core.AI_OFF then return notify("AI", "The AI is off for now", "info", 2.5) end
 	local oldP = Panel.page and Pages[Panel.page]
 	if Aside.open and Aside.page ~= id then Aside.hide(instant) end
 	if oldP == newP then
@@ -9052,6 +9054,7 @@ function Panel.show(id)
 		notify("Emotes", "Reanimate a script first", "info", 2.5)
 		id = "home"
 	end
+	if id == "ai" and Core.AI_OFF then id = "home" end
 	Panel.token += 1
 	local wasVisible = P.holder.Visible
 	Panel.open = true
@@ -14316,6 +14319,7 @@ do
 		return b, ic
 	end
 	Ed.aiBtn = tool("sparkles", 1, function() Ed.askAI() end, "AskAI")
+	Ed.aiBtn.Visible = not Core.AI_OFF
 	UI.accent(Ed.aiBtn:FindFirstChild("Icon"), "ImageColor3")
 	Ed.openBtn = tool("folder-open", 2, function() Ed.toggleOverlay("open") end, "Open")
 	tool("save", 3, function() Ed.save() end, "Save")
@@ -14744,6 +14748,7 @@ function Ed.find(dir)
 end
 
 function Ed.askAI()
+	if Core.AI_OFF then return notify("AI", "The AI is off for now", "info", 2.5) end
 	Panel.go("ai")
 	task.spawn(function()
 		local t0 = os.clock()
@@ -15172,6 +15177,7 @@ function Core.aiContext()
 end
 
 function Core.loadAI(force)
+	if Core.AI_OFF then return end
 	if AIPage.state == "loading" or (AIPage.state == "ready" and not force) then return end
 	if AIPage.state == "ready" then return end
 	AIPage.state = "loading"
@@ -20626,8 +20632,9 @@ function Core.aiSet(field, value)
 	return true
 end
 
-do
+(function()
 	local v = Settings.views[3]
+	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
 	local inputs = {}
 	local function str(field)
 		local x = Core.aiGet(field)
@@ -20824,7 +20831,7 @@ do
 	for _, inp in ipairs(inputs) do
 		reg(inp)
 	end
-end
+end)()
 
 Core.setupBuilt = false
 Core.setupControls = {}
@@ -26502,7 +26509,7 @@ function Core.sounds()
 end
 
 function Core.aiko()
-	if not HUB.alive then return nil end
+	if Core.AI_OFF or not HUB.alive then return nil end
 	if Core.Aiko then return Core.Aiko end
 	Core.provide({ Cmd = Cmd, Player = Player })
 	local mod = Core.loadModule("aiko")
