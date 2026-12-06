@@ -700,11 +700,6 @@ local DEFAULTS = {
 	chatNotify = "server",
 	chatBlocked = {},
 	chatRelay = "https://ntfy.sh",
-	relayLive = true,
-	relayShare = true,
-	relaySee = true,
-	relayHideReal = true,
-	relayVolume = 0.6,
 	relayUrl = "",
 	barClock = false,
 	clock24 = false,
@@ -972,11 +967,6 @@ function Core.normalizeSettings()
 	S.uiSounds, S.toastSound, S.loginSound = nil, nil, nil
 	if type(S.loginLast) ~= "string" or #S.loginLast > 160 then S.loginLast = "" end
 	if type(S.loginPick) ~= "string" or #S.loginPick > 160 then S.loginPick = "" end
-	if type(S.relayShare) ~= "boolean" then S.relayShare = true end
-	if type(S.relayLive) ~= "boolean" then S.relayLive = true end
-	if type(S.relaySee) ~= "boolean" then S.relaySee = true end
-	if type(S.relayHideReal) ~= "boolean" then S.relayHideReal = true end
-	S.relayVolume = math.clamp(tonumber(S.relayVolume) or 0.6, 0, 1)
 	if type(S.relayUrl) ~= "string" or #S.relayUrl > 200 then S.relayUrl = "" end
 	local quick = {}
 	for _, id in ipairs(S.quickCmds) do
@@ -20896,55 +20886,13 @@ function Core.buildScriptSetup()
 		if Panel.page == "scripts" and Scripts.tab == 4 then Scripts.render(4) end
 		notify("Recent list cleared", "", "ok", 1.5)
 	end, true)
-	section(v, "Live view", 14)
-	local liveState = Ctl.note(v, 16, "Off")
-	local function relayRefresh()
-		local R = Core.Relay
-		local text = R and R.status and select(1, R.status()) or "Starting..."
-		liveState.Text = text
-	end
-	Bus.on("relay", relayRefresh)
-	task.spawn(function()
-		while HUB.alive do
-			if liveState.Parent then relayRefresh() end
-			task.wait(2)
-		end
-	end)
-	keep(Ctl.toggle(v, 15, "Live view", "Shows reanimations to other hub users in your server. Off stops it completely", function() return S.relayLive end, function(x)
-		S.relayLive = x
-		saveSettings()
-		if not x and Core.Relay and Core.Relay.live then
-			pcall(Core.Relay.live.detach)
-			for u in pairs(Core.Relay.live.peers) do Core.Relay.live.remove(u) end
-		end
-		relayRefresh()
-	end))
-	keep(Ctl.toggle(v, 17, "Show mine to hub users", nil, function() return S.relayShare end, function(x)
-		S.relayShare = x
-		saveSettings()
-	end))
-	keep(Ctl.toggle(v, 18, "See other hub users'", nil, function() return S.relaySee end, function(x)
-		S.relaySee = x
-		saveSettings()
-		if not x and Core.Relay and Core.Relay.live then
-			for u in pairs(Core.Relay.live.peers) do Core.Relay.live.remove(u) end
-		end
-	end))
-	keep(Ctl.toggle(v, 19, "Hide their real body", nil, function() return S.relayHideReal end, function(x)
-		S.relayHideReal = x
-		saveSettings()
-	end))
-	keep(Ctl.slider(v, 20, "Their sounds", 0, 1, 0.05, function() return S.relayVolume end, function(x)
-		S.relayVolume = x
-		saveSettings()
-	end, function(x) return math.floor(x * 100 + 0.5) .. "%" end))
+	section(v, "Relay", 14)
 	Ctl.input(v, 21, "Relay link", "", function() return S.relayUrl end, function(x)
 		x = Util.trim(tostring(x or ""))
 		if x == S.relayUrl then return end
 		S.relayUrl = x
 		saveSettings()
-		if Core.Relay and Core.Relay.restart then pcall(Core.Relay.restart) end
-		relayRefresh()
+		Bus.fire("relay")
 	end)
 	Core.buildHats()
 end
@@ -26575,10 +26523,7 @@ if not Core.Boot.safe then
 	task.delay(4, function()
 		if not HUB.alive then return end
 		local mod = Core.loadModule("relay")
-		if type(mod) == "table" and type(mod.start) == "function" then
-			Core.Relay = mod
-			pcall(mod.start)
-			Bus.fire("relay")
-		end
+		if type(mod) == "table" then Core.Relay = mod end
+		Bus.fire("relay")
 	end)
 end
