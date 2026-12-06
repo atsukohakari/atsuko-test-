@@ -37,6 +37,9 @@ for name, s in pairs(Island.slots) do
 end
 T.eq(Island.inner.Visible, true)
 T.eq(Island.inner.ClassName, "Frame")
+T.eq(Island.inner.Size.X.Offset, Island.frame.Size.X.Offset, "the content is laid out as wide as the card, not as the pill it grew from")
+T.eq(Island.inner.Size.Y.Offset, Island.frame.Size.Y.Offset, "and as tall")
+T.eq(Island.frame.Size.X.Offset, 360)
 T.eq(Island.frame.ZIndex, 4001, "it sits above the top bar")
 T.ok(type(Island.bottom()) == "number" and Island.bottom() > 26, "the bar says where its bottom edge is, so notifications show under it")
 
@@ -213,6 +216,55 @@ env.advance(0.5)
 T.eq(Island.v.lyCur.Text, "first")
 T.eq(Island.v.lyNext.Text, "third")
 Island.hide(true)
+
+T.section("island_view: every song fits the card")
+do
+	local envF = Mock.install()
+	local ctxF = envF.ctx
+	local made = {}
+	local baseButton = ctxF.NP.button
+	ctxF.NP.button = function(...)
+		local b, ic = baseButton(...)
+		made[#made + 1] = b
+		return b, ic
+	end
+	local baseInfo = ctxF.NP.info
+	local title = string.rep("a", 40)
+	ctxF.NP.info = function()
+		local i = baseInfo()
+		i.title = title
+		return i
+	end
+	loadmodule("Hub/modules/island.lua").init(ctxF)
+	local IslandF = ctxF.Island
+	T.eq(IslandF.tap(), "open")
+	envF.advance(1)
+	T.eq(IslandF.v.title.TextSize, 13, "a bit too long, so it shrinks to fit instead of cutting off")
+	T.eq(IslandF.v.title.TextTruncate, Enum.TextTruncate.AtEnd)
+	title = string.rep("b", 70)
+	ctxF.NP.render(IslandF.v)
+	T.eq(IslandF.v.title.TextTruncate, Enum.TextTruncate.None, "way too long, so it scrolls")
+	T.ok(IslandF.v.title.Size.X.Offset > 260, "the scrolling title keeps its full width")
+	local shown = 0
+	for _, b in ipairs(made) do
+		if b.Visible then
+			shown += 1
+		end
+	end
+	T.eq(shown, 5, "all five buttons on a normal screen")
+	ctxF.L.W = 230
+	IslandF.place()
+	T.eq(IslandF.inner.Size.X.Offset, IslandF.frame.Size.X.Offset, "a small screen still lays the content out as wide as the card")
+	T.eq(IslandF.inner.Size.X.Offset, 206)
+	shown = 0
+	for _, b in ipairs(made) do
+		if b.Visible then
+			shown += 1
+		end
+	end
+	T.eq(shown, 3, "too narrow for the extra two, so they hide instead of stacking on skip")
+	IslandF.hide(true)
+end
 
 T.section("island_view: animations off is instant")
 local env2, Island2, ctx2 = boot({ animations = false })

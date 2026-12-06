@@ -8,6 +8,10 @@ IslandState.MIN_LYRIC_H = 40
 IslandState.LINE_CUR = 18
 IslandState.LINE_NEXT = 16
 IslandState.MAX_CUR_LINES = 2
+IslandState.TITLE_SIZES = { 15, 14, 13 }
+IslandState.ARTIST_SIZES = { 12, 11 }
+IslandState.LYRIC_SIZES = { 14, 13, 12, 11 }
+IslandState.SKIP_GAP = 58
 
 IslandState.STAGES = {
 	{ name = "art", delay = 0.00 },
@@ -126,6 +130,46 @@ function IslandState.width(base, hubWidth)
 		w = 120
 	end
 	return w
+end
+
+function IslandState.fitSize(sizes, fits)
+	for _, size in ipairs(sizes) do
+		if fits(size) then
+			return size, true
+		end
+	end
+	return sizes[#sizes], false
+end
+
+function IslandState.fitLyric(text, measure)
+	local max = IslandState.MAX_CUR_LINES
+	if text == nil or text == "" then
+		return IslandState.LYRIC_SIZES[1], 1
+	end
+	local size = IslandState.fitSize(IslandState.LYRIC_SIZES, function(s)
+		return measure(text, s) <= max
+	end)
+	local lines = measure(text, size)
+	if lines < 1 then
+		lines = 1
+	end
+	if lines > max then
+		lines = max
+	end
+	return size, lines
+end
+
+function IslandState.controls(w)
+	local room = w - 24
+	local gap = IslandState.SKIP_GAP
+	if room >= 2 * (gap + 19 + 4 + 34) then
+		return gap, true
+	end
+	local most = math.floor(room / 2 - 19)
+	if most < gap then
+		gap = math.max(43, most)
+	end
+	return gap, false
 end
 
 function IslandState.lyricHeight(cur, nxt, countLines)

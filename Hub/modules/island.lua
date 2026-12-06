@@ -153,6 +153,8 @@ function Module.init(ctx)
 	V.curOther = lyricLabel(14, FONT_B, T.text)
 	V.nextLabel = lyricLabel(11, FONT_M, T.sub)
 	V.nextLabel.Size = UDim2.new(1, -20, 0, 16)
+	V.nextLabel.TextWrapped = false
+	V.nextLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	NPV.lyCur = V.curLabel
 	NPV.lyNext = V.nextLabel
 
@@ -166,9 +168,13 @@ function Module.init(ctx)
 		return x, y, w, h
 	end
 
+	local function cardW()
+		return IS.width(IS.BASE_W, L.W)
+	end
+
 	local function target()
 		local px, py, pw, ph = pillRect()
-		local w = IS.width(IS.BASE_W, L.W)
+		local w = cardW()
 		local cx = math.clamp(px + pw / 2, w / 2 + 8, L.W - w / 2 - 8)
 		local down = not (Core.barLow and Core.barLow())
 		local edgeY = down and py or (py + ph)
@@ -189,10 +195,11 @@ function Module.init(ctx)
 		inner.Size = UDim2.fromOffset(w, h)
 	end
 
-	local function countLines(text)
+	local function countLines(text, size)
+		size = size or V.lySize or IS.LYRIC_SIZES[1]
 		local avail = math.max(60, V.W - 24 - 20)
-		local ok, one = pcall(TextService.GetTextSize, TextService, "Ag", 14, FONT_B, Vector2.new(10000, 10000))
-		local ok2, all = pcall(TextService.GetTextSize, TextService, text, 14, FONT_B, Vector2.new(avail, 10000))
+		local ok, one = pcall(TextService.GetTextSize, TextService, "Ag", size, FONT_B, Vector2.new(10000, 10000))
+		local ok2, all = pcall(TextService.GetTextSize, TextService, text, size, FONT_B, Vector2.new(avail, 10000))
 		if not (ok and ok2) or one.Y <= 0 then
 			return 1
 		end
@@ -200,8 +207,12 @@ function Module.init(ctx)
 	end
 
 	local marquees = {}
-	local function newMarquee(label, size, font)
+	local function newMarquee(label, sizes)
 		local mq = { tk = 0, text = nil, w = nil }
+		local function widthAt(text, s)
+			local ok, sz = pcall(TextService.GetTextSize, TextService, text, s, label.Font, Vector2.new(10000, s + 6))
+			return ok and sz.X or 0
+		end
 		function mq.stop()
 			mq.tk += 1
 			mq.text = nil
@@ -216,8 +227,11 @@ function Module.init(ctx)
 			mq.tk += 1
 			local tk = mq.tk
 			label.Position = UDim2.fromOffset(0, 0)
-			local ok, sz = pcall(TextService.GetTextSize, TextService, text, size, font, Vector2.new(10000, size + 6))
-			local tw = ok and sz.X or 0
+			local size = IS.fitSize(sizes, function(s)
+				return not IS.needsMarquee(widthAt(text, s), V.textW)
+			end)
+			label.TextSize = size
+			local tw = widthAt(text, size)
 			if not S.animations or not state:isOpenish() or not IS.needsMarquee(tw, V.textW) then
 				label.Size = UDim2.fromScale(1, 1)
 				label.TextTruncate = Enum.TextTruncate.AtEnd
@@ -254,8 +268,8 @@ function Module.init(ctx)
 		marquees[#marquees + 1] = mq
 		return mq
 	end
-	local titleMq = newMarquee(NPV.title, 13, FONT_B)
-	local artistMq = newMarquee(NPV.artist, 10, FONT_M)
+	local titleMq = newMarquee(NPV.title, IS.TITLE_SIZES)
+	local artistMq = newMarquee(NPV.artist, IS.ARTIST_SIZES)
 
 	local function refreshMarquees(force)
 		titleMq.update(force)
@@ -322,16 +336,21 @@ function Module.init(ctx)
 		local curChanged = cur ~= V.curText
 		local nextChanged = nxt ~= V.nextText
 		V.curText, V.nextText = cur, nxt
-		local curLines = (cur ~= "") and math.min(IS.MAX_CUR_LINES, math.max(1, countLines(cur))) or 1
+		local size, curLines = IS.fitLyric(cur, countLines)
+		V.lySize = size
 		local nextY = 5 + curLines * IS.LINE_CUR
 		local animated = state:isVisible() and V.slotsReset == false
-		setLyricHeight(IS.lyricHeight(cur, nxt, countLines), animated)
+		setLyricHeight(IS.lyricHeight(cur, nxt, function()
+			return curLines
+		end), animated)
 		if curChanged then
 			stopShimmer()
 			local old, new = V.curLabel, V.curOther
 			V.curLabel, V.curOther = new, old
 			NPV.lyCur = new
 			new.Text = cur
+			new.TextSize = size
+			new.Size = UDim2.new(1, -20, 0, curLines * IS.LINE_CUR)
 			new.TextColor3 = dim and T.sub or T.text
 			new.TextTransparency = 1
 			new.Position = UDim2.fromOffset(10, 5 + ((slide and animated) and 10 or 0))
@@ -340,6 +359,9 @@ function Module.init(ctx)
 			if loading then
 				startShimmer()
 			end
+		elseif V.curLabel.TextSize ~= size then
+			V.curLabel.TextSize = size
+			V.curLabel.Size = UDim2.new(1, -20, 0, curLines * IS.LINE_CUR)
 		end
 		if nextChanged or curChanged then
 			if nextChanged then
@@ -371,6 +393,29 @@ function Module.init(ctx)
 			loading = true
 		end
 		showLines(t1, t2, synced == true, dim, loading)
+	end
+
+	local function relayout(w)
+		local changed = w ~= V.W
+		V.W = w
+		V.textW = w - 100
+		local gap, extras = IS.controls(w)
+		prev.Position = UDim2.new(0.5, -gap, 0.5, 0)
+		nxt.Position = UDim2.new(0.5, gap, 0.5, 0)
+		openB.Visible = extras
+		miniB.Visible = extras
+		if changed and V.curText ~= nil then
+			local size, lines = IS.fitLyric(V.curText, countLines)
+			V.lySize = size
+			V.curLabel.TextSize = size
+			V.curLabel.Size = UDim2.new(1, -20, 0, lines * IS.LINE_CUR)
+			V.nextLabel.Position = UDim2.fromOffset(10, 5 + lines * IS.LINE_CUR)
+			V.lyricH = IS.lyricHeight(V.curText, V.nextText, function()
+				return lines
+			end)
+			V.H = IS.height(V.lyricH)
+			lyrSlot.Size = UDim2.new(1, -24, 0, V.lyricH)
+		end
 	end
 
 	local function fracNow()
@@ -466,17 +511,15 @@ function Module.init(ctx)
 	end
 
 	local function doOpen(tk)
-		local cx, edgeY, down, w, pw, ph, pillCx, pillEdge = target()
-		V.W = w
-		V.textW = w - 100
+		relayout(cardW())
 		local fromPill = not f.Visible
 		if fromPill then
 			NP.render(NPV)
 		end
+		local cx, edgeY, down, w, pw, ph, pillCx, pillEdge = target()
 		if V.pillZ == nil then
 			V.pillZ = Pill.frame.ZIndex
 		end
-		inner.Size = UDim2.fromOffset(w, V.H)
 		if fromPill then
 			setShape(pillCx, pillEdge, pw, ph, down)
 			corner.CornerRadius = UDim.new(0, math.floor(ph / 2))
@@ -491,6 +534,7 @@ function Module.init(ctx)
 			inner.AnchorPoint = Vector2.new(0.5, down and 0 or 1)
 			inner.Position = UDim2.fromScale(0.5, down and 0 or 1)
 		end
+		inner.Size = UDim2.fromOffset(w, V.H)
 		catcher.Visible = true
 		Pill.frame.ZIndex = 4000
 		f.ZIndex = 4001
@@ -646,13 +690,12 @@ function Module.init(ctx)
 		if state.state == "closed" then
 			return
 		end
+		relayout(cardW())
 		local cx, edgeY, down, w = target()
-		V.W = w
-		V.textW = w - 100
 		if state.state == "open" then
 			setShape(cx, edgeY, w, V.H, down)
 			refreshMarquees(true)
-		else
+		elseif state.state == "opening" then
 			UI.tween(f, 0.2, { Position = UDim2.fromOffset(cx, edgeY), Size = UDim2.fromOffset(w, V.H) })
 			UI.tween(inner, 0.2, { Size = UDim2.fromOffset(w, V.H) })
 		end
