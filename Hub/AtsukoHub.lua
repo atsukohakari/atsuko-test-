@@ -10649,10 +10649,8 @@ function Core.setVerifiedBadge(on)
 end
 function Core.nameColor(id)
 	local p = Players:GetPlayerByUserId(id)
-	if not p then return nil end
-	local ok, c = pcall(function() return p.TeamColor.Color end)
-	if ok and c then return c end
-	return nil
+	if not p or not Core.Verified then return nil end
+	return Core.Verified.playerColor(p)
 end
 function Core.badgeFade(holder, t)
 	for _, c in ipairs(holder:GetChildren()) do

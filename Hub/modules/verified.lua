@@ -24,6 +24,107 @@ function Verified.rgb()
 	return tonumber(string.sub(hex, 1, 2), 16), tonumber(string.sub(hex, 3, 4), 16), tonumber(string.sub(hex, 5, 6), 16)
 end
 
+Verified.NAME_COLORS = {
+	{ 253, 41, 67 },
+	{ 1, 162, 255 },
+	{ 2, 184, 87 },
+	"Alder",
+	"Bright orange",
+	"Bright yellow",
+	"Light reddish violet",
+	"Brick yellow",
+}
+
+function Verified.nameValue(name)
+	local value = 0
+	local n = #name
+	for index = 1, n do
+		local c = string.byte(name, index)
+		local rev = n - index + 1
+		if n % 2 == 1 then
+			rev = rev - 1
+		end
+		if rev % 4 >= 2 then
+			c = -c
+		end
+		value = value + c
+	end
+	return value
+end
+
+function Verified.nameSlot(name)
+	return (Verified.nameValue(tostring(name or "")) % #Verified.NAME_COLORS) + 1
+end
+
+function Verified.slotColor(slot)
+	local c = Verified.NAME_COLORS[slot]
+	if type(c) == "table" then
+		return Color3.fromRGB(c[1], c[2], c[3])
+	end
+	local ok, col = pcall(function()
+		return BrickColor.new(c).Color
+	end)
+	return ok and col or nil
+end
+
+function Verified.playerColor(p)
+	if not p then
+		return nil
+	end
+	local okT, team = pcall(function()
+		return p.Team
+	end)
+	if okT and team ~= nil then
+		local ok, c = pcall(function()
+			return p.TeamColor.Color
+		end)
+		if ok and c then
+			return c
+		end
+	end
+	local okN, name = pcall(function()
+		return p.Name
+	end)
+	if not okN or type(name) ~= "string" then
+		return nil
+	end
+	return Verified.slotColor(Verified.nameSlot(name))
+end
+
+function Verified.bare(text)
+	if type(text) ~= "string" then
+		return false
+	end
+	local stack, colored, out = {}, 0, {}
+	local i = 1
+	while i <= #text do
+		local s, e, close, tag, attrs = string.find(text, "<(/?)(%a+)([^>]*)>", i)
+		if colored == 0 then
+			out[#out + 1] = string.sub(text, i, (s or #text + 1) - 1)
+		end
+		if not s then
+			break
+		end
+		if string.lower(tag) == "font" then
+			if close == "/" then
+				local top = table.remove(stack)
+				if top then
+					colored = colored - 1
+				end
+			else
+				local has = string.find(string.lower(attrs), "color", 1, true) ~= nil
+				stack[#stack + 1] = has
+				if has then
+					colored = colored + 1
+				end
+			end
+		end
+		i = e + 1
+	end
+	local rest = string.gsub(table.concat(out), "[%s:]", "")
+	return rest ~= ""
+end
+
 function Verified.newer(ts, last)
 	ts = tonumber(ts)
 	if not ts then
@@ -99,7 +200,7 @@ function Verified.window(env, message, props)
 		return props
 	end
 	local color = env.nameColor and env.nameColor(id) or nil
-	if color and string.find(base, "<font", 1, true) then
+	if color and not Verified.bare(base) then
 		color = nil
 	end
 	if color and props then

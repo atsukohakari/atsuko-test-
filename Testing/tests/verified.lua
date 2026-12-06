@@ -83,6 +83,15 @@ out = V.window(env, msg(77, "Atsuko:"), styled)
 T.eq(out.PrefixTextProperties.TextColor3, "game", "a color the game set wins")
 out = V.window(env, msg(77, '<font color="#123456">Atsuko:</font>'), nil)
 T.eq(out.PrefixTextProperties, nil, "a name the game colored with rich text keeps that color")
+out = V.window(env, msg(77, '<font color="#ffaa00">[VIP]</font> Atsuko:'), nil)
+T.eq(out.PrefixText, '<font color="#ffaa00">[VIP]</font> Atsuko' .. MARK .. ":", "the chat tag stays with its own color")
+T.eq(out.PrefixTextProperties.TextColor3, white, "and the name next to it still gets its name color instead of going white")
+out = V.window(env, msg(77, '<font color="#ffaa00">[Team] Atsuko:</font>'), nil)
+T.eq(out.PrefixTextProperties, nil, "team chat keeps the team color Roblox put on the whole line")
+T.eq(V.bare("Atsuko:"), true)
+T.eq(V.bare('<font color="#aa0000">[Owner]</font> <font color="#00aa00">Atsuko</font>:'), false)
+T.eq(V.bare('<font face="Arcade">Atsuko</font>:'), true, "a font tag without a color doesn't color the name")
+T.eq(V.bare('<b><font color="#00aa00">Atsuko</font></b>:'), false)
 env.derive = function()
 	error("no")
 end
@@ -154,4 +163,31 @@ do
 	end })
 	T.eq(throws.OnChatWindowAdded(msg(77, "Atsuko:")).PrefixText, "Atsuko" .. MARK .. ":", "a game callback that errors doesn't stop ours")
 	st4.remove()
+end
+
+T.section("verified: the name color Roblox gives everyone")
+T.eq(V.nameValue("Roblox"), 28)
+T.eq(V.nameSlot("Roblox"), 5)
+T.eq(V.nameSlot("Builderman"), 4)
+T.eq(V.nameSlot("atsukohakari"), 6, "a negative sum still lands on a real color")
+T.eq(V.nameSlot("Shedletsky"), 7)
+T.eq(V.nameSlot("abc"), 5, "odd length names shift like Roblox's")
+T.eq(V.NAME_COLORS[4], "Alder", "the purple Roblox uses now, not the old violet")
+do
+	local oldC, oldB = rawget(_G, "Color3"), rawget(_G, "BrickColor")
+	_G.Color3 = { fromRGB = function(r, g, b)
+		return { r, g, b }
+	end }
+	_G.BrickColor = { new = function(name)
+		return { Color = { name } }
+	end }
+	T.same(V.slotColor(1), { 253, 41, 67 })
+	T.same(V.slotColor(5), { "Bright orange" })
+	local orange = { "team orange" }
+	local onTeam = { Team = {}, TeamColor = { Color = orange }, Name = "Roblox" }
+	T.eq(V.playerColor(onTeam), orange, "on a team, the team color like Roblox")
+	local noTeam = { Team = nil, TeamColor = { Color = { "White" } }, Name = "Roblox" }
+	T.same(V.playerColor(noTeam), { "Bright orange" }, "no team means the username color, never the White default team color")
+	T.eq(V.playerColor(nil), nil)
+	_G.Color3, _G.BrickColor = oldC, oldB
 end
