@@ -1,16 +1,14 @@
 local Bar = {}
 
-Bar.REST_H = 30
-Bar.REST_W = 116
+Bar.REST_H = 28
 Bar.TALL_H = 34
-Bar.MUSIC_W = 196
 Bar.MAX_W = 300
 Bar.SWAP = 6
-Bar.TWEEN = 0.42
-Bar.BARS = 5
-Bar.BAR_MAX = { 7, 13, 17, 11, 6 }
-Bar.ART = 22
-Bar.LENS = 30
+Bar.TWEEN = 0.38
+Bar.BARS = 4
+Bar.BAR_MAX = { 9, 15, 11, 6 }
+Bar.ART = 24
+Bar.BADGE = 22
 Bar.COLORS = { BLACK = { 0, 0, 0 }, WHITE = { 245, 245, 247 }, GRAY = { 142, 142, 147 }, GREEN = { 48, 209, 88 }, RED = { 255, 69, 58 }, KEY = { 44, 44, 46 } }
 
 function Bar.palette()
@@ -132,14 +130,14 @@ local function build()
 	P.corner = f:FindFirstChildOfClass("UICorner")
 	P.stroke = f:FindFirstChildOfClass("UIStroke")
 	paint()
-	P.lens = new("Frame", { Name = "BarLens", BorderSizePixel = 0, Size = UDim2.fromOffset(11, 11), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(14, 14, 18), ZIndex = z, Visible = false }, f)
-	corner(P.lens, 6)
-	P.glass = new("Frame", { Name = "Glass", BorderSizePixel = 0, Size = UDim2.fromOffset(5, 5), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(26, 32, 58), ZIndex = z + 1 }, P.lens)
-	corner(P.glass, 3)
-	P.shine = new("Frame", { Name = "Shine", BorderSizePixel = 0, Size = UDim2.fromOffset(2, 2), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.fromRGB(70, 84, 130), ZIndex = z + 2 }, P.lens)
-	corner(P.shine, 1)
 	P.dot = new("Frame", { Name = "BarDot", BorderSizePixel = 0, Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0, 0.5), ZIndex = z + 1 }, f)
 	corner(P.dot, 4)
+	P.badge = new("Frame", { Name = "BarBadge", BorderSizePixel = 0, Size = UDim2.fromOffset(Bar.BADGE, Bar.BADGE), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Bar.GREEN, ZIndex = z + 1, Visible = false }, f)
+	corner(P.badge, Bar.BADGE // 2)
+	if ctx.UI and ctx.UI.icon then
+		local okB, ic = pcall(ctx.UI.icon, "play", 11, Bar.BLACK, P.badge, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 1, 0.5, 0) })
+		if okB then P.badgeIcon = ic end
+	end
 	P.halo = new("Frame", { Name = "BarHalo", BorderSizePixel = 0, Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 0.78, ZIndex = z, Visible = false }, f)
 	corner(P.halo, 8)
 	P.title = label(f, "BarTitle", 12, ctx.FONT_B, Bar.WHITE)
@@ -156,7 +154,7 @@ local function build()
 	P.square = new("Frame", { Name = "Square", BorderSizePixel = 0, Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Bar.RED, ZIndex = z + 3 }, P.stop)
 	corner(P.square, 2)
 	P.art = new("ImageLabel", { Name = "BarArt", BorderSizePixel = 0, Size = UDim2.fromOffset(Bar.ART, Bar.ART), AnchorPoint = Vector2.new(0, 0.5), ScaleType = Enum.ScaleType.Crop, BackgroundColor3 = Bar.KEY, Image = "", ZIndex = z + 1, Visible = false }, f)
-	corner(P.art, 6)
+	corner(P.art, 7)
 	if ctx.UI and ctx.UI.icon then
 		local okI, ic = pcall(ctx.UI.icon, "music", 12, Bar.GRAY, P.art, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
 		if okI then P.artNote = ic end
@@ -173,7 +171,7 @@ end
 
 local function hideAll()
 	local P = bar.parts
-	P.dot.Visible, P.halo.Visible, P.stop.Visible, P.lens.Visible = false, false, false, false
+	P.dot.Visible, P.halo.Visible, P.stop.Visible, P.badge.Visible = false, false, false, false
 	P.title.Visible, P.sub.Visible = false, false
 	for _, b in ipairs(P.bars) do
 		b.Visible = false
@@ -185,12 +183,6 @@ local function place(o, x, w, h)
 	o.Position = UDim2.new(0, x, 0.5, 0)
 	o.AnchorPoint = Vector2.new(0, 0.5)
 	o.Size = UDim2.fromOffset(w, h or Bar.TALL_H)
-end
-
-local function lens(w)
-	local P = bar.parts
-	P.lens.Visible = true
-	P.lens.Position = UDim2.new(0, math.floor(w / 2 + Bar.LENS), 0.5, 0)
 end
 
 local function barsWidth()
@@ -207,23 +199,51 @@ local function layoutBars(x, color)
 	return x + barsWidth()
 end
 
-local function rest()
-	lens(Bar.REST_W)
-	return Bar.REST_W, Bar.REST_H
+local function orb(x, color)
+	local P = bar.parts
+	P.dot.Visible, P.halo.Visible = true, true
+	P.dot.BackgroundColor3, P.halo.BackgroundColor3 = color, color
+	P.dot.Position = UDim2.new(0, x, 0.5, 0)
+	P.halo.Position = UDim2.new(0, x + 4, 0.5, 0)
+	return x + 18
+end
+
+local function rest(info)
+	local P = bar.parts
+	local h = Bar.REST_H
+	local clock = tostring(info.clock or "")
+	P.dot.Visible = true
+	P.dot.BackgroundColor3 = accent()
+	P.dot.Position = UDim2.new(0, 12, 0.5, 0)
+	if clock == "" then return 32, h end
+	local cw = width(clock, 12, ctx.FONT_B) + 2
+	P.title.Visible = true
+	P.title.Text = clock
+	P.title.TextColor3 = Bar.WHITE
+	place(P.title, 27, cw, h)
+	return 27 + cw + 13, h
 end
 
 local function music(info)
 	local P = bar.parts
-	local h, w = Bar.TALL_H, Bar.MUSIC_W
+	local h = Bar.TALL_H
+	local x = 5
 	local art = type(info.art) == "string" and info.art or ""
 	P.art.Visible = true
 	P.art.Image = art
-	P.art.Position = UDim2.new(0, 7, 0.5, 0)
+	P.art.Position = UDim2.new(0, x, 0.5, 0)
 	if P.artNote then P.artNote.Visible = art == "" end
-	P.title.Text = tostring(info.song or "")
-	layoutBars(w - 14 - barsWidth(), info.playing and accent() or Bar.GRAY)
-	lens(w)
-	return w, h
+	x += Bar.ART + 9
+	local title = tostring(info.song or "")
+	local room = Bar.MAX_W - x - barsWidth() - 26
+	local tw = math.min(room, width(title, 12, ctx.FONT_B) + 2)
+	P.title.Visible = true
+	P.title.Text = title
+	P.title.TextColor3 = info.playing and Bar.WHITE or Bar.GRAY
+	place(P.title, x, tw, h)
+	x += tw + 12
+	x = layoutBars(x, info.playing and accent() or Bar.GRAY)
+	return x + 14, h
 end
 
 local function script(info)
@@ -231,12 +251,14 @@ local function script(info)
 	local h = Bar.TALL_H
 	local rec = info.scripts[1]
 	bar.shown = rec
-	local x = 13
-	P.dot.Visible, P.halo.Visible = true, true
-	P.dot.BackgroundColor3, P.halo.BackgroundColor3 = Bar.GREEN, Bar.GREEN
-	P.dot.Position = UDim2.new(0, x, 0.5, 0)
-	P.halo.Position = UDim2.new(0, x + 4, 0.5, 0)
-	x += 18
+	local x = 6
+	if P.badgeIcon then
+		P.badge.Visible = true
+		P.badge.Position = UDim2.new(0, x, 0.5, 0)
+		x += Bar.BADGE + 8
+	else
+		x = orb(13, Bar.GREEN)
+	end
 	local name = tostring(rec.name or "Script")
 	if #info.scripts > 1 then name = name .. " +" .. (#info.scripts - 1) end
 	local nw = math.min(120, width(name, 12, ctx.FONT_B) + 2)
@@ -244,13 +266,13 @@ local function script(info)
 	P.title.Text = name
 	P.title.TextColor3 = Bar.WHITE
 	place(P.title, x, nw, h)
-	x += nw + 18
+	x += nw + 10
 	local time = Bar.elapsed((info.now or os.clock()) - (tonumber(rec.since) or info.now or os.clock()))
 	local plain = time
 	local rich = time
 	if info.reanim and info.reanim ~= "" then
-		plain = info.reanim .. "  " .. time
-		rich = '<font color="' .. hex(Bar.GRAY) .. '">' .. info.reanim .. "</font>  " .. time
+		plain = info.reanim .. "  ·  " .. time
+		rich = '<font color="' .. hex(Bar.GRAY) .. '">' .. info.reanim .. "  ·</font>  " .. time
 	end
 	local sw = width(plain, 12, ctx.FONT_B) + 2
 	P.sub.Visible = true
@@ -267,19 +289,14 @@ end
 local function aiko(info)
 	local P = bar.parts
 	local h = Bar.TALL_H
-	local x = 13
-	P.dot.Visible, P.halo.Visible = true, true
-	P.dot.BackgroundColor3, P.halo.BackgroundColor3 = accent(), accent()
-	P.dot.Position = UDim2.new(0, x, 0.5, 0)
-	P.halo.Position = UDim2.new(0, x + 4, 0.5, 0)
-	x += 18
+	local x = orb(13, accent())
 	local name = ctx.aikoName or "Aiko"
 	local nw = width(name, 12, ctx.FONT_B) + 2
 	P.title.Visible = true
 	P.title.Text = name
 	P.title.TextColor3 = Bar.WHITE
 	place(P.title, x, nw, h)
-	x += nw + 24
+	x += nw + 10
 	local word = Bar.AIKO_WORDS[info.aiko.state]
 	if info.aiko.state == "speaking" then
 		P.sub.Text = word
