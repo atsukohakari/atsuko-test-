@@ -12033,11 +12033,12 @@ function Core.askReanim(kind, after)
 				UI.corner(card, 14)
 				local st = UI.stroke(card, accentColor(), 1.5, 0.65)
 				UI.accent(st, "Color")
-				UI.label(card, { Name = "Name", Text = slot.name, Font = FONT_B, TextSize = 13, Position = UDim2.fromOffset(14, p and 13 or 10), Size = UDim2.new(1, -28, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd })
+				if off then card.BackgroundTransparency = 0.55 st.Transparency = 1 end
+				UI.label(card, { Name = "Name", Text = slot.name, Font = FONT_B, TextSize = 13, TextColor3 = off and T.dim or T.text, Position = UDim2.fromOffset(14, p and 13 or 10), Size = UDim2.new(1, -28, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd })
 				UI.label(card, {
 					Name = "Blurb",
 					Visible = off or not p,
-					Text = off and "Off for now" or (p and "" or ("Couldn't load: " .. Util.firstLine(tostring(slot.failed)))),
+					Text = off and "Disabled" or (p and "" or ("Couldn't load: " .. Util.firstLine(tostring(slot.failed)))),
 					TextSize = 11,
 					TextColor3 = off and T.dim or T.red,
 					Position = UDim2.fromOffset(14, 30),
@@ -12048,7 +12049,7 @@ function Core.askReanim(kind, after)
 				})
 				UI.pressable(card, 0.97)
 				UI.onHover(card, function(on)
-					UI.tween(card, 0.15, { BackgroundColor3 = on and T.card2 or T.card })
+					if not off then UI.tween(card, 0.15, { BackgroundColor3 = on and T.card2 or T.card }) end
 				end)
 				card.Activated:Connect(function()
 					local ok, why = reg:select(kind, slot.id)

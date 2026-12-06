@@ -1045,9 +1045,18 @@ do
 	end
 	T.ok(atsuko ~= nil, "its card is still there")
 	local text, tone = UiMod.stateOf(atsuko, w.reg)
-	T.eq(text, "Off for now", "and says it's off")
-	T.eq(tone, "bad")
+	T.eq(text, "Disabled", "and says Disabled")
+	T.eq(tone, "off")
 	T.eq((UiMod.stateOf(fdless, w.reg)), "Ready", "FDless is ready")
+	UiMod.chooser(w.parent, 30, "hat", w.R)
+	local c, f = card(w, "hat", "atsuko"), card(w, "hat", "fdless")
+	T.eq(textOf(c, "State"), "Disabled", "its card says Disabled")
+	T.eq(c:FindFirstChild("State").TextColor3, w.ctx.T.dim, "in gray")
+	T.eq(c:FindFirstChild("Name").TextColor3, w.ctx.T.dim, "its name is grayed out")
+	T.ok(c.BackgroundTransparency > 0.3, "and the card is faded")
+	T.eq(c.AutoButtonColor, false, "it doesn't light up when pressed")
+	T.eq(f:FindFirstChild("Name").TextColor3, w.ctx.T.text, "FDless keeps its normal look")
+	T.eq(f.BackgroundTransparency, 0)
 	T.eq(w.reg:selected("hat").id, "fdless", "the old Script Reanimate pick runs on FDless")
 	Registry.OFF = {}
 end

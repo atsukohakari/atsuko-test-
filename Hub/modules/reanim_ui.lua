@@ -150,7 +150,7 @@ function Mod.stateOf(slot, reg)
 		end
 	end
 	if type(reg.isOff) == "function" and reg.isOff(p.id) then
-		return "Off for now", "bad"
+		return "Disabled", "off"
 	end
 	local okA, avail, reason = pcall(p.available, reg.X)
 	if not okA then
@@ -433,6 +433,11 @@ function Mod.chooser(parent, order, kind, R)
 		card.state.Text = text
 		card.state.TextColor3 = toneColor(tone)
 		card.selected = selected
+		local off = tone == "off"
+		card.name.TextColor3 = off and T.dim or T.text
+		card.btn.BackgroundTransparency = off and 0.55 or 0
+		card.btn.AutoButtonColor = not off
+		card.mark.Visible = not off
 		UI.tween(card.stroke, t, { Transparency = selected and 0.15 or 1 })
 		UI.tween(card.mark, t, { BackgroundTransparency = selected and 0.35 or 0.9 })
 		UI.tween(card.tick, t, { ImageTransparency = selected and 0 or 1 })

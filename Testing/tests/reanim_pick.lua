@@ -72,6 +72,8 @@ do
 	if atsuko and fdless then
 		T.ok(hasText(atsuko, "Script Reanimate"), "the card says its name")
 		T.ok(hasText(fdless, "FDless"), "the card says its name")
+		T.ok(hasText(atsuko, "Disabled"), "Script Reanimate says Disabled")
+		T.ok(atsuko.BackgroundTransparency > 0.3 and fdless.BackgroundTransparency == 0, "and only its card is grayed out")
 		fdless.Activated:Fire()
 		env.run(0.5)
 		T.eq(S.hatReanim, "fdless", "tapping a card is the pick")
