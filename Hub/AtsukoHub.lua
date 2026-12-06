@@ -1731,9 +1731,30 @@ end
 
 function Spot.playUris(uris, index)
 	if #uris == 0 then return end
+	if #uris > 100 then
+		local cut = {}
+		for k = index or 1, math.min(#uris, (index or 1) + 99) do cut[#cut + 1] = uris[k] end
+		uris, index = cut, 1
+	end
 	local body = { uris = uris }
 	if index and index > 1 then body.offset = { position = index - 1 } end
 	Spot.act("PUT", "/me/player/play", body)
+end
+
+function Spot.jump(n)
+	if Spot.free() then return Spot.freeNotice() end
+	if Spot.jumping or not Spot.connected() then return end
+	Spot.jumping, Spot.seq = true, Spot.seq + 1
+	task.spawn(function()
+		for _ = 1, n do
+			local code = Spot.call("POST", "/me/player/next")
+			if not HUB.alive or code < 200 or code >= 300 then break end
+		end
+		Spot.jumping = nil
+		if not HUB.alive then return end
+		Spot.after(true)
+		Bus.fire("spotifyQueue")
+	end)
 end
 
 function Spot.queueAdd(uri, name)
@@ -1886,11 +1907,11 @@ function Spot.fetchPlaylists()
 	Spot.lists.state = "loading"
 	Bus.fire("spotifyLists")
 	task.spawn(function()
-		local code, data = Spot.call("GET", "/me/playlists?limit=50")
+		local items, code, data = Spot.pages("/me/playlists?limit=50", 200)
 		if not HUB.alive then return end
-		if code == 200 and type(data) == "table" and type(data.items) == "table" then
+		if items then
 			local out = {}
-			for _, p in ipairs(data.items) do
+			for _, p in ipairs(items) do
 				if type(p) == "table" and type(p.id) == "string" then
 					local box = (type(p.items) == "table" and p.items) or (type(p.tracks) == "table" and p.tracks) or {}
 					out[#out + 1] = {
@@ -1916,6 +1937,20 @@ function Spot.fetchPlaylists()
 	end)
 end
 
+function Spot.pages(path, cap)
+	local out, sep = {}, string.find(path, "?", 1, true) and "&" or "?"
+	while #out < cap do
+		local code, data = Spot.call("GET", path .. sep .. "offset=" .. #out)
+		if code ~= 200 or type(data) ~= "table" or type(data.items) ~= "table" then
+			if #out == 0 then return nil, code, data end
+			break
+		end
+		for _, e in ipairs(data.items) do out[#out + 1] = e end
+		if #data.items == 0 or type(data.next) ~= "string" or not HUB.alive then break end
+	end
+	return out
+end
+
 function Spot.fetchTracks(kind, id)
 	local path
 	if kind == "playlist" then
@@ -1923,17 +1958,17 @@ function Spot.fetchTracks(kind, id)
 	elseif kind == "liked" then
 		path = "/me/tracks?limit=50"
 	elseif kind == "recent" then
-		path = "/me/player/recently-played?limit=30"
+		path = "/me/player/recently-played?limit=50"
 	else
 		return nil, "?"
 	end
-	local code, data = Spot.call("GET", path)
-	if code ~= 200 or type(data) ~= "table" or type(data.items) ~= "table" then
+	local items, code, data = Spot.pages(path, kind == "recent" and 1 or 2000)
+	if not items then
 		if kind == "playlist" and (code == 403 or code == 404) then return nil, "Spotify only shows songs in playlists you made or share" end
 		return nil, Spot.why(code, data)
 	end
 	local out, seen = {}, {}
-	for _, e in ipairs(data.items) do
+	for _, e in ipairs(items) do
 		if type(e) == "table" then
 			local t = Spot.track(e.item or e.track)
 			if t and not (kind == "recent" and seen[t.uri]) then
@@ -11083,7 +11118,7 @@ do
 	end)
 end
 
-Core.Spin = { ASSET = "105175908832169", SPEED = 4, FILE = LOCAL_DIR .. "/cache/spin.json", want = nil, parts = setmetatable({}, { __mode = "k" }), held = nil }
+Core.Spin = { ASSET = "105175908832169", FILE = LOCAL_DIR .. "/cache/spin.json", SAVE = LOCAL_DIR .. "/star.json", ang = 0, cfg = { on = true, speed = 4, dir = 1, axis = "z", p = { 0, 0, 0, 0, 0, 0 } }, parts = setmetatable({}, { __mode = "k" }) }
 do
 	local Spin = Core.Spin
 	local function digits(id)
@@ -11119,15 +11154,15 @@ do
 		local w = Spin.want
 		local mesh, tex = Spin.info(part)
 		if not (mesh and mesh == w.mesh and (not w.tex or not tex or tex == w.tex)) then return false end
-		local axis = Vector3.zAxis
+		local sm = part:FindFirstChildOfClass("SpecialMesh")
+		local r = { x = Vector3.xAxis, y = Vector3.yAxis, z = Vector3.zAxis, off = sm and sm.Offset or Vector3.zero }
 		for _, a in ipairs(part:GetChildren()) do
 			if a:IsA("Attachment") then
-				if typeof(a.CFrame) == "CFrame" then axis = a.CFrame.ZVector end
+				if typeof(a.CFrame) == "CFrame" then r.x, r.y, r.z = a.CFrame.XVector, a.CFrame.YVector, a.CFrame.ZVector end
 				break
 			end
 		end
-		local sm = part:FindFirstChildOfClass("SpecialMesh")
-		return { axis = axis, off = sm and sm.Offset or Vector3.zero }
+		return r
 	end
 	function Spin.apply(part, cf)
 		if not Spin.want or typeof(part) ~= "Instance" or not part:IsA("BasePart") then return nil end
@@ -11137,9 +11172,19 @@ do
 			Spin.parts[part] = r
 		end
 		if not r then return nil end
-		local turn = CFrame.fromAxisAngle(r.axis, (os.clock() * Spin.SPEED) % (math.pi * 2))
+		local c, now = Spin.cfg, os.clock()
+		Spin.ang = (Spin.ang + math.clamp(now - (Spin.seen or now), 0, 0.1) * c.speed * c.dir) % (math.pi * 2)
+		Spin.seen = now
+		local p = c.p
+		cf = cf * CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(math.rad(p[4]), math.rad(p[5]), math.rad(p[6]))
+		if not c.on then return cf end
+		local turn = CFrame.fromAxisAngle(r[c.axis] or r.z, Spin.ang)
 		if r.off.Magnitude > 0 then return cf * CFrame.new(r.off) * turn * CFrame.new(-r.off) end
 		return cf * turn
+	end
+	function Spin.align(a)
+		local m = Spin.want and Spin.mod
+		return m and m.wrap(a) or a
 	end
 	function Spin.release()
 		local h = Spin.held
@@ -11182,6 +11227,7 @@ do
 			task.spawn(Spin.resolve)
 			return
 		end
+		if Spin.mod == nil then Spin.mod = Core.loadModule("star") or false end
 		pcall(Spin.welded)
 	end
 	GENV.AtsukoSpin = Spin.apply
@@ -11602,7 +11648,7 @@ function Core.paintAlignBtn(pg, force)
 	end
 	if not show then return end
 	local R = Core.Reanim
-	local al = (R.current() ~= nil and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
+	local al = ((R.current() ~= nil or Core.Spin.align(nil) ~= nil) and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
 	local col = al and (Win.isOpen("align") and accentColor() or T.text) or T.dim
 	if force or ab.col ~= col then
 		ab.col = col
@@ -11964,7 +12010,7 @@ function Scripts.paintReanim()
 	local cur = R.current()
 	local sel = R.entry(S.reanimSel)
 	Scripts.rTitle.Text = "Running: " .. (cur and R.name(cur) or "NONE")
-	local al = (cur ~= nil and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
+	local al = ((cur ~= nil or Core.Spin.align(nil) ~= nil) and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
 	local canAlign = al ~= nil
 	Core.paintAlignBtn()
 	local b, t, st = Scripts.rBtn, Scripts.rText, Scripts.rStroke
@@ -12079,13 +12125,14 @@ do
 	A.MOVE = { 0.01, 0.05, 0.1, 0.25, 0.5, 1 }
 	A.TURN = { 1, 5, 15, 45, 90 }
 	A.LABEL = { "Move X", "Move Y", "Move Z", "Turn X", "Turn Y", "Turn Z" }
+	local function star(x) if Core.Spin then return Core.Spin.align(x) end return x end
 
 	function A.api()
 		local a = GENV.AtsukoAlign
-		if type(a) ~= "table" or type(a.get) ~= "function" or type(a.set) ~= "function" then return nil end
+		if type(a) ~= "table" or type(a.get) ~= "function" or type(a.set) ~= "function" then return star(nil) end
 		local ok, alive = pcall(function() return a.alive == nil or a.alive() end)
-		if not ok or not alive then return nil end
-		return a
+		if not ok or not alive then return star(nil) end
+		return star(a)
 	end
 
 	function A.fmt(n, rot)
@@ -22204,7 +22251,7 @@ function MP.drawUpNext(force)
 		end
 		for i, t in ipairs(items) do
 			if i > 5 then break end
-			MP.trackRow(list, t, i, nil, false)
+			MP.trackRow(list, t, i, function() Spot.jump(i) end, false)
 		end
 		return
 	end
@@ -23097,6 +23144,10 @@ function MP.openList(pl)
 		end
 		for k, t in ipairs(got) do
 			MP.trackRow(list, t, k, function() start(k, nil) end, pl.kind ~= "free")
+			if k % 40 == 0 then
+				task.wait()
+				if not HUB.alive or MP.listSel ~= pl then return end
+			end
 		end
 	end)
 end

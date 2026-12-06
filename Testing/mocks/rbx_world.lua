@@ -339,6 +339,10 @@ function World.install(opts)
 			return G.Vector3.new(0, 1, 0)
 		elseif k == "ZVector" then
 			return G.Vector3.new(0, 0, 1)
+		elseif k == "XVector" then
+			return G.Vector3.new(1, 0, 0)
+		elseif k == "YVector" then
+			return G.Vector3.new(0, 1, 0)
 		elseif k == "Rotation" then
 			return setmetatable({ Position = G.Vector3.new() }, CFrame)
 		end
