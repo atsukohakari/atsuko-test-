@@ -1262,9 +1262,9 @@ function Spot.pollFree()
 			st2.art = type(sp.album_art_url) == "string" and sp.album_art_url ~= "" and sp.album_art_url or nil
 			st2.duration = (st and en and en > st) and (en - st) or 0
 			st2.progress = st and math.clamp(now - st, 0, math.max(0, st2.duration)) or 0
-			Spot.setState(st2)
+			Spot.keep(st2)
 		else
-			Spot.setState(nil)
+			Spot.keep(nil)
 		end
 	elseif code == 404 then
 		Spot.setState(nil)
@@ -1535,6 +1535,16 @@ function Spot.setState(s)
 	end
 end
 
+Spot.MISS, Spot.misses = 3, 0
+function Spot.keep(st)
+	if st and type(st.title) == "string" and st.title ~= "" then
+		Spot.misses = 0
+		return Spot.setState(st)
+	end
+	Spot.misses += 1
+	if Spot.state == nil or Spot.misses >= Spot.MISS then Spot.setState(st) end
+end
+
 function Spot.poll()
 	if not Spot.connected() then
 		if Spot.cfg.discord ~= "" then return Spot.pollFree() end
@@ -1549,10 +1559,10 @@ function Spot.poll()
 	Spot.lastPoll = os.clock()
 	if not HUB.alive or not Spot.connected() or seq ~= Spot.seq then return end
 	if code == 200 and type(data) == "table" then
-		Spot.setState(Spot.parse(data))
+		Spot.keep(Spot.parse(data))
 		Spot.err = nil
 	elseif code == 204 or code == 200 then
-		Spot.setState(nil)
+		Spot.keep(nil)
 		Spot.err = nil
 	elseif code ~= 429 and code ~= 401 then
 		Spot.err = Spot.why(code, data)

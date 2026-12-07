@@ -67,3 +67,46 @@ for _, c in ipairs(calls) do
 	if c == "POST /me/player/next" then skips += 1 end
 end
 T.eq(skips, 3, "the third song in the queue is three skips away")
+
+T.section("spotify_more: one empty answer doesn't close the island")
+do
+	local Island = env.core.island
+	local NP = env.core.ctx.NP
+	local answer = { 200, { is_playing = true, progress_ms = 1000, item = { id = "t1", name = "Snowfall", duration_ms = 200000, artists = { { name = "Oneheart" } } } } }
+	local base = Spot.call
+	Spot.call = function(method, path, body)
+		if method == "GET" and string.find(path, "/me/player?", 1, true) == 1 then
+			return answer[1], answer[2]
+		end
+		return base(method, path, body)
+	end
+	Spot.cfg.refresh = "test"
+	Spot.holdUntil = 0
+	Spot.poll()
+	env.run(0.5)
+	T.eq(NP.hasTrack(), true, "a Spotify song is playing")
+	Island.show()
+	env.run(1.5)
+	T.eq(Island.open, true, "tapping the island opens it")
+	answer = { 200, { is_playing = true, progress_ms = 1200, item = nil } }
+	Spot.poll()
+	env.run(1)
+	T.eq(Island.open, true, "Spotify saying nothing for a moment doesn't close it")
+	T.eq(Spot.state and Spot.state.title, "Snowfall", "the song is kept")
+	answer = { 204, nil }
+	Spot.poll()
+	env.run(0.2)
+	T.eq(Spot.state and Spot.state.title, "Snowfall", "a 204 right after is still just a hiccup")
+	answer = { 200, { is_playing = true, progress_ms = 1300, item = { id = "t1", name = "Snowfall", duration_ms = 200000 } } }
+	Spot.poll()
+	env.run(0.2)
+	answer = { 204, nil }
+	Spot.poll()
+	Spot.poll()
+	Spot.poll()
+	env.run(1)
+	T.eq(Spot.state, nil, "when it keeps saying nothing, the song really stopped")
+	T.eq(Island.open, false, "and the island closes")
+	Spot.call = base
+	Spot.cfg.refresh = ""
+end
