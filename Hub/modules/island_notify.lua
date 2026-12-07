@@ -69,6 +69,14 @@ function Mod.init(ctx)
 	local TX = Mod.PAD + Mod.ICON + 12
 	local SIDE = 60
 
+	local function hold(on)
+		local D = Core.DynBar
+		if D and type(D.hold) == "function" then
+			pcall(D.hold, "notice", on)
+		end
+	end
+	M.hold = hold
+
 	local function fill(kind)
 		if kind == "info" and type(ctx.accentColor) == "function" then
 			local ok, c = pcall(ctx.accentColor)
@@ -317,9 +325,21 @@ function Mod.init(ctx)
 		f.AnchorPoint = Vector2.new(0.5, down and 0 or 1)
 		local morph = f.Visible
 		if not morph then
-			f.Position = UDim2.fromOffset(px + pw / 2, edge)
-			f.Size = UDim2.fromOffset(pw, ph)
-			corner.CornerRadius = UDim.new(0, math.floor(ph / 2))
+			local sx, sy, sw, sh, r = px + pw / 2, edge, pw, ph, math.floor(ph / 2)
+			if Island and Island.open and type(Island.rect) == "function" then
+				local ok, ix, iy, iw, ih = pcall(Island.rect)
+				if ok and ix then
+					sx, sy, sw, sh, r = ix + iw / 2, down and iy or (iy + ih), iw, ih, 32
+				end
+			end
+			hold(true)
+			if Island and Island.open and type(Island.hide) == "function" then
+				pcall(Island.hide, true)
+			end
+			cx, edge = anchor(w)
+			f.Position = UDim2.fromOffset(sx, sy)
+			f.Size = UDim2.fromOffset(sw, sh)
+			corner.CornerRadius = UDim.new(0, r)
 			f.Visible = true
 		end
 		paint(item)
@@ -366,6 +386,7 @@ function Mod.init(ctx)
 			if M.cur == nil then
 				f.Visible = false
 				clearButtons()
+				hold(false)
 			end
 			nextOne()
 		end)
@@ -667,6 +688,9 @@ end
 
 function Mod.destroy()
 	M.alive = false
+	if M.hold then
+		pcall(M.hold, false)
+	end
 	for _, c in ipairs(M.conns or {}) do
 		pcall(function()
 			c:Disconnect()

@@ -22,6 +22,10 @@ local function boot(opts)
 			env.windows[id] = nil
 		end,
 	}
+	env.held = {}
+	ctx.Core.DynBar = { hold = function(key, on)
+		env.held[key] = on
+	end }
 	local mod = loadmodule("Hub/modules/island_notify.lua")
 	mod.init(ctx)
 	return env, mod, ctx
@@ -46,6 +50,7 @@ T.eq(N.current(), item, "it shows right away")
 T.eq(f.Visible, true)
 T.eq(f.Size.X.Offset, 150, "it starts at the top bar's size")
 T.eq(f.Size.Y.Offset, 26)
+T.eq(env.held.notice, true, "the island itself turns into the notification, nothing else shows next to it")
 env.advance(0.6)
 T.eq(f.Size.X.Offset, N.MAX_W, "then grows to a notification")
 T.eq(f.Size.Y.Offset, N.H)
@@ -62,8 +67,10 @@ env.advance(0.4)
 T.eq(f.Visible, true, "first into a small pill with just the title")
 T.eq(f.Size.Y.Offset, N.SUM_H)
 T.eq(P(N).body.TextTransparency, 1, "the text hides")
+T.eq(env.held.notice, true, "the bar stays out of the way while it shrinks")
 env.advance(1.6)
 T.eq(f.Visible, false, "then back into the top bar")
+T.eq(env.held.notice, false, "and the bar shows its own things again")
 
 T.section("island_notify: many at once wait in line")
 N.push("One", "first", "info")
@@ -168,6 +175,30 @@ do
 	env2.advance(0.4)
 	T.eq(N2.frame().AnchorPoint.Y, 1, "it hangs up from the bar")
 	N2.destroy()
+end
+
+T.section("island_notify: an open island turns into the notification")
+do
+	local env3, N3, ctx3 = boot()
+	local hid = 0
+	ctx3.Island.open = true
+	ctx3.Island.rect = function()
+		return 460, 10, 360, 220
+	end
+	ctx3.Island.hide = function(instant)
+		hid += 1
+		T.eq(instant, true, "the big island closes at once")
+		ctx3.Island.open = false
+	end
+	N3.push("Saved", "your song")
+	local fr = N3.frame()
+	T.eq(hid, 1, "only one island at a time")
+	T.eq(fr.Size.Y.Offset, 220, "the notification starts from the big island's shape")
+	env3.advance(0.6)
+	T.eq(fr.Size.Y.Offset, N3.H, "and shrinks into the notification")
+	T.eq(fr.Position.Y.Offset, 10, "right where the top bar is")
+	N3.destroy()
+	T.eq(env3.held.notice, false, "stopping it gives the bar back")
 end
 
 T.section("island_notify: the router hands over buttons")

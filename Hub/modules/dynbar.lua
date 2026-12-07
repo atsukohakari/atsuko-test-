@@ -12,7 +12,6 @@ Bar.BAR_W = 3
 Bar.BAR_GAP = 2
 Bar.ART = 26
 Bar.BADGE = 26
-Bar.SIDE = 36
 Bar.SPIN = 40
 Bar.HUE = 0.05
 Bar.COLORS = { BLACK = { 0, 0, 0 }, WHITE = { 245, 245, 247 }, GRAY = { 142, 142, 147 }, GREEN = { 48, 209, 88 }, RED = { 255, 69, 58 }, KEY = { 38, 38, 40 } }
@@ -39,22 +38,14 @@ local function has(info)
 	return music, script
 end
 
-function Bar.mode(info, flip)
+function Bar.mode(info)
 	if type(info) ~= "table" then return "rest" end
 	if type(info.aiko) == "table" and Bar.AIKO_WORDS[info.aiko.state] then return "aiko" end
 	local music, script = has(info)
-	if music and script then return flip and "script" or "music" end
-	if music then return "music" end
+	if music and info.playing then return "music" end
 	if script then return "script" end
+	if music then return "music" end
 	return "rest"
-end
-
-function Bar.side(info, mode)
-	if type(info) ~= "table" then return nil end
-	local music, script = has(info)
-	if music and mode ~= "music" then return "music" end
-	if script and mode ~= "script" then return "script" end
-	return nil
 end
 
 function Bar.waveWidth()
@@ -62,7 +53,7 @@ function Bar.waveWidth()
 end
 
 local ctx
-local bar = { alive = false, mode = "rest", info = nil, parts = {}, beat = 0, flip = false, side = nil, cap = Bar.MAX_W }
+local bar = { alive = false, mode = "rest", info = nil, parts = {}, beat = 0, holds = {} }
 
 local function new(class, props, parent)
 	local o = Instance.new(class)
@@ -148,10 +139,15 @@ local function tweenSize(w, h)
 	tween(ctx.Pill.frame, Bar.TWEEN, { Size = goal }, Enum.EasingStyle.Back)
 end
 
+local function held()
+	return next(bar.holds) ~= nil
+end
+
 local function paint()
 	local f = ctx.Pill.frame
+	local see = held() and 1 or 0
 	if f.BackgroundColor3 ~= Bar.BLACK then f.BackgroundColor3 = Bar.BLACK end
-	if f.BackgroundTransparency ~= 0 then f.BackgroundTransparency = 0 end
+	if f.BackgroundTransparency ~= see then f.BackgroundTransparency = see end
 	local st = bar.parts.stroke
 	if st and st.Transparency ~= 1 then st.Transparency = 1 end
 end
@@ -212,16 +208,6 @@ local function build()
 	P.artNote = iconIn(P.art, "music", 12, Bar.GRAY)
 	P.hole = new("Frame", { Name = "Hole", BorderSizePixel = 0, Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Bar.BLACK, BackgroundTransparency = 0.2, ZIndex = z + 2 }, P.art)
 	corner(P.hole, 3)
-	P.side = new("TextButton", { Name = "BarSide", Text = "", AutoButtonColor = false, BorderSizePixel = 0, Size = UDim2.fromOffset(Bar.SIDE, Bar.SIDE), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, 6, 0.5, 0), BackgroundColor3 = Bar.BLACK, ZIndex = z, Visible = false }, f)
-	corner(P.side, Bar.SIDE // 2)
-	P.sidePop = new("UIScale", { Scale = 1 }, P.side)
-	P.sideArt = disc(P.side, "SideArt", Bar.ART, z + 1)
-	P.sideArt.AnchorPoint = Vector2.new(0.5, 0.5)
-	P.sideArt.Position = UDim2.fromScale(0.5, 0.5)
-	P.sideNote = iconIn(P.sideArt, "music", 11, Bar.GRAY)
-	P.sideBadge = badge(P.side, "SideBadge", Bar.BADGE, z + 1)
-	P.sideBadge.AnchorPoint = Vector2.new(0.5, 0.5)
-	P.sideBadge.Position = UDim2.fromScale(0.5, 0.5)
 	local logo = ctx.Pill.logo
 	if logo then
 		logo.Visible = false
@@ -229,10 +215,6 @@ local function build()
 	P.stop.Activated:Connect(function()
 		local s = bar.shown
 		if s and ctx.onStop then pcall(ctx.onStop, s) end
-	end)
-	P.side.Activated:Connect(function()
-		bar.flip = not bar.flip
-		if bar.info then Bar.update(bar.info) end
 	end)
 end
 
@@ -305,7 +287,7 @@ local function music(info)
 	P.hole.Visible = art ~= ""
 	x += Bar.ART + 10
 	local title = tostring(info.song or "")
-	local room = bar.cap - x - Bar.GAP - Bar.waveWidth() - 14
+	local room = Bar.MAX_W - x - Bar.GAP - Bar.waveWidth() - 14
 	local tw = math.min(room, width(title, 12, ctx.FONT_B) + 2)
 	P.title.Visible = true
 	P.title.Text = title
@@ -340,7 +322,7 @@ local function script(info)
 		rich = '<font color="' .. hex(Bar.GRAY) .. '">' .. info.reanim .. "  ·</font>  " .. time
 	end
 	local sw = math.min(140, width(plain, 12, ctx.FONT_B) + 2)
-	local nw = math.min(120, width(name, 12, ctx.FONT_B) + 2, math.max(30, bar.cap - x - Bar.GAP - sw - 39))
+	local nw = math.min(120, width(name, 12, ctx.FONT_B) + 2, math.max(30, Bar.MAX_W - x - Bar.GAP - sw - 39))
 	P.title.Visible = true
 	P.title.Text = name
 	P.title.TextSize = 12
@@ -385,36 +367,6 @@ local function aiko(info)
 	return x, h
 end
 
-local function sideOnRight()
-	local pos = ctx.S and ctx.S.barPos
-	return pos ~= "right" and pos ~= "bottomright"
-end
-
-local function showSide(kind, info)
-	local P = bar.parts
-	local was = bar.side
-	bar.side = kind
-	if not kind then
-		P.side.Visible = false
-		return
-	end
-	local right = sideOnRight()
-	P.side.AnchorPoint = Vector2.new(right and 0 or 1, 0.5)
-	P.side.Position = UDim2.new(right and 1 or 0, right and 6 or -6, 0.5, 0)
-	P.side.Visible = true
-	P.sideArt.Visible = kind == "music"
-	P.sideBadge.Visible = kind == "script"
-	if kind == "music" then
-		local art = type(info.art) == "string" and info.art or ""
-		P.sideArt.Image = art
-		if P.sideNote then P.sideNote.Visible = art == "" end
-	end
-	if was ~= kind then
-		P.sidePop.Scale = 0.2
-		tween(P.sidePop, Bar.TWEEN, { Scale = 1 }, Enum.EasingStyle.Back)
-	end
-end
-
 local function fadeIn()
 	local P = bar.parts
 	if not moving() then return end
@@ -437,9 +389,12 @@ function Bar.update(info)
 	info = info or {}
 	info.now = info.now or os.clock()
 	bar.info = info
-	local mode = Bar.mode(info, bar.flip)
-	local side = Bar.side(info, mode)
-	bar.cap = Bar.MAX_W - (side and Bar.SIDE + 6 or 0)
+	if held() then
+		paint()
+		hideAll()
+		return bar.mode
+	end
+	local mode = Bar.mode(info)
 	local changed = mode ~= bar.mode
 	if changed then
 		bar.mode = mode
@@ -457,10 +412,9 @@ function Bar.update(info)
 	else
 		w, h = rest(info)
 	end
-	w = math.min(bar.cap, math.max(h, math.floor(w + 0.5)))
+	w = math.min(Bar.MAX_W, math.max(h, math.floor(w + 0.5)))
 	local c = bar.parts.corner
 	if c then c.CornerRadius = UDim.new(0, math.floor(h / 2)) end
-	showSide(side, info)
 	tweenSize(w, h)
 	if changed then fadeIn() end
 	return mode, w, h
@@ -476,7 +430,6 @@ function Bar.beat(dt, level)
 	if playing then
 		local turn = (dt or 0) * Bar.SPIN
 		if P.art.Visible and P.art.Image ~= "" then P.art.Rotation = (P.art.Rotation + turn) % 360 end
-		if P.side.Visible and P.sideArt.Visible and P.sideArt.Image ~= "" then P.sideArt.Rotation = (P.sideArt.Rotation + turn) % 360 end
 	end
 	if P.halo and P.halo.Visible then
 		local pulse = 0.5 + 0.5 * math.sin(bar.beat * 4)
@@ -502,8 +455,23 @@ function Bar.beat(dt, level)
 	end
 end
 
+function Bar.hold(key, on)
+	if not bar.alive then return end
+	key = tostring(key or "")
+	local was = held()
+	bar.holds[key] = on and true or nil
+	if was == held() then return end
+	if held() then
+		paint()
+		hideAll()
+	else
+		bar.mode = "held"
+		Bar.update(bar.info)
+	end
+end
+
 function Bar.state()
-	return { mode = bar.mode, size = bar.size, shown = bar.shown, parts = bar.parts, side = bar.side, flip = bar.flip }
+	return { mode = bar.mode, size = bar.size, shown = bar.shown, parts = bar.parts, held = held() }
 end
 
 function Bar.init(c)
@@ -512,8 +480,7 @@ function Bar.init(c)
 	bar.alive = true
 	bar.parts = {}
 	bar.size = nil
-	bar.side = nil
-	bar.flip = false
+	bar.holds = {}
 	build()
 	if ctx.RunService and ctx.RunService.Heartbeat then
 		bar.conn = ctx.RunService.Heartbeat:Connect(function(dt)

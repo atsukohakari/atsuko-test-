@@ -468,7 +468,15 @@ function Module.init(ctx)
 		end
 	end
 
+	local function holdBar(on)
+		local D = Core.DynBar
+		if D and type(D.hold) == "function" then
+			pcall(D.hold, "island", on)
+		end
+	end
+
 	local function restorePill()
+		holdBar(false)
 		if V.pillZ then
 			Pill.frame.ZIndex = V.pillZ
 			V.pillZ = nil
@@ -521,6 +529,7 @@ function Module.init(ctx)
 			V.pillZ = Pill.frame.ZIndex
 		end
 		if fromPill then
+			holdBar(true)
 			setShape(pillCx, pillEdge, pw, ph, down)
 			corner.CornerRadius = UDim.new(0, math.floor(ph / 2))
 			f.BackgroundTransparency = 1
