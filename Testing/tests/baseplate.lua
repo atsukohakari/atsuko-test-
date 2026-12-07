@@ -202,4 +202,8 @@ do
 	local body = at and string.sub(hub, at, (string.find(hub, "\nend\n", at, true) or at)) or ""
 	T.ok(#body > 100)
 	T.eq(string.find(body, "notify", 1, true), nil, "no notification when the tab shows up")
+	T.ok(string.find(hub, 'Scripts.locked = { [2] = "Limb only works in Just A Baseplate" }', 1, true) ~= nil, "the Limb tab starts locked in every game")
+	T.ok(string.find(body, "Scripts.locked[2] = nil", 1, true) ~= nil, "and only Just A Baseplate unlocks it")
+	T.ok(string.find(hub, 'S.reanimKind == "limb" and Core.limbOn()', 1, true) ~= nil, "a saved limb choice is ignored in other games")
+	T.ok(string.find(host, "c.Core.limbOn", 1, true) ~= nil, "the controller asks the hub before a limb start")
 end

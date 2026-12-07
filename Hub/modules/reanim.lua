@@ -12,6 +12,8 @@ local function firstLine(text)
 	return (string.match(text, "^[^\r\n]*")) or text
 end
 
+Controller.LIMB_ONLY = "Limb only works in Just A Baseplate"
+
 function Controller.isSolo(path)
 	return type(path) == "string" and string.sub(path, 1, #Controller.SOLO) == Controller.SOLO
 end
@@ -402,8 +404,19 @@ function Controller.attach(R, d)
 		return true
 	end
 
+	local function limbBlocked(kind)
+		if kind == "limb" and type(d.limbAllowed) == "function" and not d.limbAllowed() then
+			say("Reanimation", Controller.LIMB_ONLY, "info", 3)
+			return true
+		end
+		return false
+	end
+
 	function R.start(e)
 		if R.asking or R.busy or not e then
+			return
+		end
+		if limbBlocked(kindOf(e)) then
 			return
 		end
 		if R.canSwitch(e) then
@@ -455,6 +468,9 @@ function Controller.attach(R, d)
 			return
 		end
 		kind = kind == "limb" and "limb" or "hat"
+		if limbBlocked(kind) then
+			return
+		end
 		local registry = R.reg
 		if not registry then
 			say("Reanimation", R.loadError and ("Couldn't load: " .. R.loadError) or "Still getting ready, try again in a moment", R.loadError and "error" or "info", 4)

@@ -4549,8 +4549,11 @@ end
 function Core.runKind(e)
 	local kind = Core.entryKind(e)
 	if kind == "limb" then return "limb" end
-	if S.reanimKind == "limb" and Core.limbReady(e) then return "limb" end
+	if S.reanimKind == "limb" and Core.limbOn() and Core.limbReady(e) then return "limb" end
 	return "hat"
+end
+function Core.limbOn()
+	return Core.rigsTab ~= nil
 end
 
 function Core.entryCredit(e)
@@ -11403,7 +11406,7 @@ GENV.AtsukoHubRejoin = function()
 end
 
 local Scripts = newPage({ id = "scripts", title = "Main Scripts", icon = "person-standing", tabs = Core.SCRIPT_TABS, viewY = 40 })
-Scripts.locked = {}
+Scripts.locked = { [2] = "Limb only works in Just A Baseplate" }
 Scripts.viewYs = { [5] = 0 }
 Scripts.head = function()
 	local n = #Repo.shown()
@@ -12859,6 +12862,7 @@ function Core.mountRigs()
 	v.Name = "Rigs"
 	v.Size = UDim2.new(1, 0, 1, -66)
 	Scripts.views[Core.rigsTab] = v
+	Scripts.locked[2] = nil
 	Panel.buildTabs(Scripts, true)
 end
 

@@ -1416,6 +1416,35 @@ do
 	T.eq(toastWith(w, "This script runs on"), nil, "nothing needs saying when the choice already fits")
 end
 
+T.section("reanim_ctl: limb only runs where it is allowed")
+do
+	local w = newWorld()
+	w.deps.limbAllowed = function()
+		return false
+	end
+	local e = w.entry("Scripts/Limb/Spin.lua", "Spin", { kindHint = "limb" })
+	w.R.start(e)
+	task.wait(3)
+	T.eq(flat(w.gelatek.calls), "", "a limb script doesn't start")
+	T.eq(w.R.busy, nil)
+	T.ok(toastWith(w, "Reanimation|Limb only works in Just A Baseplate") ~= nil, flat(w.toasts))
+	w.R.startSolo("limb")
+	task.wait(3)
+	T.eq(flat(w.gelatek.calls), "", "and neither does Gelatek on its own")
+	w.R.startSolo("hat")
+	task.wait(3)
+	T.eq(w.reg:state(), "running", "hat reanimation still works")
+end
+do
+	local w = newWorld()
+	w.deps.limbAllowed = function()
+		return true
+	end
+	w.R.startSolo("limb")
+	task.wait(3)
+	T.eq(flat(w.gelatek.calls), "start", "in Just A Baseplate it runs")
+end
+
 T.section("reanim_ctl: the hub is asked before a reanimation starts")
 do
 	local w = newWorld()

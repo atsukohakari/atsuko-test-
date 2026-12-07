@@ -66,6 +66,7 @@ run(slice("Core.VIEW_TABS =", "function Repo.manifestModule") == "" and "" or ""
 run(fn("function Core.entryKind(e)"), "Core.entryKind")
 run(fn("function Core.limbReady(e)"), "Core.limbReady")
 run(fn("function Core.runKind(e)"), "Core.runKind")
+run(fn("function Core.limbOn()"), "Core.limbOn")
 run(fn("function Core.entryCredit(e)"), "Core.entryCredit")
 run(fn("function Core.scriptMatch(e, q)"), "Core.scriptMatch")
 run(fn("function Core.scriptPlan(tab, query)"), "Core.scriptPlan")

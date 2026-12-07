@@ -143,6 +143,10 @@ function Host.deps(c, Controller)
 	function deps.fire(name, payload)
 		c.Bus.fire(name, payload)
 	end
+	function deps.limbAllowed()
+		local f = c.Core.limbOn
+		return type(f) ~= "function" or f() == true
+	end
 	function deps.beforeStart(kind, entry, fresh)
 		local hook = c.Core.beforeReanim
 		if type(hook) == "function" then
