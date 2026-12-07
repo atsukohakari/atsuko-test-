@@ -470,6 +470,10 @@ function Bar.hold(key, on)
 	end
 end
 
+function Bar.held()
+	return held()
+end
+
 function Bar.state()
 	return { mode = bar.mode, size = bar.size, shown = bar.shown, parts = bar.parts, held = held() }
 end

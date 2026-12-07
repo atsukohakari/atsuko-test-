@@ -713,6 +713,7 @@ local DEFAULTS = {
 	playerNextKey = "",
 	quickCmds = {},
 	barPos = "top",
+	stickerOn = true, sticker = "bell", stickerOwn = "",
 	dockPos = "bottom",
 	edgeMode = "auto",
 	dockLabels = true,
@@ -24092,6 +24093,8 @@ do
 	else
 		Log.add("error", "Hub", "dynamic bar: " .. tostring(err))
 	end
+	local stk, serr = Core.loadModule("sticker", nil, setmetatable({ reg = reg, view = Settings.views[1], order = 39 }, { __index = Core.ctx }))
+	if stk then Core.Sticker = stk else Log.add("error", "Hub", "sticker: " .. tostring(serr)) end
 end
 
 function Core.placeIsland()
