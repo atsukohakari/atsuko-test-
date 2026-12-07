@@ -15,9 +15,9 @@ Mod.Z = 4000
 Mod.Z_OPEN = 4002
 Mod.Z_CATCH = 3985
 Mod.LIST = {
-	{ id = "bell", name = "Bell", w = 240, h = 240, fps = 25, frames = 12, cols = 4, rows = 3, sheets = { "bell.png" } },
-	{ id = "typing", name = "Typing", w = 300, h = 300, fps = 20, frames = 6, cols = 3, rows = 2, sheets = { "typing.png" } },
-	{ id = "giggle", name = "Giggle", w = 248, h = 236, fps = 12, frames = 24, cols = 4, rows = 4, sheets = { "giggle_1.jpg", "giggle_2.jpg" } },
+	{ id = "bell", name = "1", w = 240, h = 240, fps = 25, frames = 12, cols = 4, rows = 3, sheets = { "bell.png" } },
+	{ id = "typing", name = "2", w = 300, h = 300, fps = 20, frames = 6, cols = 3, rows = 2, sheets = { "typing.png" } },
+	{ id = "giggle", name = "3", w = 248, h = 236, fps = 12, frames = 24, cols = 4, rows = 4, sheets = { "giggle_1.jpg", "giggle_2.jpg" } },
 }
 Mod.VIDEO = { mp4 = true, webm = true, mov = true }
 Mod.PICTURE = { png = true, jpg = true, jpeg = true }

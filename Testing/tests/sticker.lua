@@ -186,6 +186,9 @@ ctx.saveSettings = function() end
 St.settings(Instance.new("Frame"), 39)
 local pick = rows["Which one"]
 T.eq(#pick.options, 4, "three stickers and your own")
+T.eq(pick.options[1][2], "1", "the stickers are just numbered")
+T.eq(pick.options[2][2], "2")
+T.eq(pick.options[3][2], "3")
 T.eq(pick.options[4][2], "Your own")
 T.eq(pick.get(), "bell")
 local own = rows["Your own sticker"]
