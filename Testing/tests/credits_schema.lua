@@ -67,7 +67,7 @@ do
 	T.eq(string.find(raw, "[^\9\10\32-\126]"), nil, "plain text only, no emoji")
 	for _, entry in ipairs(data.people) do
 		T.ok(type(entry.source) == "string" and entry.source ~= "", entry.id .. " says where its facts came from")
-		T.ok(type(entry.description) == "string" and #entry.description >= 20, entry.id .. " has a real description")
+		T.ok(type(entry.description) == "string" and #entry.description >= 8, entry.id .. " has a real description")
 		T.ok(entry.id ~= "roblox" and entry.name ~= "Roblox", entry.id .. " is not Roblox")
 	end
 	T.eq(find(data.people, "roblox"), nil, "Roblox is not credited, the owner asked")
@@ -107,7 +107,7 @@ do
 	for _, person in ipairs(data.people) do
 		T.eq(person.why, nil, person.id .. " has no why any more")
 		T.eq(person.did, nil, person.id .. " has no did any more")
-		T.ok(type(person.description) == "string" and #person.description >= 20, person.id .. " has one real description")
+		T.ok(type(person.description) == "string" and #person.description >= 8, person.id .. " has one real description")
 	end
 	local atsuko = find(data.people, "atsuko")
 	T.eq(atsuko.links.github, "https://github.com/atsukohakari/atsuko-test-", "the hub's repository")

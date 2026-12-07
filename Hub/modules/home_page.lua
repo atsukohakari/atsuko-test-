@@ -893,13 +893,12 @@ function Module.pickQuick()
 		w = 300,
 		h = 420,
 		build = function(_, body)
-			ctx.Ctl.note(body, 0, "Pick up to " .. QUICK_MAX .. " switches for the Quick switches card on Home.")
 			local n = 0
 			for _, def in ipairs(Cmd.list) do
 				if def.kind == "toggle" and not def.hidden then
 					n += 1
 					local id = def.id
-					ctx.Ctl.toggle(body, n, tostring(def.name or id), tostring(def.desc or ""), function()
+					ctx.Ctl.toggle(body, n, tostring(def.name or id), nil, function()
 						return table.find(Module.quickIds(), id) ~= nil
 					end, function(on)
 						local cur = Module.quickIds()
@@ -1227,7 +1226,6 @@ function Module.openEditor()
 			end, function(v)
 				Module.setDensity(v)
 			end)
-			Ctl.note(body, 2, "Pictures take a Roblox image ID or a link. Notes take a few words.")
 			Ctl.buttons(body, 3, {
 				{ "image", "Picture", function()
 					addWidget("picture", { image = "", size = "m", fit = "crop" })

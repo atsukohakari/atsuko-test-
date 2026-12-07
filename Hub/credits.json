@@ -99,7 +99,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "MyWorld made FDless and rqz kept it going. It's the hat reanimation the hub runs on.",
+      "description": "Made FDless.",
       "license": "",
       "source": "README credits table; the FDless header and the header of every Main Script ('FDless Reanimate by MyWorld continued by rqz', 'Patchma Hub Discord'); the Addict_1.lua header ('MyWorld (optimization on reanimate)') and the InternalWar_FDless.lua header ('MyWorld - Optimization on reanimate'); the MasterChief header ('MyWorld - Optimization')",
       "verified": false,
@@ -133,7 +133,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Uhhhhhh, the code and the graphics. Our Uhhhhhh reanimation, the dances, and Banisher, Linked Sword, R6 and AK-47 come from it.",
+      "description": "Made Uhhhhhh.",
       "license": "MIT License, Copyright (c) 2025 STEVETHEREALONE. The file header also says: Thou shalth not steal. Point at this source if you used a snippet here.",
       "source": "README credits table; betabetafork.txt header, and the repository and invite its credits page copies (lines 9015 and 9024); the Addict_1.lua header ('emotes: the Uhhhhhh ones by STEVETHEREALONE')",
       "verified": false,
@@ -164,7 +164,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Did most of the patches in Uhhhhhh.",
+      "description": "Patched Uhhhhhh.",
       "license": "",
       "source": "betabetafork.txt header",
       "verified": false,
@@ -195,7 +195,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the modded build of Uhhhhhh.",
+      "description": "Made the Uhhhhhh mod.",
       "license": "",
       "source": "betabetafork.txt header",
       "verified": false,
@@ -227,7 +227,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Music in Uhhhhhh, some of the dance songs too.",
+      "description": "Made music in Uhhhhhh.",
       "license": "",
       "source": "README credits table; betabetafork.txt header (Music) and line 789",
       "verified": false,
@@ -258,7 +258,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Some of the music in Uhhhhhh.",
+      "description": "Made music in Uhhhhhh.",
       "license": "",
       "source": "betabetafork.txt header (Music) and line 789",
       "verified": false,
@@ -289,7 +289,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Some of the music in Uhhhhhh.",
+      "description": "Made music in Uhhhhhh.",
       "license": "",
       "source": "betabetafork.txt header (Music)",
       "verified": false,
@@ -320,7 +320,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "The ASCII art library behind Uhhhhhh's text art.",
+      "description": "Made AALib.",
       "license": "",
       "source": "betabetafork.txt header (GFX) and credits page",
       "verified": false,
@@ -352,7 +352,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Some of Uhhhhhh's dance songs and animations, so a few of the Emotes too.",
+      "description": "Made dances in Uhhhhhh.",
       "license": "",
       "source": "README credits table; betabetafork.txt line 9801 (Sphere.mp3 comes from the Solary-3/Scripts repository)",
       "verified": false,
@@ -383,7 +383,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made GelatekReanimate, the limb reanimation the hub uses.",
+      "description": "Made GelatekReanimate.",
       "license": "",
       "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
@@ -414,7 +414,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Helped Gelatek with a small part of the limb reanimate.",
+      "description": "Helped with GelatekReanimate.",
       "license": "",
       "source": "Reanimation.lua, its credits print and warn lines",
       "verified": false,
@@ -445,7 +445,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Optimization and tweaks in GelatekReanimate.",
+      "description": "Optimized GelatekReanimate.",
       "license": "",
       "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
@@ -476,7 +476,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the hat renamer in GelatekReanimate.",
+      "description": "Made the hat renamer.",
       "license": "",
       "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
@@ -507,7 +507,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the artificial heartbeat in GelatekReanimate.",
+      "description": "Made the artificial heartbeat.",
       "license": "",
       "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
@@ -538,7 +538,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the original Studio Dummy V4.",
+      "description": "Made Studio Dummy V4.",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -569,7 +569,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Studio Dummy version the modes and fly come from.",
+      "description": "Made the Studio Dummy modes.",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -600,7 +600,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the original Snake Banisher.",
+      "description": "Made Snake Banisher.",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -631,7 +631,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Turned Snake Banisher into the V3 we run.",
+      "description": "Made Snake Banisher V3.",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -662,7 +662,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Dubstep Gun.",
+      "description": "Made Dubstep Gun.",
       "license": "",
       "source": "README credits table; the DubstepGun.lua header",
       "verified": false,
@@ -693,7 +693,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the ScriptAssets the Dubstep Gun plays its songs from.",
+      "description": "Made the Dubstep Gun songs.",
       "license": "",
       "source": "the DubstepGun.lua header ('songs: BloxinStud10's ScriptAssets')",
       "verified": false,
@@ -724,7 +724,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the original Neptunian V.",
+      "description": "Made Neptunian V.",
       "license": "",
       "source": "README credits table; the Neptunian V Gun.lua header",
       "verified": false,
@@ -755,7 +755,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Converted Neptunian V into Neptunian V Gun for FDless.",
+      "description": "Made Neptunian V Gun.",
       "license": "",
       "source": "the Neptunian V Gun.lua header ('convert by gObl00x (random_hacke6)')",
       "verified": false,
@@ -788,7 +788,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Neptunian V remake ours is built on and hosts its music, and made the Exotic Ban Hammer.",
+      "description": "Made the Neptunian V remake and Exotic Ban Hammer.",
       "license": "",
       "source": "the owner's message (discord and youtube); Neptunian_Tory_remake_5.lua (the YeImTory tag 'Neptunian remaker' and the repository its music files come from)",
       "verified": false,
@@ -819,7 +819,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Energy Blade: the sword, its animations, effects and skills. Our hat version plays all of it on your own screen.",
+      "description": "Made Energy Blade.",
       "license": "",
       "source": "the MainModule header ('Made By Lolbitter') in the model the owner sent",
       "verified": false,
@@ -850,7 +850,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Wrote Last Star from scratch.",
+      "description": "Made Last Star.",
       "license": "",
       "source": "the Last Star.lua header",
       "verified": false,
@@ -881,7 +881,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the animation base Last Star moves with.",
+      "description": "Made the Last Star animations.",
       "license": "",
       "source": "the Last Star.lua header",
       "verified": false,
@@ -912,7 +912,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the animation rigs Last Star uses.",
+      "description": "Made the Last Star rigs.",
       "license": "",
       "source": "the Last Star.lua header",
       "verified": false,
@@ -943,7 +943,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Last Star's Convert & More modes.",
+      "description": "Made the Last Star modes.",
       "license": "",
       "source": "the Last Star.lua header",
       "verified": false,
@@ -975,7 +975,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the original The Hotline and The Sniper.",
+      "description": "Made The Hotline and The Sniper.",
       "license": "",
       "source": "the TheHotline.lua and TheSniper.lua headers",
       "verified": false,
@@ -1006,7 +1006,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the first convert of Addict.",
+      "description": "Made the first Addict.",
       "license": "",
       "source": "the Addict_1.lua header ('og script: Booga (original convert)')",
       "verified": false,
@@ -1041,7 +1041,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Fixed and reconverted Addict, and converted the hat Internal War and Master Chief.",
+      "description": "Converted Addict, Internal War and Master Chief.",
       "license": "",
       "source": "the Addict_1.lua header ('MelonScripter (fixed, reconverted, edited, aligned)'); the InternalWar_FDless.lua header ('MelonScripter - Converted and Aligned (the og hat version)' and its socials); the MasterChief header ('converted by melon', the quote signed MelonScripter and the MelonScripter socials)",
       "verified": false,
@@ -1072,7 +1072,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Converted Commander CR into Commander V2.",
+      "description": "Made Commander V2.",
       "license": "",
       "source": "the CommanderV2_2.lua header ('og script: Commander CR by Shackluster, converted by Melon')",
       "verified": false,
@@ -1103,7 +1103,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Commander CR, where Commander V2 comes from.",
+      "description": "Made Commander CR.",
       "license": "",
       "source": "the CommanderV2_2.lua header ('og script: Commander CR by Shackluster')",
       "verified": false,
@@ -1134,7 +1134,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the original Master Chief.",
+      "description": "Made Master Chief.",
       "license": "",
       "source": "the MasterChief header ('Helkern - Creator')",
       "verified": false,
@@ -1165,7 +1165,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made bloodwater, which Addict uses.",
+      "description": "Made Bloodwater.",
       "license": "",
       "source": "the Addict_1.lua header ('Auxnos (creator of bloodwater)')",
       "verified": false,
@@ -1229,7 +1229,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Internal War, the script our InternalWar comes from.",
+      "description": "Made Internal War.",
       "license": "",
       "source": "the InternalWar_FDless.lua header ('BeezelduD - Creator of Internal War')",
       "verified": false,
@@ -1260,7 +1260,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made CLOVR with Abacaxl. FakeVR's full-body setup comes from it.",
+      "description": "Made CLOVR.",
       "license": "",
       "source": "CLOVR's script header: made by 0866 and Abacaxl, thanks to unverified",
       "verified": false,
@@ -1291,7 +1291,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made CLOVR with 0866. FakeVR's full-body setup comes from it.",
+      "description": "Made CLOVR.",
       "license": "",
       "source": "CLOVR's script header: made by 0866 and Abacaxl, thanks to unverified",
       "verified": false,
@@ -1322,7 +1322,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the FakeVR script ours started from.",
+      "description": "Made FakeVR.",
       "license": "",
       "source": "FakeVR script header: @im_patrick on youtube",
       "verified": false,
@@ -1353,7 +1353,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made RERilla. FakeVR's arms follow its look.",
+      "description": "Made RERilla.",
       "license": "",
       "source": "RERilla script header: saucekid created this script",
       "verified": false,
@@ -1386,7 +1386,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Showcased the Fe Book Reader. Our Book Reader is rebuilt from his video.",
+      "description": "Showcased the Book Reader.",
       "license": "",
       "source": "Roblox Fe Script Showcase Episode#131/Fe Book Reader on his YouTube channel (the second link); his channel says the scripts he shows are not his own",
       "verified": false,
@@ -1417,7 +1417,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Infinite Yield. Its command list was a big help for ours.",
+      "description": "Made Infinite Yield.",
       "license": "",
       "source": "README credits table; latest.lua (Infinite Yield): its credits line and the EdgeIY/infiniteyield address in its update check",
       "verified": false,
@@ -1448,7 +1448,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Admin script by fini.work, pigeon and curvn. One of the lists our commands came from.",
+      "description": "Made CMD-X.",
       "license": "",
       "source": "CMD-X.txt: its invite (cordCode), the 'Made by' line and the credits command",
       "verified": false,
@@ -1479,7 +1479,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Admin script. One of the lists our commands came from.",
+      "description": "Made Fates Admin.",
       "license": "",
       "source": "Fates Admin.txt: the fatesc/fates-admin address in its update code",
       "verified": false,
@@ -1510,7 +1510,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Script site. The ScriptBlox tab shows their public list.",
+      "description": "Made ScriptBlox.",
       "license": "",
       "source": "README credits table; the ScriptBlox address in the hub code",
       "verified": false,
@@ -1541,7 +1541,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Phineas made Lanyard. Free Spotify accounts work in the hub through it.",
+      "description": "Made Lanyard.",
       "license": "",
       "source": "README credits table; Core.LANYARD_INVITE in AtsukoHub.lua",
       "verified": false,
@@ -1573,7 +1573,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Keeps the YouTube client list our youtube.json follows.",
+      "description": "Made yt-dlp.",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -1604,7 +1604,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "tranxuanthang's LRCLIB gives us the synced lyrics.",
+      "description": "Made LRCLIB.",
       "license": "",
       "source": "README credits table; the LRCLIB address in the hub code",
       "verified": false,
@@ -1635,7 +1635,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Philipp C. Heckel's ntfy runs the free relay the hub chat uses.",
+      "description": "Made ntfy.",
       "license": "",
       "source": "README credits table; the ntfy address in the hub code",
       "verified": false,
@@ -1666,7 +1666,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "The player, library and search on the Spotify tab.",
+      "description": "Made Spotify.",
       "license": "",
       "source": "the Spotify addresses in the hub code",
       "verified": false,
@@ -1698,7 +1698,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "The videos and thumbnails the video picker finds.",
+      "description": "Made YouTube.",
       "license": "",
       "source": "the YouTube addresses in the hub code",
       "verified": false,
@@ -1729,7 +1729,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "The free API key and Gemini model the AI page can use.",
+      "description": "Made Gemini.",
       "license": "",
       "source": "README (the ai section)",
       "verified": false,
@@ -1760,7 +1760,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "The icon set every icon in the hub comes from.",
+      "description": "Made Lucide.",
       "license": "ISC License (Hub/LUCIDE_LICENSE.txt)",
       "source": "README credits table; Hub/LUCIDE_LICENSE.txt",
       "verified": false,
@@ -1791,7 +1791,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Turns a picture link into a PNG when you tap Convert.",
+      "description": "Made images.weserv.nl.",
       "license": "",
       "source": "Hub/modules/scriptart.lua",
       "verified": false,
@@ -1826,7 +1826,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Voice characters, plus the click and notification sounds.",
+      "description": "Made Blue Archive.",
       "license": "",
       "source": "Hub/sounds/README.md",
       "verified": true,

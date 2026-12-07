@@ -307,7 +307,7 @@ for _, d in ipairs(flyRow.inner:GetDescendants()) do
 	end
 end
 local joined = table.concat(texts, "\n")
-T.ok(string.find(joined, Cmd.by.fly.desc, 1, true) ~= nil, "the description")
+T.eq(string.find(joined, Cmd.by.fly.desc, 1, true), nil, "no description")
 T.ok(string.find(joined, "Usage: ;fly [speed]", 1, true) ~= nil, "the usage line")
 T.ok(string.find(joined, "Turn off: ", 1, true) ~= nil, "the off names")
 T.eq(st.openRow, flyRow)

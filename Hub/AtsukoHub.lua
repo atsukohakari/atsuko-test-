@@ -9698,35 +9698,17 @@ do
 	end
 
 	function Ctl.toggle(parent, order, title, desc, get, set)
-		local h = desc and 54 or 42
+		local h = 42
 		local row = UI.button(parent, { Name = "Toggle", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, h), LayoutOrder = order })
 		UI.corner(row, 12)
 		local titleLabel = UI.label(row, {
 			Text = title,
 			TextSize = 12,
-			Position = UDim2.fromOffset(12, desc and 9 or 0),
-			Size = UDim2.new(1, -70, 0, desc and 16 or h),
+			Position = UDim2.fromOffset(12, 0),
+			Size = UDim2.new(1, -70, 0, h),
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
-		local descLabel
-		if desc then
-			descLabel = UI.label(row, {
-				Text = desc,
-				TextSize = 10,
-				TextColor3 = T.sub,
-				Position = UDim2.fromOffset(12, 26),
-				Size = UDim2.new(1, -70, 0, 13),
-				AutomaticSize = Enum.AutomaticSize.Y,
-				TextWrapped = true,
-				TextYAlignment = Enum.TextYAlignment.Top,
-			})
-			local function fit()
-				local want = math.max(54, math.ceil(descLabel.AbsoluteSize.Y / math.max(0.01, L.scale)) + 36)
-				if math.abs(row.Size.Y.Offset - want) > 1 then row.Size = UDim2.new(1, 0, 0, want) end
-			end
-			descLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-			task.defer(fit)
-		end
+		local descLabel = nil
 		local draw = Ctl.switch(row, UDim2.new(1, -48, 0.5, -10))
 		local function render(anim)
 			draw(get(), anim)
@@ -12531,7 +12513,7 @@ do
 		if type(a.hint) == "string" and a.hint ~= "" then
 			u.hint = a.hint
 		else
-			u.hint = (a.marker ~= false and "The red ball shows the muzzle while this is open. " or "") .. (Core.mobile() and "Say -align to open it again." or ("Press " .. tostring(a.key or "J") .. " or say -align to open it again."))
+			u.hint = ""
 		end
 		u.status = Ctl.note(body, 30, u.hint)
 		if a.watch then
@@ -13216,7 +13198,7 @@ do
 		Ctl.toggle(sf, 4, "Dance keys", UserInputService.KeyboardEnabled and "Press a dance's key to play or stop it" or "These need a keyboard", function() return E.keysOn end, function(v) E.setKeysOn(v) end)
 		local keys = E.keys()
 		if #keys == 0 then
-			Ctl.note(sf, 5, "No keys yet. Open a dance (the arrow on its row) and tap Set a key.")
+			Ctl.note(sf, 5, "No keys yet.")
 		else
 			for k, it in ipairs(keys) do
 				local row = UI.button(sf, { Name = "Key", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 5 + k })
@@ -13237,8 +13219,6 @@ do
 			if E.setGrounded then E.setGrounded(v) else E.grounded = v end
 		end)
 		section(sf, "About", 100)
-		Ctl.note(sf, 101, "Reanimate a script in Main Scripts to use emotes.")
-		Ctl.note(sf, 102, "Dances, songs and moves come from Uhhhhhh by STEVETHEREALONE (MIT license). They download into your UhhhhhhReanim folder the first time you play them, and you can drop your own dance files into UhhhhhhReanim/Modules.")
 		Ctl.action(sf, 103, "Go to Main Scripts", "person-standing", false, function() Panel.go("scripts") end)
 	end
 
@@ -14048,7 +14028,6 @@ function Explore.open(it)
 		UI.tint(heart.ic, on and accentColor() or T.text, 0.15)
 	end)
 	if Explore.isSaved(it.slug) then heart.ic.ImageColor3 = accentColor() end
-	Ctl.note(sc, 6, "Scripts here are made by other people on ScriptBlox. Only run the ones you trust.")
 	Explore.runSet = runSet
 	Explore.refreshRun = function()
 		local e = Repo.remote["sb:" .. it.slug]
@@ -14143,7 +14122,6 @@ function Explore.renderMine(sf)
 			emptyState(sf, "search", "Nothing matches", "Try another name", 1)
 		end
 	end
-	Ctl.note(sf, 999, "Saved in " .. Mine.dir .. " inside your executor's workspace folder.")
 end
 
 function Explore.openMine(e)
@@ -18232,7 +18210,6 @@ function Cmd.openWin(id)
 		h = def.opts and 290 or 230,
 		minH = 150,
 		build = function(w, body)
-			Ctl.note(body, 1, def.desc or "")
 			if def.kind == "toggle" then
 				local t = Ctl.toggle(body, 2, Cmd.isOn(def.id) and "On" or "Off", nil, function() return Cmd.isOn(def.id) end, function(v) Cmd.set(def.id, v) end)
 				local function draw()
@@ -19674,7 +19651,6 @@ do
 		saveSettings()
 		Core.applyMyPic()
 	end))
-	Ctl.note(v, -1, "Shows on Home and in the AI chat. Leave it empty to use your Roblox avatar.")
 	if Core.Verified then
 		reg(Ctl.toggle(v, 0, "Verified badge", nil, function() return S.verifiedBadge end, function(x)
 			Core.setVerifiedBadge(x)
@@ -20036,7 +20012,6 @@ do
 	keyRow(v, 27, "Open / close key", "toggleKey")
 	keyRow(v, 28, "Extra key to open the bar", "barKey")
 	keyRow(v, 29, "Panic key", "panicKey")
-	Ctl.note(v, 30, "Tap a box, then press a key. Backspace clears it. Panic stops scripts, commands and music and hides the hub.")
 	Ctl.action(v, 31, "Put the windows back in the middle", "maximize-2", false, function()
 		Win.resetPositions()
 		notify("Windows moved back", "", "ok", 1.5)
@@ -20072,7 +20047,6 @@ do
 		saveSettings()
 		Dock.layout(true)
 	end))
-	Ctl.note(v, 39, "Auto shows the touch arrow on phones and tablets, even with a keyboard.")
 
 	if X.setfpscap then
 		section(v, "Performance", 40)
@@ -20482,7 +20456,6 @@ function Core.themeMaker(editId)
 				preview(true)
 			end } }, 34)
 			autoBtn, autoHolder = ab[1], abHolder
-			Ctl.note(body, 13, "Pick the background and the rest follows it, or set each one yourself. Background tint and opacity are in Settings > General.")
 			local btns = { { "check", editing and "Save changes" or "Save theme", function()
 				local name = Util.trim(draft.name)
 				if name == "" then name = "My theme" end
@@ -20603,7 +20576,6 @@ do
 		Themes.grid(3, Core.THEMES, false)
 		section(v, "Your themes", 20)
 		Themes.grid(21, S.themes, true)
-		Ctl.note(v, 40, "Your own themes keep the exact colors you pick. Tap the pencil to change one, share it with Copy code. Up to 20.")
 		section(v, "Add a shared theme", 41)
 		local imp
 		imp = Ctl.input(v, 42, "Theme code", "paste a theme code here", function() return "" end, nil, { raw = true })
@@ -20709,7 +20681,6 @@ end
 	inputs[1] = Ctl.input(v, 2, "What should the AI know about you?", "Like: call me Kai, I'm new to scripting, I play on my phone, always add a button to turn it off", function() return str("prefs") end, function(x)
 		setTo("prefs", cutTo(Util.trim((string.gsub(x, "\r", ""))), 1500), "Personal preferences saved")
 	end, { lines = 6, raw = true })
-	Ctl.note(v, 3, "Sent with every message to the AI. Don't put passwords here.")
 	section(v, "The AI", 4)
 	inputs[2] = Ctl.input(v, 5, "Its name", Core.AI_NAME, function() return str("botName") end, function(x)
 		setTo("botName", cutTo(Util.trim((string.gsub(x, "%c", " "))), 24), "Name saved")
@@ -20717,7 +20688,6 @@ end
 	inputs[3] = Ctl.input(v, 6, "Its picture", "Roblox image ID or a picture link", function() return str("botPic") end, function(x)
 		setTo("botPic", x, "Picture saved")
 	end)
-	Ctl.note(v, 7, "Leave the name empty for " .. Core.AI_NAME .. " and the picture empty for the first one.")
 	Ctl.action(v, 8, "More AI settings", "sliders-horizontal", false, function()
 		if AIPage.api and AIPage.api.toggleSettings then
 			Panel.go("ai")
@@ -21016,7 +20986,7 @@ do
 		Core.applyHooks(true, "notices")
 		hookNoticeRow.render()
 	end))
-	Ctl.note(v, 17, Core.Boot.safe and "Safe mode is on for this start, so hooks, auto-run, reanimation and chat are left out until the next normal start" or "If the game closes while the hub is starting, the next start comes up in safe mode. Its note is Atsuko Hub/boot.json")
+	if Core.Boot.safe then Ctl.note(v, 17, "Safe mode is on for this start.") end
 end
 
 function Core.diagnostics()
@@ -25400,7 +25370,6 @@ function Chat.settingsView(parent)
 		Chat.stop()
 		Chat.start()
 	end)
-	Ctl.note(parent, 82, "Chat goes through ntfy.sh, a free public relay, unless you put your own ntfy server here. Messages are public and stay there for a few hours. Tap someone's picture to block them.")
 end
 
 function Chat.open()
@@ -25858,7 +25827,6 @@ function Video.fillPicker()
 		pb.Activated:Connect(function() Video.load("https://www.youtube.com/watch?v=" .. it.id) end)
 	end
 	section(list, "Link or video ID", 30)
-	Ctl.note(list, 31, "Paste a YouTube link (it plays straight from YouTube, no converter needed), a direct .webm or .mp4 link, or a Roblox video ID. Videos are saved in " .. Video.dir .. ".")
 	Video.linkBox = Ctl.input(list, 32, "Link or video ID", "https://...", function() return Video.typed or "" end, function(x, enter)
 		Video.typed = x
 		if enter and x ~= "" then Video.load(x) end
@@ -25871,7 +25839,7 @@ function Video.fillPicker()
 	local saved = Video.scan()
 	section(list, #saved > 0 and ("Saved videos (" .. #saved .. ")") or "Saved videos", 40)
 	if #saved == 0 then
-		Ctl.note(list, 41, "Nothing saved yet. Put .webm files in " .. Video.dir .. " or play a link and it lands here.")
+		Ctl.note(list, 41, "Nothing saved yet.")
 	end
 	for i, v in ipairs(saved) do
 		local row = card(list, 42, 40 + i)

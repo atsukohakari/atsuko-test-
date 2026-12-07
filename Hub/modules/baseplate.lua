@@ -314,7 +314,6 @@ function M.build(view)
 		return c
 	end
 	ctx.section(view, "Rigs", 1)
-	Ctl.note(view, 2, "Your rig and the hats a script needs are given with -gh when a script starts.")
 	local options = { { "", "None" } }
 	for _, r in ipairs(M.RIGS) do
 		options[#options + 1] = { r.id, r.name }
@@ -344,7 +343,7 @@ function M.build(view)
 		end)
 	end)
 	ctx.section(view, "Reanimation", 10)
-	keep(Ctl.toggle(view, 11, "Permadeath", "Sends -pd before a hat reanimation so you don't keep respawning", function()
+	keep(Ctl.toggle(view, 11, "Permadeath", nil, function()
 		return S.jabPermadeath ~= false
 	end, function(v)
 		S.jabPermadeath = v == true

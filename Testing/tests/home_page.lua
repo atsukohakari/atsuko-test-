@@ -599,7 +599,7 @@ env.S.quickCmds = { "fly", "noclip", "infjump", "fullbright" }
 Home.buildQuick()
 Home.quickEdit.Activated:Fire()
 T.eq(env.lastWindow.id, "quickpick")
-T.eq(#env.lastWindow.body:GetChildren(), 6)
+T.eq(#env.lastWindow.body:GetChildren(), 5)
 Home.pickQuick()
 local picker = env.lastWindow.body
 local toggles = {}

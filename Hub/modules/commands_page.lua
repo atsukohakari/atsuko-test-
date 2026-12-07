@@ -722,7 +722,6 @@ function Module.init(ctx)
 		UI.pad(row.inner, 16, 12, 2, 12)
 		UI.list(row.inner, 6)
 		row.shim = newShim()
-		textLine(row, (type(def.desc) == "string" and def.desc ~= "") and def.desc or "No description yet.", 1, T.sub, 11)
 		if row.reason then
 			textLine(row, row.reason, 2, T.yellow, 11)
 		end

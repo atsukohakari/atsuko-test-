@@ -184,13 +184,12 @@ end
 function Mod.whoText(target)
 	if Mod.isShared(target) then
 		local users = Mod.usersOf(target)
-		local lead = target == "any" and "Every script with a gun, a sword, a shotgun or a rifle uses it as that weapon, the next time it starts: " or ("Every script with a " .. target .. " uses it, the next time it starts: ")
-		return lead .. table.concat(users, ", ") .. ". Wear the hat and the script picks it up."
+		return "Used by " .. table.concat(users, ", ") .. "."
 	end
 	if target == "script" then
-		return "Only the script you pick uses it, for the job you pick: a bullet, an aura, a part of InternalWar's titan."
+		return "Only the script you pick."
 	end
-	return "It goes on that body part on every reanimation, for every hat script, the next time you reanimate."
+	return "Goes on that body part."
 end
 
 function Mod.scriptKey(name)

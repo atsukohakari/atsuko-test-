@@ -205,7 +205,7 @@ T.eq(Ui.targetText(draftWith({ target = "shotgun" })), "Used by: every script wi
 T.eq(Ui.targetText(draftWith({ target = "rifle" })), "Used by: every script with a rifle")
 T.same(Ui.usersOf("shotgun"), { "Master Chief" }, "every script with a shotgun")
 T.same(Ui.usersOf("rifle"), { "Master Chief" }, "every script with a rifle")
-T.eq(Ui.whoText("rifle"), "Every script with a rifle uses it, the next time it starts: Master Chief. Wear the hat and the script picks it up.")
+T.eq(Ui.whoText("rifle"), "Used by Master Chief.")
 T.same(Ui.jobsOf("Master Chief"), { "rifle", "shotgun", "bullet" }, "Master Chief has a rifle, a shotgun and a bullet")
 T.eq(Ui.jobName("rifle"), "Rifle")
 T.eq(Ui.jobName("shotgun"), "Shotgun")
@@ -234,9 +234,9 @@ for _, item in ipairs(Ui.JOBS) do
 		T.ok(kind == nil or Ui.SHARED_SLOTS[kind][slot], item[1] .. " " .. slot)
 	end
 end
-T.eq(Ui.whoText("gun"), "Every script with a gun uses it, the next time it starts: AK-47, Addict, Banisher, Commander V2, Dubstep Gun, Linked Sword, Master Chief, Neptunian V Gun, Snake Banisher V3, Studio Dummy V4, The Hotline, The Sniper. Wear the hat and the script picks it up.")
-T.eq(Ui.whoText("sword"), "Every script with a sword uses it, the next time it starts: Last Star, Linked Sword, Neptunian V, Neptunian V Gun. Wear the hat and the script picks it up.")
-T.eq(Ui.whoText("rig"), "It goes on that body part on every reanimation, for every hat script, the next time you reanimate.")
+T.eq(Ui.whoText("gun"), "Used by AK-47, Addict, Banisher, Commander V2, Dubstep Gun, Linked Sword, Master Chief, Neptunian V Gun, Snake Banisher V3, Studio Dummy V4, The Hotline, The Sniper.")
+T.eq(Ui.whoText("sword"), "Used by Last Star, Linked Sword, Neptunian V, Neptunian V Gun.")
+T.eq(Ui.whoText("rig"), "Goes on that body part.")
 T.ok(string.find(Ui.whoText("script"), "Only the script you pick", 1, true) == 1)
 local gunRow, gunWhy = Ui.rowFromDraft(draftWith({ target = "gun", mesh = "55", part = "Torso", count = "3", align = "0 1 0" }), A)
 T.eq(gunWhy, nil)
@@ -709,7 +709,7 @@ do
 		{ 2, "info", "Alignment file" },
 		{ 4, "choice", "Used for" },
 		{ 5, "choice", "Weapon" },
-		{ 6, "note", "It goes on that body part on every reanimation" },
+		{ 6, "note", "Goes on that body part." },
 		{ 7, "action", "Used by: every reanimation, as a body part" },
 		{ 8, "action", "" },
 		{ 10, "choice", "Body part" },
