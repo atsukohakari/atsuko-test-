@@ -194,6 +194,12 @@ local returnAt = reAt and string.find(source, "return live", reAt, true)
 T.ok(freshAt ~= nil and returnAt ~= nil and freshAt < returnAt, "the next script to ask gets the standing body with its own hats")
 T.eq(occurrences("if not opt.compat then\n\t\tfor _, a in ipairs(alignList) do"), 1, "the preset reader only runs when the FDless way is off")
 
+T.section("lumen align: skills don't leave you floating")
+T.eq(occurrences("if shift.Magnitude > 3 or shift.Y > 0.05 then"), 1, "turning or nudging the body keeps its fall, only a teleport or a lift resets it")
+T.ok(string.find(handBody, "gravity = 196.2", 1, true) ~= nil, "the next script starts with normal gravity")
+T.ok(string.find(handBody, "hipExtra = 0", 1, true) ~= nil, "and no leftover hip height")
+T.ok(string.find(handBody, "ctl.fly = false", 1, true) ~= nil, "and not flying")
+
 T.section("lumen align: weapons while you dance")
 T.eq(occurrences("local function armsOn()"), 1, "Script Reanimate picks a gun and a sword when a dance starts")
 T.eq(occurrences("\t\t\tarmsOn()\n\t\telse\n\t\t\tarmsOff()\n"), 1, "and lets them go when it ends")

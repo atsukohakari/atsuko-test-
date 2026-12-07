@@ -143,6 +143,12 @@ function Host.deps(c, Controller)
 	function deps.fire(name, payload)
 		c.Bus.fire(name, payload)
 	end
+	function deps.beforeStart(kind, entry, fresh)
+		local hook = c.Core.beforeReanim
+		if type(hook) == "function" then
+			hook(kind, entry, fresh)
+		end
+	end
 	function deps.alive()
 		return c.HUB.alive == true
 	end

@@ -331,6 +331,13 @@ function Controller.attach(R, d)
 			ctl.alive = nil
 		end
 		local ok, why
+		if not swap and type(d.beforeStart) == "function" then
+			local fresh = registry:state() ~= "running" and not R.on()
+			local done, err = pcall(d.beforeStart, kind, e, fresh)
+			if not done then
+				d.log("warn", "before start: " .. firstLine(err))
+			end
+		end
 		if swap then
 			ok, why = registry:swap(kind, info, ctl)
 		else

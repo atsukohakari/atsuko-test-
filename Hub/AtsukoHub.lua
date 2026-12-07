@@ -12756,7 +12756,8 @@ Scripts.EMPTY = {
 function Scripts.render(i)
 	Scripts.dirty[i] = false
 	if i > #Core.VIEW_TABS then
-		if Core.buildScriptSetup then Core.buildScriptSetup() end
+		local B = i == Core.rigsTab and Core.mods.baseplate and Core.mods.baseplate.mod
+		if B then pcall(B.build, Scripts.views[i]) elseif Core.buildScriptSetup then Core.buildScriptSetup() end
 		return
 	end
 	if i == 1 then Scripts.sig = Repo.sig end
@@ -12839,6 +12840,26 @@ Scripts.onShow = function()
 		Scripts.render(Scripts.tab)
 	end
 	if Repo.state ~= "loading" and os.clock() - (Repo.lastTry or 0) > 120 then Repo.refresh(false) end
+end
+
+function Core.beforeReanim(kind, e, fresh)
+	local B = Core.mods.baseplate and Core.mods.baseplate.mod
+	if B then B.prepare(kind, e, fresh) end
+end
+function Core.mountRigs()
+	if Core.rigsTab then return end
+	local place = game.PlaceId
+	local rs = game:GetService("ReplicatedStorage")
+	if place ~= 123974602339071 and place ~= 12879563417 and not rs:FindFirstChild("01_server") then return end
+	local B = Core.loadModule("baseplate")
+	if not B or not B.detect() then return end
+	Core.SCRIPT_TABS[#Core.SCRIPT_TABS + 1] = "Rigs"
+	Core.rigsTab = #Core.SCRIPT_TABS
+	local v = newScroll(Scripts.frame, 0, false)
+	v.Name = "Rigs"
+	v.Size = UDim2.new(1, 0, 1, -66)
+	Scripts.views[Core.rigsTab] = v
+	Panel.buildTabs(Scripts, true)
 end
 
 Bus.on("repo", function() Scripts.paintReanim() end)
@@ -26502,6 +26523,9 @@ task.delay(2.2, function()
 end)
 task.delay(2.6, function()
 	if HUB.alive and not Core.Boot.safe and S.rainbowBg then Core.rainbowSync(true) end
+end)
+task.delay(2.8, function()
+	if HUB.alive and not Core.Boot.safe then pcall(Core.mountRigs) end
 end)
 task.delay(5.5, function()
 	if HUB.alive then Core.Boot.good() end

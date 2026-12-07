@@ -1416,6 +1416,29 @@ do
 	T.eq(toastWith(w, "This script runs on"), nil, "nothing needs saying when the choice already fits")
 end
 
+T.section("reanim_ctl: the hub is asked before a reanimation starts")
+do
+	local w = newWorld()
+	local seen = {}
+	w.deps.beforeStart = function(kind, e, fresh)
+		seen[#seen + 1] = kind .. ":" .. tostring(e and e.name) .. ":" .. tostring(fresh)
+	end
+	local e = w.entry("Scripts/Limb/Spin.lua", "Spin", { kindHint = "limb" })
+	w.R.start(e)
+	task.wait(4)
+	T.eq(flat(seen), "limb:Spin:true", "a fresh start, before the reanimation is up")
+end
+do
+	local w = newWorld()
+	w.deps.beforeStart = function()
+		error("boom")
+	end
+	local e = w.entry("Scripts/Limb/Spin.lua", "Spin", { kindHint = "limb" })
+	w.R.start(e)
+	task.wait(4)
+	T.eq(w.R.current(), e.path, "a broken hook doesn't stop the start")
+end
+
 T.section("reanim_ctl: a limb script can name the limb reanimation it needs")
 do
 	local w = newWorld()
