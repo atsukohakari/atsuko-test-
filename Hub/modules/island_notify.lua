@@ -1,14 +1,20 @@
 local Mod = {}
 
 Mod.MAX_W = 360
-Mod.H = 56
+Mod.H = 68
+Mod.PAD = 14
+Mod.ICON = 40
+Mod.SUM_H = 36
+Mod.SUM_ICON = 24
+Mod.SUMMARY = 0.9
+Mod.MORPH = 0.22
 Mod.KEEP = 30
 Mod.QUEUE = 20
 Mod.ERROR_MAX = 30
 Mod.BUTTON_MAX = 60
 Mod.HOLD = 0.5
-Mod.GROW = 0.32
-Mod.FOLD = 0.26
+Mod.GROW = 0.5
+Mod.FOLD = 0.3
 Mod.ICONS = { ok = "check", error = "circle-x", warn = "triangle-alert", info = "info" }
 Mod.GLYPHS = { ok = "\226\156\147", error = "!", warn = "!", info = "i" }
 
@@ -56,66 +62,102 @@ function Mod.init(ctx)
 		return (kind == "ok" and T.green) or (kind == "error" and T.red) or (kind == "warn" and T.yellow) or T.text
 	end
 
+	local BLACK = Color3.new(0, 0, 0)
+	local WHITE = Color3.fromRGB(245, 245, 247)
+	local GRAY = Color3.fromRGB(161, 161, 166)
+	local KEY = Color3.fromRGB(44, 44, 46)
+	local TX = Mod.PAD + Mod.ICON + 12
+	local SIDE = 60
+
+	local function fill(kind)
+		if kind == "info" and type(ctx.accentColor) == "function" then
+			local ok, c = pcall(ctx.accentColor)
+			if ok and c then
+				return c
+			end
+		end
+		return color(kind)
+	end
+
 	local f = UI.new("Frame", {
 		Name = "IslandNotice",
-		BackgroundColor3 = T.pillBg,
+		BackgroundColor3 = BLACK,
 		BorderSizePixel = 0,
 		Visible = false,
 		ClipsDescendants = true,
 		Active = true,
 		ZIndex = 4100,
 	}, Root)
-	local corner = UI.corner(f, 28)
+	local corner = UI.corner(f, Mod.H / 2)
 	local ring = UI.stroke(f, T.stroke, 1, 1)
 	local hit = UI.button(f, { Name = "Hit", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4101, Text = "" })
-	local mark = UI.new("Frame", { Name = "Mark", BorderSizePixel = 0, Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(10, 10), ZIndex = 4102 }, f)
-	UI.corner(mark, 18)
+	local mark = UI.new("Frame", { Name = "Mark", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(Mod.ICON, Mod.ICON), Position = UDim2.fromOffset(Mod.PAD + Mod.ICON / 2, Mod.PAD + Mod.ICON / 2), ZIndex = 4102 }, f)
+	UI.corner(mark, Mod.ICON / 2)
+	local pop = UI.new("UIScale", { Scale = 1 }, mark)
 	local icon
 	local glyph
 	if type(UI.icon) == "function" then
-		icon = UI.icon("info", 18, T.text, mark, { Name = "Icon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 4103 })
+		icon = UI.icon("info", 20, BLACK, mark, { Name = "Icon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 4103 })
 	else
-		glyph = UI.label(mark, { Name = "Glyph", Font = FONT_B, TextSize = 15, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4103 })
+		glyph = UI.label(mark, { Name = "Glyph", Font = FONT_B, TextSize = 17, TextColor3 = BLACK, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4103 })
 	end
 	local title = UI.label(f, {
 		Name = "Title",
 		Font = FONT_B,
-		TextSize = 13,
+		TextSize = 14,
+		TextColor3 = WHITE,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(56, 10),
-		Size = UDim2.new(1, -110, 0, 18),
+		Position = UDim2.fromOffset(TX, 15),
+		Size = UDim2.new(1, -(TX + SIDE), 0, 18),
 		ZIndex = 4102,
 	})
 	local body = UI.label(f, {
 		Name = "Text",
 		Font = FONT_M,
-		TextSize = 11,
-		TextColor3 = T.sub,
+		TextSize = 12,
+		TextColor3 = GRAY,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(56, 29),
-		Size = UDim2.new(1, -110, 0, 16),
+		Position = UDim2.fromOffset(TX, 35),
+		Size = UDim2.new(1, -(TX + SIDE), 0, 16),
+		ZIndex = 4102,
+	})
+	local stamp = UI.label(f, {
+		Name = "Stamp",
+		Font = FONT_M,
+		TextSize = 10,
+		TextColor3 = GRAY,
+		Text = "now",
+		TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -18, 0, 16),
+		Size = UDim2.fromOffset(40, 14),
 		ZIndex = 4102,
 	})
 	local count = UI.label(f, {
 		Name = "Count",
 		Font = FONT_B,
-		TextSize = 11,
-		BackgroundColor3 = T.card2 or T.card,
+		TextSize = 10,
+		TextColor3 = WHITE,
+		BackgroundColor3 = KEY,
 		BackgroundTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 18),
-		Size = UDim2.fromOffset(34, 20),
+		Position = UDim2.new(1, -16, 0, 34),
+		Size = UDim2.fromOffset(30, 18),
 		Visible = false,
 		ZIndex = 4102,
 	})
-	UI.corner(count, 10)
+	UI.corner(count, 9)
+	local timer = UI.new("Frame", { Name = "Timer", BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, BorderSizePixel = 0, Position = UDim2.new(0, TX, 1, -11), Size = UDim2.new(1, -(TX + 18), 0, 3), Visible = false, ZIndex = 4102 }, f)
+	UI.corner(timer, 2)
+	local left = UI.new("Frame", { Name = "Fill", BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 4103 }, timer)
+	UI.corner(left, 2)
 	local row = UI.new("Frame", { Name = "Buttons", BackgroundTransparency = 1, Visible = false, ZIndex = 4103 }, f)
-	M.frame, M.title, M.body, M.count, M.row, M.ring, M.mark, M.hit = f, title, body, count, row, ring, mark, hit
+	M.frame, M.title, M.body, M.count, M.row, M.ring, M.mark, M.hit, M.stamp, M.timer = f, title, body, count, row, ring, mark, hit, stamp, timer
 
 	local function width()
 		return math.max(200, math.min(Mod.MAX_W, (L.W or 800) - 16))
@@ -151,13 +193,13 @@ function Mod.init(ctx)
 
 	local function textH(text, w)
 		if type(Core.wrapH) == "function" then
-			local ok, h = pcall(Core.wrapH, text, 11, FONT_M, w)
+			local ok, h = pcall(Core.wrapH, text, 12, FONT_M, w)
 			if ok and type(h) == "number" then
 				return math.ceil(h)
 			end
 		end
 		local ok, v = pcall(function()
-			return TextService:GetTextSize(text, 11, FONT_M, Vector2.new(w, 10000)).Y
+			return TextService:GetTextSize(text, 12, FONT_M, Vector2.new(w, 10000)).Y
 		end)
 		if ok and type(v) == "number" then
 			return math.ceil(v)
@@ -165,35 +207,60 @@ function Mod.init(ctx)
 		return 16
 	end
 
+	local function textW(text)
+		local ok, v = pcall(function()
+			return TextService:GetTextSize(text, 14, FONT_B, Vector2.new(2000, 100)).X
+		end)
+		if ok and type(v) == "number" and v > 0 then
+			return math.ceil(v)
+		end
+		return math.ceil(#tostring(text) * 14 * 0.55)
+	end
+
+	local function stage(name, t)
+		local full = name ~= "summary"
+		local mid = Mod.SUM_H / 2
+		UI.tween(mark, t, { Position = full and UDim2.fromOffset(Mod.PAD + Mod.ICON / 2, Mod.PAD + Mod.ICON / 2) or UDim2.fromOffset(mid + 2, mid) }, Enum.EasingStyle.Quint)
+		UI.tween(pop, t, { Scale = full and 1 or Mod.SUM_ICON / Mod.ICON }, Enum.EasingStyle.Quint)
+		UI.tween(title, t, { Position = full and UDim2.fromOffset(TX, 15) or UDim2.fromOffset(Mod.SUM_H + 6, (Mod.SUM_H - 18) / 2) }, Enum.EasingStyle.Quint)
+		UI.tween(body, full and 0 or math.min(t, 0.12), { TextTransparency = full and body.TextTransparency or 1 })
+		stamp.Visible = full
+		if not full then
+			count.Visible = false
+			timer.Visible = false
+		end
+	end
+
 	local function updateCount()
 		local n = #M.queue
 		count.Visible = n > 0 and M.cur ~= nil and not M.cur.expanded
 		count.Text = "+" .. n
-		title.Size = UDim2.new(1, count.Visible and -110 or -70, 0, 18)
-		body.Size = UDim2.new(1, count.Visible and -110 or -70, 0, (M.cur and M.cur.expanded) and body.Size.Y.Offset or 16)
 	end
 
 	local function paint(item)
-		local c = color(item.kind)
+		local c = fill(item.kind)
+		local ink = item.kind == "error" and WHITE or BLACK
 		mark.BackgroundColor3 = c
-		mark.BackgroundTransparency = 0.82
+		mark.BackgroundTransparency = 0
 		if icon then
 			if type(UI.setIcon) == "function" then
 				pcall(UI.setIcon, icon, Mod.ICONS[item.kind])
 			end
-			icon.ImageColor3 = c
+			icon.ImageColor3 = ink
 		elseif glyph then
 			glyph.Text = Mod.GLYPHS[item.kind]
-			glyph.TextColor3 = c
+			glyph.TextColor3 = ink
 		end
-		ring.Color = item.kind == "error" and c or T.stroke
+		ring.Color = item.kind == "error" and color(item.kind) or T.stroke
 		ring.Transparency = item.kind == "error" and 0.25 or 1
-		local tc = T.text
-		f.BackgroundColor3 = (typeof(tc) == "Color3" and (tc.R * 0.299 + tc.G * 0.587 + tc.B * 0.114) > 0.5) and Color3.new(0, 0, 0) or T.pillBg
+		f.BackgroundColor3 = BLACK
 		title.Text = item.title ~= "" and item.title or "Atsuko Hub"
 		body.Text = item.rich and item.text or item.plain
 		body.RichText = item.rich == true
 		body.TextTruncate = Enum.TextTruncate.AtEnd
+		body.Size = UDim2.new(1, -(TX + SIDE), 0, 16)
+		title.Size = UDim2.new(1, -(TX + SIDE), 0, 18)
+		stamp.Text = "now"
 	end
 
 	local made = {}
@@ -216,6 +283,13 @@ function Mod.init(ctx)
 		item.seq = (item.seq or 0) + 1
 		local my = item.seq
 		item.untilAt = now() + seconds
+		local timed = not item.expanded and not item.buttons and item.kind ~= "error" and S.animations ~= false
+		timer.Visible = timed
+		if timed then
+			left.BackgroundColor3 = fill(item.kind)
+			left.Size = UDim2.fromScale(1, 1)
+			UI.tween(left, seconds, { Size = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Linear)
+		end
 		task.delay(seconds, function()
 			if M.alive and M.cur == item and item.seq == my then
 				finish(item)
@@ -235,16 +309,26 @@ function Mod.init(ctx)
 
 	local function show(item)
 		M.cur = item
+		M.seq += 1
 		item.expanded = false
 		clearButtons()
-		paint(item)
 		local w = width()
 		local cx, edge, down, px, _, pw, ph = anchor(w)
 		f.AnchorPoint = Vector2.new(0.5, down and 0 or 1)
-		f.Position = UDim2.fromOffset(px + pw / 2, edge)
-		f.Size = UDim2.fromOffset(pw, ph)
-		corner.CornerRadius = UDim.new(0, math.floor(ph / 2))
-		f.Visible = true
+		local morph = f.Visible
+		if not morph then
+			f.Position = UDim2.fromOffset(px + pw / 2, edge)
+			f.Size = UDim2.fromOffset(pw, ph)
+			corner.CornerRadius = UDim.new(0, math.floor(ph / 2))
+			f.Visible = true
+		end
+		paint(item)
+		stage("full", morph and Mod.MORPH or 0)
+		title.TextTransparency, body.TextTransparency = 1, 1
+		UI.tween(title, Mod.MORPH, { TextTransparency = 0 })
+		UI.tween(body, Mod.MORPH + 0.08, { TextTransparency = 0 })
+		pop.Scale = 0.35
+		UI.tween(pop, Mod.GROW, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		updateCount()
 		UI.tween(f, Mod.GROW, { Position = UDim2.fromOffset(cx, edge), Size = UDim2.fromOffset(w, Mod.H) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		UI.tween(corner, Mod.GROW, { CornerRadius = UDim.new(0, Mod.H / 2) })
@@ -266,16 +350,13 @@ function Mod.init(ctx)
 		end
 	end
 
-	finish = function(item)
-		if not M.alive or M.cur ~= item then
+	local function fold(mySeq)
+		if not M.alive or M.seq ~= mySeq then
 			return
 		end
-		item.seq = (item.seq or 0) + 1
-		item.done = true
-		M.cur = nil
-		M.seq += 1
-		local mySeq = M.seq
 		local _, edge, _, px, _, pw, ph = anchor(width())
+		UI.tween(title, Mod.FOLD * 0.6, { TextTransparency = 1 })
+		UI.tween(pop, Mod.FOLD, { Scale = 0.3 }, Enum.EasingStyle.Quint)
 		local tw = UI.tween(f, Mod.FOLD, { Position = UDim2.fromOffset(px + pw / 2, edge), Size = UDim2.fromOffset(pw, ph) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		UI.tween(corner, Mod.FOLD, { CornerRadius = UDim.new(0, math.floor(ph / 2)) })
 		UI.done(tw, function()
@@ -290,23 +371,52 @@ function Mod.init(ctx)
 		end)
 	end
 
+	finish = function(item)
+		if not M.alive or M.cur ~= item then
+			return
+		end
+		item.seq = (item.seq or 0) + 1
+		item.done = true
+		M.cur = nil
+		M.seq += 1
+		local mySeq = M.seq
+		timer.Visible = false
+		if #M.queue > 0 then
+			nextOne()
+			return
+		end
+		clearButtons()
+		body.TextTruncate = Enum.TextTruncate.AtEnd
+		local w = math.min(width(), Mod.SUM_H + 6 + textW(title.Text) + 20)
+		local cx, edge = anchor(w)
+		stage("summary", Mod.FOLD)
+		local tw = UI.tween(f, Mod.FOLD, { Position = UDim2.fromOffset(cx, edge), Size = UDim2.fromOffset(w, Mod.SUM_H) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		UI.tween(corner, Mod.FOLD, { CornerRadius = UDim.new(0, Mod.SUM_H / 2) })
+		UI.done(tw, function()
+			task.delay(Mod.SUMMARY, function()
+				fold(mySeq)
+			end)
+		end)
+	end
+
 	local function expand(item)
 		if item.expanded then
 			return
 		end
 		item.expanded = true
+		timer.Visible = false
 		local w = width()
-		local inner = w - 70
+		local inner = w - TX - 18
 		local th = math.min(260, math.max(16, textH(item.plain, inner)))
-		body.Size = UDim2.new(1, -70, 0, th)
+		body.Size = UDim2.new(1, -(TX + 18), 0, th)
 		body.TextTruncate = Enum.TextTruncate.None
-		title.Size = UDim2.new(1, -70, 0, 18)
+		title.Size = UDim2.new(1, -(TX + SIDE), 0, 18)
 		count.Visible = false
-		local h = 29 + th + 14
+		local h = math.max(Mod.H, 35 + th + Mod.PAD)
 		if item.buttons then
 			clearButtons()
-			row.Position = UDim2.fromOffset(12, h)
-			row.Size = UDim2.new(1, -24, 0, 40)
+			row.Position = UDim2.fromOffset(Mod.PAD, h)
+			row.Size = UDim2.new(1, -Mod.PAD * 2, 0, 40)
 			local n = #item.buttons
 			for i, b in ipairs(item.buttons) do
 				local primary = i == n
@@ -315,14 +425,14 @@ function Mod.init(ctx)
 					Text = tostring(b.text),
 					Font = primary and FONT_B or FONT_M,
 					TextSize = 13,
-					TextColor3 = primary and T.ink or T.text,
-					BackgroundColor3 = primary and color("info") or (T.card2 or T.card),
+					TextColor3 = primary and BLACK or WHITE,
+					BackgroundColor3 = primary and fill("info") or KEY,
 					AutoButtonColor = true,
-					Size = UDim2.new(1 / n, i < n and -4 or 0, 1, 0),
-					Position = UDim2.new((i - 1) / n, i > 1 and 4 or 0, 0, 0),
+					Size = UDim2.new(1 / n, i < n and -5 or 0, 1, 0),
+					Position = UDim2.new((i - 1) / n, i > 1 and 5 or 0, 0, 0),
 					ZIndex = 4104,
 				})
-				UI.corner(btn, 8)
+				UI.corner(btn, 20)
 				made[#made + 1] = btn
 				track(btn.Activated:Connect(function()
 					if M.cur ~= item then
@@ -335,11 +445,11 @@ function Mod.init(ctx)
 				end))
 			end
 			row.Visible = true
-			h += 40 + 12
+			h += 40 + Mod.PAD
 		end
 		local cx, edge = anchor(w)
-		UI.tween(f, 0.3, { Position = UDim2.fromOffset(cx, edge), Size = UDim2.fromOffset(w, h) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		UI.tween(corner, 0.3, { CornerRadius = UDim.new(0, 22) })
+		UI.tween(f, 0.42, { Position = UDim2.fromOffset(cx, edge), Size = UDim2.fromOffset(w, h) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		UI.tween(corner, 0.3, { CornerRadius = UDim.new(0, 30) })
 		if item.kind ~= "error" and not item.buttons then
 			arm(item, math.max(item.dur, 6 + #item.plain / 30))
 		end
@@ -422,7 +532,7 @@ function Mod.init(ctx)
 			base = okT and tonumber(td) or nil
 		end
 		base = math.clamp(base or 3.2, 1.5, 12)
-		local long = textH(plain, width() - 110) > 18
+		local long = textH(plain, width() - Mod.PAD - Mod.ICON - 72) > 18
 		local item = {
 			title = t,
 			text = text,
@@ -548,7 +658,7 @@ function Mod.frame()
 end
 
 function Mod.parts()
-	return { frame = M.frame, title = M.title, body = M.body, count = M.count, row = M.row, ring = M.ring, mark = M.mark, hit = M.hit, buttons = M.made and M.made() or {} }
+	return { frame = M.frame, title = M.title, body = M.body, count = M.count, row = M.row, ring = M.ring, mark = M.mark, hit = M.hit, stamp = M.stamp, timer = M.timer, buttons = M.made and M.made() or {} }
 end
 
 function Mod.alive()

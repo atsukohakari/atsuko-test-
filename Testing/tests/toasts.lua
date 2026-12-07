@@ -224,6 +224,7 @@ for _, d in ipairs(hub.Root:GetDescendants()) do
 end
 local where = cards["Where they show up"]
 T.ok(where ~= nil, "Settings > General has where they show up")
+T.eq(where and where.Visible, S.notifications ~= false and S.notifyStyle == "classic", "it only shows for classic notifications")
 local names = {}
 local grid = where and where:FindFirstChild("Spots")
 for _, c in ipairs(grid and grid:GetChildren() or {}) do

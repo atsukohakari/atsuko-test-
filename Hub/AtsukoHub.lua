@@ -702,7 +702,8 @@ local DEFAULTS = {
 	chatBlocked = {},
 	chatRelay = "https://ntfy.sh",
 	relayUrl = "",
-	barClock = false,
+	barClock = true,
+	clockOn = true,
 	clock24 = false,
 	sfxVolume = 0.5,
 	loginLast = "",
@@ -1032,6 +1033,7 @@ function Core.loadSettings()
 	if type(data) == "table" then
 		if data.lastVersion == nil then data.lastVersion = "1.0.0" end
 		if data.prefix == nil then Core.legacyPrefix = data end
+		if data.clockOn == nil then data.barClock = true end
 		for k, v in pairs(data) do
 			local d = DEFAULTS[k]
 			if d ~= nil then
@@ -19901,13 +19903,16 @@ do
 	reg(Ctl.toggle(v, 16, "Show the time", nil, function() return S.barClock end, function(x)
 		S.barClock = x
 		saveSettings()
+		Core.refreshBar()
 	end))
 	reg(Ctl.toggle(v, 17, "24-hour time", nil, function() return S.clock24 end, function(x)
 		S.clock24 = x
+		Core.refreshBar()
 		saveSettings()
 	end))
 
 	section(v, "Notifications", 18)
+	local where
 	reg(Ctl.choice(v, 19, "Notifications", { { "island", "Island" }, { "classic", "Classic" }, { "off", "Off" } }, function()
 		if not S.notifications then return "off" end
 		return S.notifyStyle
@@ -19919,6 +19924,7 @@ do
 			S.notifyStyle = x
 		end
 		saveSettings()
+		if where then where.render(false) end
 		if x ~= "off" then notify("Notifications", x == "island" and "They show up in the island now" or "They show up in the corner now", "info") end
 	end))
 	Ctl.action(v, 22, "Recent notifications", "bell", false, function()
@@ -19933,13 +19939,19 @@ do
 			notify("Like this", "Stays for " .. x .. " seconds", "info")
 		end
 	end, function(x) return x .. "s" end, true))
-	reg(Ctl.spot(v, 21, "Where they show up", Core.TOAST_SPOTS, function() return S.toastPos end, function(x)
+	where = reg(Ctl.spot(v, 21, "Where they show up", Core.TOAST_SPOTS, function() return S.toastPos end, function(x)
 		S.toastPos = x
 		saveSettings()
 		Toast.moveTo(function()
 			notify("Notifications", "They show up here now", "info")
 		end)
 	end))
+	local drawWhere = where.render
+	where.render = function(anim)
+		where.row.Visible = S.notifications and S.notifyStyle == "classic"
+		drawWhere(anim)
+	end
+	where.render(false)
 
 	section(v, "Sounds", 23)
 	do
@@ -24024,7 +24036,7 @@ function Core.barInfo(song, playing, art)
 		if ok and type(p) == "table" then reanim = p.name end
 	end
 	local aiko = Core.Aiko and Core.Aiko.barState and Core.Aiko.barState() or nil
-	return { song = song, playing = playing, art = art, clock = Util.shortTime(S.clock24), scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
+	return { song = song, playing = playing, art = art, clock = S.barClock and Util.shortTime(S.clock24) or "", scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
 end
 
 function Core.refreshBar()

@@ -103,6 +103,20 @@ function Vector2.new(x, y)
 	return setmetatable({ X = x or 0, Y = y or 0 }, Vector2)
 end
 
+local Color3 = {}
+Color3.__index = Color3
+Color3.__eq = function(a, b)
+	return a.R == b.R and a.G == b.G and a.B == b.B
+end
+
+function Color3.new(r, g, b)
+	return setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, Color3)
+end
+
+function Color3.fromRGB(r, g, b)
+	return Color3.new((r or 0) / 255, (g or 0) / 255, (b or 0) / 255)
+end
+
 local function enumTable()
 	return setmetatable({}, {
 		__index = function(t, k)
@@ -129,6 +143,7 @@ function Mock.install(opts)
 	_G.UDim2 = UDim2
 	_G.UDim = UDim
 	_G.Vector2 = Vector2
+	_G.Color3 = Color3
 	_G.Enum = enumTable()
 	_G.TweenInfo = {
 		new = function(...)
