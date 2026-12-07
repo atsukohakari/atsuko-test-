@@ -734,6 +734,7 @@ local DEFAULTS = {
 	editorLock = false,
 	editorPopped = false,
 	reanimSel = "",
+	reanimKind = "hat",
 	hatReanim = "",
 	reanimLimb = "gelatek",
 	reanimOpts = {},
@@ -797,7 +798,7 @@ end
 
 Core.REANIM_PICKS = {
 	hatReanim = { default = "", ids = { atsuko = true, fdless = true } },
-	reanimLimb = { default = "gelatek", ids = { gelatek = true, uhhhhhh = true } },
+	reanimLimb = { default = "gelatek", ids = { gelatek = true } },
 }
 function Core.cleanReanim(s)
 	for key, pick in pairs(Core.REANIM_PICKS) do
@@ -990,6 +991,7 @@ function Core.normalizeSettings()
 	end
 	S.moved = moved
 	if type(S.reanimSel) ~= "string" then S.reanimSel = "" end
+	if S.reanimKind ~= "limb" then S.reanimKind = "hat" end
 	Core.cleanReanim(S)
 	local saved = {}
 	for _, it in ipairs(S.sbSaved) do
@@ -4533,6 +4535,24 @@ function Core.entryKind(e)
 	return "hat", "default"
 end
 
+function Core.limbReady(e)
+	if type(e) ~= "table" then return false end
+	if Core.entryKind(e) == "limb" then return true end
+	local list = type(e.reanim) == "table" and e.reanim or nil
+	if not list or #list == 0 then return true end
+	for _, id in ipairs(list) do
+		if id == "atsuko" or id == "gelatek" then return true end
+	end
+	return false
+end
+
+function Core.runKind(e)
+	local kind = Core.entryKind(e)
+	if kind == "limb" then return "limb" end
+	if S.reanimKind == "limb" and Core.limbReady(e) then return "limb" end
+	return "hat"
+end
+
 function Core.entryCredit(e)
 	local list = type(e.credit) == "table" and e.credit or nil
 	if not list or #list == 0 then return nil end
@@ -4558,7 +4578,7 @@ function Core.scriptPlan(tab, query)
 		local want = tab == 1 and "hat" or "limb"
 		local flat = {}
 		for _, e in ipairs(list) do
-			if Core.entryKind(e) == want then
+			if Core.entryKind(e) == want or (want == "limb" and Core.limbReady(e)) then
 				any = true
 				if Core.scriptMatch(e, q) then flat[#flat + 1] = e end
 			end
@@ -11307,7 +11327,7 @@ function Core.bootReanim(force)
 		if not HUB.alive then return end
 		if ok then
 			Core.reanimHost = host
-			Log.add("ok", "Hub", "reanimation: " .. tostring(why) .. " of 4 ready")
+			Log.add("ok", "Hub", "reanimation: " .. tostring(why) .. " ready")
 		else
 			R.loadError = Util.firstLine(tostring(why or "it did not load"))
 			Log.add("error", "Hub", "reanimation: " .. R.loadError)
@@ -11383,7 +11403,7 @@ GENV.AtsukoHubRejoin = function()
 end
 
 local Scripts = newPage({ id = "scripts", title = "Main Scripts", icon = "person-standing", tabs = Core.SCRIPT_TABS, viewY = 40 })
-Scripts.locked = { [2] = "Currently disabled for now, trying to add new methods.." }
+Scripts.locked = {}
 Scripts.viewYs = { [5] = 0 }
 Scripts.head = function()
 	local n = #Repo.shown()
@@ -11518,8 +11538,14 @@ function Core.scriptRow(sf, e, order, viewIndex)
 		if S.reanimSel ~= e.path then UI.tween(row, 0.15, { BackgroundTransparency = on and 0.5 or 1 }) end
 	end)
 	row.Activated:Connect(function()
-		if S.reanimSel == e.path then
+		local kind = (viewIndex == 1 and "hat") or (viewIndex == 2 and "limb") or S.reanimKind
+		local changed = S.reanimKind ~= kind
+		S.reanimKind = kind
+		if S.reanimSel == e.path and not changed then
 			Detail.open(e)
+		elseif S.reanimSel == e.path then
+			saveSettings()
+			Bus.fire("reanim")
 		else
 			Core.Reanim.select(e.path)
 		end
@@ -12041,8 +12067,9 @@ function Scripts.paintReanim()
 		t.Text, t.TextColor3 = "* Reanimate *", T.ink
 		UI.tween(b, 0.2, { BackgroundColor3 = acc, BackgroundTransparency = (sel or pick) and 0 or 0.55 })
 		st.Transparency = 1
-		local ask = sel and R.needsPick and R.needsPick(Core.entryKind(sel), sel)
-		Scripts.rSub.Text = sel and ("Selected: " .. sel.name .. (ask and "  ·  pick a reanimation first" or "")) or (pick and ("No script picked, so " .. pick.name .. " on its own") or "Pick a script, then Reanimate")
+		local ask = sel and R.needsPick and R.needsPick(Core.runKind(sel), sel)
+		local limb = sel and Core.runKind(sel) == "limb"
+		Scripts.rSub.Text = sel and ("Selected: " .. sel.name .. (limb and "  ·  limb" or "") .. (ask and "  ·  pick a reanimation first" or "")) or (pick and ("No script picked, so " .. pick.name .. " on its own") or "Pick a script, then Reanimate")
 	end
 end
 
@@ -12719,7 +12746,7 @@ end
 
 Scripts.EMPTY = {
 	nohat = { "file-code", "No hat scripts yet", "Drop one in Scripts/Hat/ and it shows up here" },
-	nolimb = { "folder", "No limb scripts yet", "Drop one in Scripts/Limb/ and it shows up here" },
+	nolimb = { "folder", "No limb scripts yet", "Scripts that work on limbs show up here" },
 	nofavorites = { "heart", "No favorites yet", "Open a script and tap the heart to pin it here" },
 	norecent = { "clock", "Nothing here yet", "Scripts you run show up here" },
 	search = { "search", "Nothing matches", "Try another name" },

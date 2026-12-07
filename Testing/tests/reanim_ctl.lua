@@ -75,7 +75,6 @@ local function newWorld(opts)
 	w.atsuko = fakeProvider("atsuko", "hat")
 	w.fdless = fakeProvider("fdless", "hat")
 	w.gelatek = fakeProvider("gelatek", "limb", { stopWarning = "Stopping respawns you. Continue?" })
-	w.uhhhhhh = fakeProvider("uhhhhhh", "limb")
 	w.hatOf = function(path)
 		local p = w.reg:activeProvider()
 		return p
@@ -108,7 +107,6 @@ local function newWorld(opts)
 	w.reg:register(w.atsuko)
 	w.reg:register(w.fdless)
 	w.reg:register(w.gelatek)
-	w.reg:register(w.uhhhhhh)
 	local deps = {
 		S = w.S,
 		save = function()
@@ -513,7 +511,7 @@ do
 	task.wait(3)
 	T.eq(w.R.provider().id, "fdless", "entries that are not ids are skipped")
 end
-for index, reanim in ipairs({ {}, { "gelatek" }, { "uhhhhhh", "nothing" }, "fdless", 7 }) do
+for index, reanim in ipairs({ {}, { "gelatek" }, { "gone", "nothing" }, "fdless", 7 }) do
 	local w = newWorld()
 	w.S.hatReanim = "atsuko"
 	local e = w.entry("Scripts/Main/Plain" .. index .. ".lua", "Plain" .. index, { reanim = reanim })
@@ -829,7 +827,7 @@ end
 T.section("reanim_ctl: a provider with no warning is stopped at once")
 do
 	local w = newWorld()
-	w.S.reanimLimb = "uhhhhhh"
+	w.gelatek.stopWarning = nil
 	w.R.startSolo("limb")
 	task.wait(3)
 	w.R.stop()
@@ -1066,15 +1064,15 @@ do
 	local b, seen = bootFixtures()
 	local ok, loaded = Controller.boot(R, b)
 	T.eq(ok, true)
-	T.eq(loaded, 4)
+	T.eq(loaded, 3)
 	T.ok(R.reg ~= nil)
 	T.eq(R.loadError, nil)
 	T.eq(seen[1], "load @Reanimation/providers/registry")
 	T.eq(seen[2], "load @Reanimation/providers/atsuko with ctx")
 	T.eq(seen[3], "load @Reanimation/providers/fdless with ctx")
 	T.eq(seen[4], "load @Reanimation/providers/gelatek with ctx")
-	T.eq(seen[5], "load @Reanimation/providers/uhhhhhh with ctx")
-	T.eq(#R.reg:list(), 4)
+	T.eq(seen[5], nil, "gelatek is the only limb reanimation")
+	T.eq(#R.reg:list(), 3)
 	T.eq(#R.reg:slots("hat"), 2)
 	T.eq(type(R.reg.confirm), "function", "the question hook is installed")
 end
@@ -1084,19 +1082,19 @@ do
 	local w = newWorld()
 	local R = {}
 	Controller.attach(R, w.deps)
-	local b = bootFixtures({ fail = { ["@Reanimation/providers/uhhhhhh"] = "couldn't download it\nmore" }, broken = { fdless = true } })
+	local b = bootFixtures({ fail = { ["@Reanimation/providers/gelatek"] = "couldn't download it\nmore" }, broken = { fdless = true } })
 	local ok, loaded = Controller.boot(R, b)
 	T.eq(ok, true)
-	T.eq(loaded, 2, "atsuko and gelatek loaded")
+	T.eq(loaded, 1, "atsuko loaded")
 	local slots = R.reg:slots()
 	T.eq(slots[2].id, "fdless")
 	T.eq(slots[2].failed ~= nil, true, "the invalid provider is marked failed")
 	T.ok(string.find(slots[2].failed, "start must be a function", 1, true), slots[2].failed)
-	T.eq(slots[4].failed, "couldn't download it", "the missing one says why, on one line")
-	T.eq(R.reg:slots("limb")[2].provider, nil)
-	local selOk, selWhy = R.reg:select("limb", "uhhhhhh")
+	T.eq(slots[3].failed, "couldn't download it", "the missing one says why, on one line")
+	T.eq(R.reg:slots("limb")[1].provider, nil)
+	local selOk, selWhy = R.reg:select("limb", "gelatek")
 	T.eq(selOk, false)
-	T.ok(string.find(selWhy, "couldn't load Uhhhhhh", 1, true))
+	T.ok(string.find(selWhy, "couldn't load Gelatek", 1, true))
 end
 
 T.section("reanim_ctl: boot reports a missing registry")
@@ -1393,10 +1391,10 @@ T.section("reanim_ctl: a limb script starts the limb reanimation first, then run
 do
 	local w = newWorld()
 	local order = {}
-	local startGelatek = w.gelatek.start
-	w.gelatek.start = function(run)
+	local prepGelatek = w.gelatek.prepare
+	w.gelatek.prepare = function(entry, run)
 		order[#order + 1] = "limb start"
-		local ok, why = startGelatek(run)
+		local ok, why = prepGelatek(entry, run)
 		order[#order + 1] = "limb running"
 		return ok, why
 	end
@@ -1413,40 +1411,28 @@ do
 	T.eq(w.R.current(), e.path)
 	T.eq(flat(w.atsuko.calls), "", "the hat reanimation is not touched")
 	T.eq(flat(w.fdless.calls), "")
-	T.eq(flat(w.gelatek.calls), "start")
+	T.eq(flat(w.gelatek.calls), "prepare:Spin", "the script gets the limb rig first")
 	T.eq(w.reg:state(), "running")
 	T.eq(toastWith(w, "This script runs on"), nil, "nothing needs saying when the choice already fits")
-end
-do
-	local w = newWorld()
-	w.S.reanimLimb = "uhhhhhh"
-	local e = w.entry("Scripts/Limb/Spin.lua", "Spin", { kindHint = "limb" })
-	w.R.start(e)
-	task.wait(4)
-	T.eq(w.R.provider().id, "uhhhhhh", "the chosen limb reanimation is used")
-	T.eq(flat(w.gelatek.calls), "")
-	T.eq(w.R.current(), e.path)
 end
 
 T.section("reanim_ctl: a limb script can name the limb reanimation it needs")
 do
 	local w = newWorld()
 	w.S.reanimLimb = "gelatek"
-	local e = w.entry("Scripts/Limb/OnlyUhhhhhh.lua", "Only Uhhhhhh", { kindHint = "limb", reanim = { "uhhhhhh" } })
+	local e = w.entry("Scripts/Limb/OnlyGelatek.lua", "Only Gelatek", { kindHint = "limb", reanim = { "gelatek" } })
 	w.R.start(e)
 	task.wait(4)
-	T.eq(w.R.provider().id, "uhhhhhh")
+	T.eq(w.R.provider().id, "gelatek")
 	T.eq(w.S.reanimLimb, "gelatek", "the choice itself is not changed")
-	T.ok(toastWith(w, "Only Uhhhhhh|This script runs on " .. w.uhhhhhh.name .. "|info") ~= nil, flat(w.toasts))
-	T.eq(flat(w.gelatek.calls), "")
+	T.eq(toastWith(w, "This script runs on"), nil, "nothing needs saying when the choice already fits")
 end
 do
 	local w = newWorld()
-	w.S.reanimLimb = "uhhhhhh"
-	local e = w.entry("Scripts/Limb/Either.lua", "Either", { kindHint = "limb", reanim = { "gelatek", "uhhhhhh" } })
+	local e = w.entry("Scripts/Limb/Old.lua", "Old", { kindHint = "limb", reanim = { "uhhhhhh" } })
 	w.R.start(e)
 	task.wait(4)
-	T.eq(w.R.provider().id, "uhhhhhh", "a script that takes either follows the choice")
+	T.eq(w.R.provider().id, "gelatek", "a limb reanimation that is gone is ignored")
 	T.eq(toastWith(w, "This script runs on"), nil)
 end
 do

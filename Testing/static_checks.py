@@ -11,7 +11,7 @@ ROOT = os.path.dirname(HERE)
 LIMIT_LINES = 26602
 TEXT_EXT = (".lua", ".md", ".json", ".txt", ".py", ".patch")
 EMOJI = re.compile("[%s-%s%s-%s%s]" % tuple(chr(code) for code in (0x1F300, 0x1FAFF, 0x2600, 0x27BF, 0xFE0F)))
-FOUR = ["atsuko", "fdless", "gelatek", "uhhhhhh"]
+THREE = ["atsuko", "fdless", "gelatek"]
 TEXT_STARS = (chr(0x2605), chr(0x2606))
 
 
@@ -119,7 +119,7 @@ def rule_providers():
     text = read("Reanimation/providers/registry.lua")
     found = re.search(r"Registry\.IDS = \{([^}]*)\}", text)
     ids = re.findall(r'"([a-z]+)"', found.group(1)) if found else []
-    if ids != FOUR:
+    if ids != THREE:
         hits.append("registry ids are %s" % ids)
     for rel in files(TEXT_EXT):
         if rel.startswith("Testing/"):
@@ -127,8 +127,6 @@ def rule_providers():
         body = read(rel)
         if re.search("uhhhhhh_hat|uhhhhhh_limb", body):
             hits.append(rel + " names uhhhhhh_hat or uhhhhhh_limb")
-        if "Hats Reanimator" in body and rel != "Reanimation/Limb/Uhhhhhh.lua":
-            hits.append(rel + " has the string Hats Reanimator")
     return hits
 
 
@@ -433,7 +431,7 @@ RULES = [
     ("AtsukoHub.lua is under %d lines" % LIMIT_LINES, rule_lines),
     ("every module file ends with a return", rule_modules),
     ("Scripts/manifest.json is valid and every path exists", rule_manifest),
-    ("the registry has exactly the four providers", rule_providers),
+    ("the registry has exactly the three providers", rule_providers),
     ("Core.HIDDEN_TOP hides reanimation", rule_hidden_top),
     ("no new comments (check_no_comments)", rule_comments),
     ("SendNotification appears only in Hub/modules/notify_router.lua", rule_notices),

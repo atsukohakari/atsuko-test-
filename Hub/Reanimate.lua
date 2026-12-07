@@ -6,7 +6,7 @@ local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local env = (typeof(getgenv) == "function" and getgenv()) or _G
-local VERSION = 10
+local VERSION = 11
 local prior = env.LumenReanim
 if type(prior) == "table" and type(prior.reanimate) == "function" and (tonumber(prior.version) or 1) >= VERSION then
 	return prior
@@ -242,7 +242,7 @@ local FD_ORDER = {"Neck", "RootJoint", "Right Shoulder", "Left Shoulder", "Right
 local function reanimate(settings)
 	settings = type(settings) == "table" and settings or {}
 	if live then
-		if (live.compat == true) == (settings.compat == true) then
+		if (live.compat == true) == (settings.compat == true) and (live.limb == true) == (type(settings.limb) == "table") then
 			if fresh then
 				fresh = false
 				if type(live.handoff) == "function" then
@@ -284,8 +284,9 @@ local function reanimate(settings)
 		ctrltp = settings.ctrltp ~= false,
 		simrad = settings.simrad ~= false,
 		touch = settings.touch == true,
+		limb = type(settings.limb) == "table" and settings.limb or nil,
 	}
-	local alignList = mergeAligns(env.AtsukoAligns, settings.aligns)
+	local alignList = mergeAligns(env.AtsukoAligns, settings.aligns or (opt.limb and env.AtsukoScriptAligns) or nil)
 
 	local active = true
 	local jumpQueued = false
@@ -1079,6 +1080,32 @@ local function reanimate(settings)
 		if opt.hideHealthGui and healthWas ~= nil then
 			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
 		end
+		if opt.limb then
+			focusRig()
+			task.defer(focusRig)
+			task.spawn(function()
+				local deadline = clock() + opt.appearanceWait
+				while active and char.Parent and clock() < deadline and not (lp:HasAppearanceLoaded() and char:FindFirstChild("HumanoidRootPart")) do
+					RunService.Heartbeat:Wait()
+				end
+				if not (active and char.Parent and type(opt.limb.attach) == "function") then
+					return
+				end
+				local ok, err = pcall(opt.limb.attach, char, {
+					rig = rig,
+					hats = function(list)
+						if active and type(list) == "table" then
+							assignHandles(list)
+						end
+					end,
+				})
+				if not ok then
+					warn(err)
+				end
+				settle()
+			end)
+			return
+		end
 		for _, d in ipairs(char:GetDescendants()) do
 			muteScript(d)
 		end
@@ -1706,7 +1733,8 @@ local function reanimate(settings)
 			root.Anchored = true
 		end
 		local was = root.CFrame
-		if (was.Position - kinPos).Magnitude > 0.01 or (was.LookVector - kinCF.LookVector).Magnitude > 0.001 then
+		local shift = was.Position - kinPos
+		if shift.Magnitude > 0.01 or (was.LookVector - kinCF.LookVector).Magnitude > 0.001 then
 			local look = was.LookVector * XZ
 			if look.Magnitude < 0.001 then
 				look = kinCF.LookVector * XZ
@@ -1716,8 +1744,10 @@ local function reanimate(settings)
 			end
 			kinPos = was.Position
 			kinCF = CFrame.lookAt(kinPos, kinPos + look.Unit)
-			yVel = 0
-			ctl.vel = ZERO
+			if shift.Magnitude > 3 or shift.Y > 0.05 then
+				yVel = 0
+				ctl.vel = ZERO
+			end
 		end
 
 		local pos = kinPos
@@ -1980,6 +2010,9 @@ local function reanimate(settings)
 		end
 		if healthWas ~= nil then
 			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, healthWas)
+		end
+		if opt.limb and type(opt.limb.detach) == "function" then
+			pcall(opt.limb.detach)
 		end
 		local real = lp.Character
 		if not (real and real.Parent) and lastReal and lastReal.Parent then
@@ -2491,6 +2524,22 @@ local function reanimate(settings)
 		table.clear(modes)
 		defaultMode = {}
 		currentKey = nil
+		gravity = 196.2
+		hipExtra = 0
+		yVel = 0
+		table.clear(ctl.frozen)
+		ctl.still = false
+		ctl.fly = false
+		ctl.inf = false
+		ctl.vel = ZERO
+		ctl.lift = 0
+		pcall(function()
+			hum.WalkSpeed = 16
+			hum.JumpPower = 50
+		end)
+		if fdc then
+			fdc.blocker = nil
+		end
 		if not fdc then
 			return
 		end
@@ -2509,6 +2558,7 @@ local function reanimate(settings)
 
 	live = {
 		compat = fdc ~= nil,
+		limb = opt.limb ~= nil,
 		handoff = handoff,
 		fd = api,
 		moveRoot = moveRoot,

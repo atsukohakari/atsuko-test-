@@ -1,585 +1,761 @@
---- a/Reanimation.lua.txt
+--- a/Main.lua
 +++ b/Reanimation/Limb/Gelatek.lua
-@@ -1,5 +1,3 @@
+@@ -1,6 +1,4 @@
 -
--
- if not getgenv().Settings.AllowNetBypass then getgenv().Settings.AllowNetBypass = true end
- spawn(function()
- 	while getgenv().Settings.AllowNetBypass == true do
-@@ -25,12 +23,30 @@
-  Thanks to poncho for small help!
- ]])
+ local Global = (getgenv and getgenv()) or shared
+--- [[ Services ]] --
+ local Speed = tick()
+ local Players = game:FindFirstChildOfClass("Players")
+ local UserInputService = game:FindFirstChildOfClass("UserInputService")
+@@ -11,70 +9,66 @@
+ local Player = Players.LocalPlayer
+ local HubMode = Global.HubMode or false
  
-+local function hubNotify(title, text, kind, dur)
-+	local env = (typeof(getgenv) == "function" and getgenv()) or _G
-+	local f = env.AtsukoNotify
-+	if type(f) == "function" then
-+		return pcall(f, title, text, kind, dur)
-+	end
-+	return pcall(warn, "[" .. tostring(title) .. "] " .. tostring(text))
-+end
+--- [[ Variables ]] --
+ local Events = {}
+ local BodyVels = {}
+ local Root_Offset = 0.02
+ local Velocity = Vector3.new(0,0,-25.8)
+ local SpawnPoint = workspace:FindFirstChildOfClass("SpawnLocation",true) and workspace:FindFirstChildOfClass("SpawnLocation",true) or CFrame.new(0,20,0)
+ 
+--- [[ Functions ]] --
+ local setfflag = setfflag or function(flag,bool) game:DefineFastFlag(flag,bool) end
+ local isnetworkowner = isnetworkowner or function(Part) return Part.ReceiveAge == 0 end
+ local sethiddenproperty = sethiddenproperty or set_hidden_property or function() end 
++local ReplicateSignal = replicatesignal or replicate_signal
+ 	
+--- [[ Checking Settings ]] --
+ local Config = Global.GelatekReanimateConfig or {}
+ Global.TableOfEvents = {}
++local HubRig = Config.HubRig
++local HubCharacter = Config.HubCharacter
++local HubHats = Config.HubHats
++local ServerBreakJoints = Config.ServerBreakJoints or false
++local Running = {Stopped = false, Ready = false}
++Global.GelatekReanimateRun = Running
 +
- if getgenv().Reanimated == true then
--game.StarterGui:SetCore("SendNotification", {
--	Title = "Already Reanimated!";
--	Text = "Reset to un-reanimate.";
--})
-+hubNotify("Already Reanimated!", "Reset to un-reanimate.", "warn", 5)
- return
-+end
++local DisableTweaks = Config.DisableTweaks or false
++local DynamicalVelocity = Config.DynamicalVelocity or false
 +
-+local Cleanup = getgenv().__GelatekCleanup or { conns = {}, objs = {} }
-+getgenv().__GelatekCleanup = Cleanup
-+local function Conn(signal, handler)
-+	local connection = signal:Connect(handler)
-+	table.insert(Cleanup.conns, connection)
-+	return connection
-+end
-+local function Track(object)
-+	table.insert(Cleanup.objs, object)
-+	return object
++local DetailedCredits = Config.DetailedCredits or false
++
++local AreAnimationsDisabled = Config.AnimationsDisabled or false
++local IsPermaDeath = Config.PermanentDeath or false
+ 
+---[[ Ownership ]] --
+-local DisableTweaks = Config.DisableTweaks or false -- Disables Net-Boosting Tweaks
+-local DynamicalVelocity = Config.DynamicalVelocity or false -- Enables Dynamical/Movement Velocity
+-
+--- [[ Details ]] --
+-local DetailedCredits = Config.DetailedCredits or false -- Detailed Credits lol
+-
+--- [[ Rig Settings ]] --
+-local AreAnimationsDisabled = Config.AnimationsDisabled or false -- Disable Anims
+-local IsPermaDeath = Config.PermanentDeath or false -- Permanent Death
+-
+--- [[ R15 Stuff ]] --
+-local R15ToR6 = Config.R15ToR6 or false -- Convert R15 To R6
+-
+--- [[ Align Reanimate ]] --
+-local AlignReanimate = Config.AlignReanimate or false -- Align Reanimate
+-local MaxAlignReanimate = Config.FullForceAlign or false -- Maximazes Align Position Force by making another one, might be less stable but no longer wacky
++local R15ToR6 = Config.R15ToR6 or HubRig ~= nil
+ 
+--- [[ Optimizer ]] --
+-local OptimizeGame = Config.OptimizeGame or false -- Runs Game Optimizer.
++local AlignReanimate = Config.AlignReanimate or false
++local MaxAlignReanimate = Config.FullForceAlign or false
++
++local OptimizeGame = Config.OptimizeGame or false
+ if OptimizeGame == true and (not TestService:FindFirstChild("Check")) then
+-	loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/L8X/GameOptimizer/main/src.lua", true))()
++	pcall(function()
++		loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/L8X/GameOptimizer/main/src.lua", true))()
++	end)
+ 	local Part = Instance.new("Part")
+ 	Part.Name = "Check"
+ 	Part.Parent = TestService
+ end
+ local FasterHeartbeat = Config.FasterHeartbeat or false
+--- Uses Newer Runservices, which makes artifical event x2 times faster than heartbeat, can affect fps. 
+ 
+--- [[ Extra ]] --
+-local DontBreakHairWelds = Config.DontBreakHairWelds or false -- Keeps Hair to head (Non Perma Only)
+-local IsLoadLibraryEnabled = Config.LoadLibrary or false -- LoadLibrary
+-local TeleportBackWhenVoided = Config.TeleportBackWhenVoided or false -- Teleports back to surface whenever you fall into void
+-local IsHeadless = Config.Headless or false -- Headless Only On Permanent Death
+-local OldVelocityMethod = Config.OldVelocityMethod or false -- Self Explainatory
+-
+--- [[ Flinging Methods ]] --
+-local IsTorsoFling = Config.TorsoFling or false -- Torso/Collision Fling
+-local IsBulletEnabled = Config.BulletEnabled or false -- Enable Bullet
++local DontBreakHairWelds = Config.DontBreakHairWelds or false
++local IsLoadLibraryEnabled = Config.LoadLibrary or false
++local TeleportBackWhenVoided = Config.TeleportBackWhenVoided or false
++local IsHeadless = Config.Headless or false
++local OldVelocityMethod = Config.OldVelocityMethod or false
++
++local IsTorsoFling = Config.TorsoFling or false
++local IsBulletEnabled = Config.BulletEnabled or false
+ local BulletConfig = Config.BulletConfig or {}
+-local BulletAfterReanim = BulletConfig.RunAfterReanimate or false -- Run After Reanimate
+-local LockBulletOnTorso = BulletConfig.LockBulletOnTorso or false -- Lock Bullet On Torso
++local BulletAfterReanim = BulletConfig.RunAfterReanimate or false
++local LockBulletOnTorso = BulletConfig.LockBulletOnTorso or false
+ if IsTorsoFling == true and IsBulletEnabled == true then
+ 	IsTorsoFling = false
  end
  
- local function Align(P0,P1,Position,Rotate)
-@@ -38,15 +54,16 @@
-     local AlignOrientation = Instance.new("AlignOrientation", P0)
-     local Attachment1 = Instance.new("Attachment", P0)
-     local Attachment2 = Instance.new("Attachment", P1)
--    -- Main Attach Thingy:
--    AlignPosition.Attachment0,AlignPosition.Attachment1 = Attachment1,Attachment2 -- Shortcut
--    AlignOrientation.Attachment0,AlignOrientation.Attachment1 = Attachment1,Attachment2 -- Shortcut
--    -- Properties:
-+    Track(AlignPosition)
-+    Track(AlignOrientation)
-+    Track(Attachment1)
-+    Track(Attachment2)
-+    AlignPosition.Attachment0,AlignPosition.Attachment1 = Attachment1,Attachment2
-+    AlignOrientation.Attachment0,AlignOrientation.Attachment1 = Attachment1,Attachment2
-     AlignPosition.RigidityEnabled = true
-     AlignOrientation.MaxTorque = 1600000000
-     AlignPosition.Responsiveness = 200
-     AlignOrientation.Responsiveness = 200
--    -- Rotate/Position
-     Attachment1.Position = Position or Vector3.new(0,0,0)
-     Attachment1.Rotation = Rotate or Vector3.new(0,0,0)
- end
-@@ -66,7 +83,7 @@
-     
- if Human.RigType == Enum.HumanoidRigType.R6 then
-     
--    if getgenv().Settings.Reanimation == "Simple" then -- R6 Simple
-+    if getgenv().Settings.Reanimation == "Simple" then
-         
-         
-         
-@@ -82,16 +99,16 @@
-         end
-         Character.Animate.Disabled = true
-         Humanoid.Animator:Destroy()
--        local ae = Instance.new("Part", Humanoid)
-+        local ae = Track(Instance.new("Part", Humanoid))
-         ae.Name = "Animator"
-         ae.Anchored = true
-         ae.CanCollide = false
-         ae.Position = Vector3.new(100,100,100)
-     end)
-     end
--    local Reanim = Character:Clone()
-+    local Reanim = Track(Character:Clone())
-     Reanim.Parent = getgenv().Settings.CloneParent or Character
--    Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass" -- fox*
-+    Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass"
-     
-     for i,v in pairs(Reanim:GetChildren()) do 
-         if v:IsA("BasePart") then v.Transparency = 1
-@@ -101,7 +118,7 @@
-     Reanim.Head.face.Transparency = 1	
-     
- 
--    game:GetService("RunService").Stepped:Connect(function()
-+    Conn(game:GetService("RunService").Stepped, function()
-         if getgenv().Reanimated == true then
-         for i,v in pairs(Character:GetDescendants()) do
-             if v:IsA("BasePart") then
-@@ -122,7 +139,7 @@
-     end)
- 
-     
--    game:GetService("UserInputService").JumpRequest:Connect(function()
-+    Conn(game:GetService("UserInputService").JumpRequest, function()
-         pcall(function()
-         Reanim.Humanoid.Jump = true
-         Reanim.Humanoid.Sit = false
-@@ -145,14 +162,14 @@
-     InstantAttach("Left Leg")
-     InstantAttach("Torso")
-     
--    game:GetService("RunService").Heartbeat:Connect(function()
-+    Conn(game:GetService("RunService").Heartbeat, function()
-         for i,v in pairs(Character:GetChildren()) do
-             if v:IsA("BasePart") then v.Velocity = getgenv().Settings.Velocity
-             elseif v:IsA("Accessory") then v.Handle.Velocity = getgenv().Settings.Velocity
-             end
-         end
-     end)
--    Humanoid.Died:Connect(function()
-+    Conn(Humanoid.Died, function()
-         workspace:FindFirstChildOfClass("Camera").CameraSubject = Character.Humanoid
-         wait()
-         getgenv().Reanimated = false
-@@ -164,14 +181,13 @@
-     
-     
-     
--    elseif getgenv().Settings.Reanimation == "Fling" then -- R6 Fling
-+    elseif getgenv().Settings.Reanimation == "Fling" then
-     
-     
-     
-     
-     
-     
--    -- Main (R6)
-     local Character = workspace[game.Players.LocalPlayer.Name]
-     local Humanoid = Character:FindFirstChild("Humanoid")
-     Character.Archivable = true
-@@ -182,16 +198,16 @@
-         end
-         Character.Animate.Disabled = true
-         Humanoid.Animator:Destroy()
--        local ae = Instance.new("Part", Humanoid)
-+        local ae = Track(Instance.new("Part", Humanoid))
-         ae.Name = "Animator"
-         ae.Anchored = true
-         ae.CanCollide = false
-         ae.Position = Vector3.new(100,100,100)
-     end)
-     end
--    local Reanim = Character:Clone()
-+    local Reanim = Track(Character:Clone())
-     Reanim.Parent = getgenv().Settings.CloneParent or Character
--    Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass" -- fox*
-+    Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass"
-     
-     for i,v in pairs(Reanim:GetChildren()) do 
-         if v:IsA("BasePart") then v.Transparency = 1
-@@ -200,7 +216,7 @@
-     end
-     Reanim.Head.face.Transparency = 1	
-     
--    game:GetService("RunService").Stepped:Connect(function()
-+    Conn(game:GetService("RunService").Stepped, function()
-         if getgenv().Reanimated == true then
-         for i,v in pairs(Character:GetDescendants()) do
-             if v:IsA("BasePart") then
-@@ -221,7 +237,7 @@
-     end)
- 
-     
--    game:GetService("UserInputService").JumpRequest:Connect(function()
-+    Conn(game:GetService("UserInputService").JumpRequest, function()
-         pcall(function()
-         Reanim.Humanoid.Jump = true
-         Reanim.Humanoid.Sit = false
-@@ -245,7 +261,7 @@
-     InstantAttach("Left Leg")
-     InstantAttach("Torso")
-     
--    game:GetService("RunService").Heartbeat:Connect(function()
-+    Conn(game:GetService("RunService").Heartbeat, function()
-         for i,v in pairs(Character:GetChildren()) do
-             if v:IsA("BasePart") and v.Name ~= "Torso" then v.Velocity = getgenv().Settings.Velocity
-             elseif v:IsA("Accessory") then v.Handle.Velocity = getgenv().Settings.Velocity
-@@ -254,7 +270,7 @@
-         pcall(function() Character.Torso.Velocity = Vector3.new(2000,1000,2000) end)
-     
-     end)
--    Humanoid.Died:Connect(function()
-+    Conn(Humanoid.Died, function()
-         workspace:FindFirstChildOfClass("Camera").CameraSubject = Character.Humanoid
-         wait()
-         getgenv().Reanimated = false
-@@ -269,17 +285,13 @@
-     
-     
-     
--    elseif getgenv().Settings.Reanimation == "Bullet" then -- R6 Bullet
-+    elseif getgenv().Settings.Reanimation == "Bullet" then
-         
-         if not game.Players.LocalPlayer.Character:WaitForChild("Pal Hair") then
--            game.StarterGui:SetCore("SendNotification", {
--                Title = "Not Reanimated!";
--                Text = "Missing: Pal Hair..";
--            })
-+            hubNotify("Not Reanimated!", "Missing: Pal Hair..", "error", 6)
-             return
-         end
-         
--        -- Main (R6)
-         local Character = workspace[game.Players.LocalPlayer.Name]
-         local Humanoid = Character:FindFirstChild("Humanoid")
-         Character.Archivable = true
-@@ -290,7 +302,7 @@
-             end
-             Character.Animate.Disabled = true
-             Humanoid.Animator:Destroy()
--            local ae = Instance.new("Part", Humanoid)
-+            local ae = Track(Instance.new("Part", Humanoid))
-             ae.Name = "Animator"
-             ae.Anchored = true
-             ae.CanCollide = false
-@@ -298,9 +310,9 @@
-         end)
-         end
- 
--        local Reanim = Character:Clone()
-+        local Reanim = Track(Character:Clone())
-         Reanim.Parent = getgenv().Settings.CloneParent or Character  
--        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass" -- fox*
-+        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass"
-                     
-         for i,v in pairs(Reanim:GetChildren()) do 
-             if v:IsA("BasePart") then v.Transparency = 1
-@@ -309,7 +321,7 @@
-         end
-         Reanim.Head.face.Transparency = 1	
-         
--        game:GetService("RunService").Stepped:Connect(function()
-+        Conn(game:GetService("RunService").Stepped, function()
-             if getgenv().Reanimated == true then
-             for i,v in pairs(Character:GetDescendants()) do
-                 if v:IsA("BasePart") then
-@@ -329,7 +341,7 @@
-             end  
-         end)
-     
--        game:GetService("UserInputService").JumpRequest:Connect(function()
-+        Conn(game:GetService("UserInputService").JumpRequest, function()
-             pcall(function()
-             Reanim.Humanoid.Jump = true
-             Reanim.Humanoid.Sit = false
-@@ -356,7 +368,7 @@
-             InstantAttach("Head")
-         end
-         Align(Hat,Reanim['Left Arm'],Vector3.new(0,0,0),Vector3.new(90,0,0))
--        game:GetService("RunService").Heartbeat:Connect(function()
-+        Conn(game:GetService("RunService").Heartbeat, function()
-             for i,v in pairs(Character:GetChildren()) do
-                 if v:IsA("BasePart") and v.Name ~= "Bullet" then v.Velocity = getgenv().Settings.Velocity
-                 elseif v:IsA("Accessory") then v.Handle.Velocity = getgenv().Settings.Velocity
-@@ -365,7 +377,7 @@
-             end
-         end)
- 
--        Humanoid.Died:Connect(function()
-+        Conn(Humanoid.Died, function()
-             workspace:FindFirstChildOfClass("Camera").CameraSubject = Character.Humanoid
-             wait()
-             getgenv().Reanimated = false
-@@ -375,8 +387,8 @@
-         if getgenv().Settings.SimpleBulletFling == true then
-         Character['Left Arm'].Name = "Bullet"
-         local Bullet = Character['Bullet']
--        local BP = Instance.new("BodyPosition", Bullet)
--        local BT = Instance.new("BodyThrust", Bullet)
-+        local BP = Track(Instance.new("BodyPosition", Bullet))
-+        local BT = Track(Instance.new("BodyThrust", Bullet))
-         BP.MaxForce = Vector3.new(math.huge,math.huge,math.huge)
-         BP.D = 125
-         BP.P = 12500
-@@ -384,16 +396,16 @@
-         BT.Force = Vector3.new(3000,3000,3000)
-         local Mouse = game.Players.LocalPlayer:GetMouse()
-         local MouseHolding = false
--        Mouse.Button1Down:Connect(function()
--            MouseHolding = true --BP.Position = Mouse.Hit.p
-+        Conn(Mouse.Button1Down, function()
-+            MouseHolding = true
-         end)
-         
--        Mouse.Button1Up:Connect(function()
--            MouseHolding = false --BP.Position = Character.Torso.Position
-+        Conn(Mouse.Button1Up, function()
-+            MouseHolding = false
-         end)
-         
-         
--        game:GetService("RunService").Heartbeat:Connect(function()
-+        Conn(game:GetService("RunService").Heartbeat, function()
-         if MouseHolding == true then
-             BP.Position = Mouse.Hit.p
-         elseif MouseHolding == false then
-@@ -402,22 +414,18 @@
-         end)
-         
-         Bullet.Transparency = 1
--        local Outline = Instance.new("SelectionBox", Bullet)
-+        local Outline = Track(Instance.new("SelectionBox", Bullet))
-         Outline.Adornee = Bullet
+ task.spawn(function()
+--- [[ Custom Functions ]] --
+ local CFrameAlign = function(Part0, Part1, Position, Angle)
+ 	local CFrame_Position = Position or CFrame.new()
+ 	local CFrame_Angle = Angle or CFrame.Angles(0,0,0)
+@@ -99,7 +93,7 @@
  	end
-     end
-     
  
- 
-------------------------------------------------
- elseif Human.RigType == Enum.HumanoidRigType.R15 then
-------------------------------------------------   
- 
- 
--
--    if getgenv().Settings.Reanimation == "Simple" then -- R15 Simple
-+    if getgenv().Settings.Reanimation == "Simple" then
-         
--        -- Main (R15)
-         local Character = workspace[game.Players.LocalPlayer.Name]
-         local Humanoid = Character:FindFirstChild("Humanoid")
-         Character.Archivable = true
-@@ -430,15 +438,15 @@
-             end
-             Character.Animate.Disabled = true
-             Humanoid.Animator:Destroy()
--            local ae = Instance.new("Part", Humanoid)
-+            local ae = Track(Instance.new("Part", Humanoid))
-             ae.Name = "Animator"
-             ae.Anchored = true
-             ae.CanCollide = false
-             ae.Position = Vector3.new(100,100,100)
-         end)
--        local Reanim = game:GetObjects('rbxassetid://8440552086')[1]
-+        local Reanim = Track(game:GetObjects('rbxassetid://8440552086')[1])
-         Reanim.Parent = getgenv().Settings.CloneParent or Character  
--        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass" -- fox*
-+        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass"
-         Character.Animate:Destroy()
-         Humanoid.Animator:Destroy()
-         for i,v in pairs(Reanim:GetChildren()) do 
-@@ -448,7 +456,7 @@
-         end
-         Reanim.Head.face.Transparency = 1	
- 
--        game:GetService("RunService").Stepped:Connect(function()
-+        Conn(game:GetService("RunService").Stepped, function()
-             if getgenv().Reanimated == true then
-             for i,v in pairs(Character:GetDescendants()) do
-                 if v:IsA("MeshPart") then
-@@ -467,7 +475,7 @@
-                pcall(function() Reanim.Humanoid:Move(Humanoid.MoveDirection) end)
-             end  
-         end)
--        game:GetService("UserInputService").JumpRequest:Connect(function()
-+        Conn(game:GetService("UserInputService").JumpRequest, function()
-             pcall(function()
-             Reanim.Humanoid.Jump = true
-             Reanim.Humanoid.Sit = false
-@@ -505,14 +513,14 @@
-         if getgenv().Settings.AttachHead == true then
-             Attach(Character["Head"],Reanim["Head"])
-         end
--        game:GetService("RunService").Heartbeat:Connect(function()
-+        Conn(game:GetService("RunService").Heartbeat, function()
-             for i,v in pairs(Character:GetChildren()) do
-                 if v:IsA("MeshPart") then v.Velocity = getgenv().Settings.Velocity
-                 elseif v:IsA("Accessory") then v.Handle.Velocity = getgenv().Settings.Velocity
-                 end
-             end
-         end)
--        Humanoid.Died:Connect(function()
-+        Conn(Humanoid.Died, function()
-             workspace:FindFirstChildOfClass("Camera").CameraSubject = Character.Humanoid
-             wait()
-             getgenv().Reanimated = false
-@@ -520,7 +528,7 @@
-         end)
-         workspace:FindFirstChildOfClass("Camera").CameraSubject = Reanim.Humanoid
- 
--    elseif getgenv().Settings.Reanimation == "Fling" then -- R15 Fling
-+    elseif getgenv().Settings.Reanimation == "Fling" then
-         local Character = workspace[game.Players.LocalPlayer.Name]
-         local Humanoid = Character:FindFirstChild("Humanoid")
-         Character.Archivable = true
-@@ -533,15 +541,15 @@
-             end
-             Character.Animate.Disabled = true
-             Humanoid.Animator:Destroy()
--            local ae = Instance.new("Part", Humanoid)
-+            local ae = Track(Instance.new("Part", Humanoid))
-             ae.Name = "Animator"
-             ae.Anchored = true
-             ae.CanCollide = false
-             ae.Position = Vector3.new(100,100,100)
-         end)
--        local Reanim = game:GetObjects('rbxassetid://8440552086')[1]
-+        local Reanim = Track(game:GetObjects('rbxassetid://8440552086')[1])
-         Reanim.Parent = Character
--        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass" -- fox*
-+        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass"
-         Character.Animate:Destroy()
-         Humanoid.Animator:Destroy()
-         for i,v in pairs(Reanim:GetChildren()) do 
-@@ -551,7 +559,7 @@
-         end
-         Reanim.Head.face.Transparency = 1	
-         
--        game:GetService("RunService").Stepped:Connect(function()
-+        Conn(game:GetService("RunService").Stepped, function()
-             if getgenv().Reanimated == true then
-             for i,v in pairs(Character:GetDescendants()) do
-                 if v:IsA("MeshPart") then
-@@ -570,7 +578,7 @@
-                pcall(function() Reanim.Humanoid:Move(Humanoid.MoveDirection) end)
-             end  
-         end)
--        game:GetService("UserInputService").JumpRequest:Connect(function()
-+        Conn(game:GetService("UserInputService").JumpRequest, function()
-             pcall(function()
-             Reanim.Humanoid.Jump = true
-             Reanim.Humanoid.Sit = false
-@@ -608,7 +616,7 @@
-         if getgenv().Settings.AttachHead == true then
-             Attach(Character["Head"],Reanim["Head"])
-         end
--        game:GetService("RunService").Heartbeat:Connect(function()
-+        Conn(game:GetService("RunService").Heartbeat, function()
-             for i,v in pairs(Character:GetChildren()) do
-                 if v:IsA("MeshPart") and v.Name ~= "UpperTorso" then v.Velocity = getgenv().Settings.Velocity
-                 elseif v:IsA("Accessory") then v.Handle.Velocity = getgenv().Settings.Velocity
-@@ -618,7 +626,7 @@
-             pcall(function() Character.UpperTorso.Velocity = Vector3.new(1300,2000,1300)
-               Character.UpperTorso.CFrame = Reanim.Torso.CFrame + Vector3.new(0,0.05,0)  end)
-         end)
--        Humanoid.Died:Connect(function()
-+        Conn(Humanoid.Died, function()
-             workspace:FindFirstChildOfClass("Camera").CameraSubject = Character.Humanoid
-             wait()
-             getgenv().Reanimated = false
-@@ -626,7 +634,7 @@
-         end)
-         workspace:FindFirstChildOfClass("Camera").CameraSubject = Reanim.Humanoid
-         
--    elseif getgenv().Settings.Reanimation == "Bullet" then -- R15 Bullet
-+    elseif getgenv().Settings.Reanimation == "Bullet" then
-         local Character = workspace[game.Players.LocalPlayer.Name]
-         local Humanoid = Character:FindFirstChild("Humanoid")
-         Character.Archivable = true
-@@ -640,16 +648,16 @@
-             end
-             Character.Animate.Disabled = true
-             Humanoid.Animator:Destroy()
--            local ae = Instance.new("Part", Humanoid)
-+            local ae = Track(Instance.new("Part", Humanoid))
-             ae.Name = "Animator"
-             ae.Anchored = true
-             ae.CanCollide = false
-             ae.Position = Vector3.new(100,100,100)
-         end)
- 
--        local Reanim = game:GetObjects('rbxassetid://8440552086')[1]
-+        local Reanim = Track(game:GetObjects('rbxassetid://8440552086')[1])
-         Reanim.Parent = Character
--        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass" -- fox*
-+        Reanim.Name = getgenv().Settings.CloneName or "TalentlessDumbass"
- 
-         for i,v in pairs(Reanim:GetChildren()) do 
-             if v:IsA("BasePart") then v.Transparency = 1
-@@ -657,7 +665,7 @@
-             end
-         end
-         Reanim.Head.face.Transparency = 1	
--        game:GetService("RunService").Stepped:Connect(function()
-+        Conn(game:GetService("RunService").Stepped, function()
-             if getgenv().Reanimated == true then
-             for i,v in pairs(Character:GetDescendants()) do
-                 if v:IsA("MeshPart") then
-@@ -677,13 +685,12 @@
-             end  
-         end)
- 
--    game:GetService("UserInputService").JumpRequest:Connect(function()
-+    Conn(game:GetService("UserInputService").JumpRequest, function()
-         pcall(function()
-         Reanim.Humanoid.Jump = true
-         Reanim.Humanoid.Sit = false
-         end)
-     end)
--
- 
- 
-         Character.HumanoidRootPart:Destroy()
-@@ -699,9 +706,7 @@
-         end
- 
- 
--
-         Reanim.HumanoidRootPart.CFrame = Character.UpperTorso.CFrame
--
- 
- 
-         
-@@ -724,7 +729,7 @@
-         if getgenv().Settings.AttachHead == true then
-             Attach(Character["Head"],Reanim["Head"])
-         end
--        game:GetService("RunService").Heartbeat:Connect(function()
-+        Conn(game:GetService("RunService").Heartbeat, function()
-             for i,v in pairs(Character:GetChildren()) do
-                 if v:IsA("MeshPart") then v.Velocity = getgenv().Settings.Velocity
-                 elseif v:IsA("Accessory") then v.Handle.Velocity = getgenv().Settings.Velocity
-@@ -732,7 +737,7 @@
-                 end
-             end
-         end)
--        Humanoid.Died:Connect(function()
-+        Conn(Humanoid.Died, function()
-             workspace:FindFirstChildOfClass("Camera").CameraSubject = Character.Humanoid
-             wait()
-             getgenv().Reanimated = false
-@@ -749,8 +754,8 @@
-         local Bullet = Character['Bullet']
-         Character.RightFoot:BreakJoints()
-         Bullet:BreakJoints()
--        local BP = Instance.new("BodyPosition", Bullet)
--        local BT = Instance.new("BodyThrust", Bullet)
-+        local BP = Track(Instance.new("BodyPosition", Bullet))
-+        local BT = Track(Instance.new("BodyThrust", Bullet))
-         BP.MaxForce = Vector3.new(math.huge,math.huge,math.huge)
-         BP.D = 125
-         BP.P = 12500
-@@ -760,16 +765,16 @@
- 
-         local Mouse = game.Players.LocalPlayer:GetMouse()
-         local MouseHolding = false
--        Mouse.Button1Down:Connect(function()
--            MouseHolding = true --BP.Position = Mouse.Hit.p
-+        Conn(Mouse.Button1Down, function()
-+            MouseHolding = true
-         end)
- 
--        Mouse.Button1Up:Connect(function()
--            MouseHolding = false --BP.Position = Character.Torso.Position
-+        Conn(Mouse.Button1Up, function()
-+            MouseHolding = false
-         end)
- 
- 
--        game:GetService("RunService").Heartbeat:Connect(function()
-+        Conn(game:GetService("RunService").Heartbeat, function()
-         if MouseHolding == true then
-             BP.Position = Mouse.Hit.p
-         elseif MouseHolding == false then
-@@ -778,7 +783,7 @@
-         end)
- 
-         Bullet.Transparency = 1
--        local Outline = Instance.new("SelectionBox", Bullet)
-+        local Outline = Track(Instance.new("SelectionBox", Bullet))
- 
-         Outline.LineThickness = 0.15
-         Outline.Adornee = Bullet
-@@ -788,7 +793,3 @@
+ 	local AlignOrientation = Instance.new("AlignOrientation"); do
+-		AlignOrientation.MaxTorque = 9e9 -- Better To Decrease this to avoid weird movement on R15.
++		AlignOrientation.MaxTorque = 9e9
+ 		AlignOrientation.Responsiveness = 200
+ 		AlignOrientation.Name = "AlignOrientation"
+ 		AlignOrientation.Parent = Part0
+@@ -125,7 +119,7 @@
+ 	if MaxAlignReanimate == true then
+ 		task.spawn(function()
+ 			repeat task.wait() until isnetworkowner(Part0) == true
+-			task.wait(0.05) -- Avoiding Bugs
++			task.wait(0.05)
+ 			local AlignPosition2 = Instance.new("AlignPosition"); do
+ 				AlignPosition2.Name = "GelatekAP2"
+ 				AlignPosition2.RigidityEnabled = true
+@@ -137,14 +131,14 @@
+ 	end
+ end
+ local Notification = function(Title, Text, Duration)
+-	StarterGui:SetCore("SendNotification", {
+-		Title = Title or "Unknown",
+-		Text = Text or "Unknown",
+-		Duration = Duration or 3
+-	})
++	local Notify = Global.AtsukoNotify
++	if type(Notify) == "function" then
++		pcall(Notify, Title or "Gelatek", Text or "", "info", Duration or 3)
++	else
++		warn("[" .. tostring(Title) .. "] " .. tostring(Text))
++	end
+ end
+ local ReCreateWelds = function(Model, Accessory) 
+-	-- [[ Inspiration from DevForum Post made by admin. ]] --
+ 	local Handle = Accessory:FindFirstChild("Handle")
+ 	pcall(function() Handle:FindFirstChildOfClass("Weld"):Destroy() end)
+ 	local NewWeld = Instance.new("Weld")
+@@ -164,7 +158,6 @@
  end
  
+ local ArtificalEvent; do
+-	-- [[ Artifical Event; original by 4eyedfool; "Borrowing" From One.]] --
+ 	local EventList = {"PreRender","PreAnimation","PreSimulation","PostSimulation"}
+ 	if FasterHeartbeat == false then
+ 		EventList = {"PostSimulation"}
+@@ -182,17 +175,18 @@
+ 	end
+ end
+ local R6Animate = function()
++    local script = (typeof(script) == "Instance" and script) or Instance.new("Folder")
+     local a=game.Players.LocalPlayer.Character;local b=a:WaitForChild("Torso")local c=b:WaitForChild("Right Shoulder")local d=b:WaitForChild("Left Shoulder")local e=b:WaitForChild("Right Hip")local f=b:WaitForChild("Left Hip")local g=b:WaitForChild("Neck")local h=a:WaitForChild("Humanoid")local i="Standing"local j=""local k=nil;local l=nil;local m=nil;local n=1.0;local o={}local p={idle={{id="http://www.roblox.com/asset/?id=180435571",weight=9},{id="http://www.roblox.com/asset/?id=180435792",weight=1}},walk={{id="http://www.roblox.com/asset/?id=180426354",weight=10}},run={{id="run.xml",weight=10}},jump={{id="http://www.roblox.com/asset/?id=125750702",weight=10}},fall={{id="http://www.roblox.com/asset/?id=180436148",weight=10}},climb={{id="http://www.roblox.com/asset/?id=180436334",weight=10}},sit={{id="http://www.roblox.com/asset/?id=178130996",weight=10}},toolnone={{id="http://www.roblox.com/asset/?id=182393478",weight=10}},toolslash={{id="http://www.roblox.com/asset/?id=129967390",weight=10}},toollunge={{id="http://www.roblox.com/asset/?id=129967478",weight=10}},wave={{id="http://www.roblox.com/asset/?id=128777973",weight=10}},point={{id="http://www.roblox.com/asset/?id=128853357",weight=10}},dance1={{id="http://www.roblox.com/asset/?id=182435998",weight=10},{id="http://www.roblox.com/asset/?id=182491037",weight=10},{id="http://www.roblox.com/asset/?id=182491065",weight=10}},dance2={{id="http://www.roblox.com/asset/?id=182436842",weight=10},{id="http://www.roblox.com/asset/?id=182491248",weight=10},{id="http://www.roblox.com/asset/?id=182491277",weight=10}},dance3={{id="http://www.roblox.com/asset/?id=182436935",weight=10},{id="http://www.roblox.com/asset/?id=182491368",weight=10},{id="http://www.roblox.com/asset/?id=182491423",weight=10}},laugh={{id="http://www.roblox.com/asset/?id=129423131",weight=10}},cheer={{id="http://www.roblox.com/asset/?id=129423030",weight=10}}}local q={"dance1","dance2","dance3"}local r={wave=false,point=false,dance1=true,dance2=true,dance3=true,laugh=false,cheer=false}function configureAnimationSet(s,t)if o[s]~=nil then for u,v in pairs(o[s].connections)do v:disconnect()end end;o[s]={}o[s].count=0;o[s].totalWeight=0;o[s].connections={}local w=script:FindFirstChild(s)if w~=nil then table.insert(o[s].connections,w.ChildAdded:connect(function(x)configureAnimationSet(s,t)end))table.insert(o[s].connections,w.ChildRemoved:connect(function(x)configureAnimationSet(s,t)end))local y=1;for u,z in pairs(w:GetChildren())do if z:IsA("Animation")then table.insert(o[s].connections,z.Changed:connect(function(A)configureAnimationSet(s,t)end))o[s][y]={}o[s][y].anim=z;local B=z:FindFirstChild("Weight")if B==nil then o[s][y].weight=1 else o[s][y].weight=B.Value end;o[s].count=o[s].count+1;o[s].totalWeight=o[s].totalWeight+o[s][y].weight;y=y+1 end end end;if o[s].count<=0 then for y,C in pairs(t)do o[s][y]={}o[s][y].anim=Instance.new("Animation")o[s][y].anim.Name=s;o[s][y].anim.AnimationId=C.id;o[s][y].weight=C.weight;o[s].count=o[s].count+1;o[s].totalWeight=o[s].totalWeight+C.weight end end end;function scriptChildModified(x)local t=p[x.Name]if t~=nil then configureAnimationSet(x.Name,t)end end;script.ChildAdded:connect(scriptChildModified)script.ChildRemoved:connect(scriptChildModified)for s,t in pairs(p)do configureAnimationSet(s,t)end;local D="None"local E=0;local F=0;local G=0.3;local H=0.1;local I=0.3;local J=0.75;function stopAllAnimations()local K=j;if r[K]~=nil and r[K]==false then K="idle"end;j=""k=nil;if m~=nil then m:disconnect()end;if l~=nil then l:Stop()l:Destroy()l=nil end;return K end;function setAnimationSpeed(L)if L~=n then n=L;l:AdjustSpeed(n)end end;function keyFrameReachedFunc(M)if M=="End"then local N=j;if r[N]~=nil and r[N]==false then N="idle"end;local O=n;playAnimation(N,0.0,h)setAnimationSpeed(O)end end;function playAnimation(P,Q,R)pcall(function()local S=math.random(1,o[P].totalWeight)local T=S;local y=1;while S>o[P][y].weight do S=S-o[P][y].weight;y=y+1 end;local C=o[P][y].anim;if C~=k then if l~=nil then l:Stop(Q)l:Destroy()end;n=1.0;l=R:LoadAnimation(C)l.Priority=Enum.AnimationPriority.Core;l:Play(Q)j=P;k=C;if m~=nil then m:disconnect()end;m=l.KeyframeReached:connect(keyFrameReachedFunc)end end)end;local U=""local V=nil;local W=nil;local X=nil;function toolKeyFrameReachedFunc(M)if M=="End"then playToolAnimation(U,0.0,h)end end;function playToolAnimation(P,Q,R,Y)local S=math.random(1,o[P].totalWeight)local T=S;local y=1;while S>o[P][y].weight do S=S-o[P][y].weight;y=y+1 end;local C=o[P][y].anim;if W~=C then if V~=nil then V:Stop()V:Destroy()Q=0 end;V=R:LoadAnimation(C)if Y then V.Priority=Y end;V:Play(Q)U=P;W=C;X=V.KeyframeReached:connect(toolKeyFrameReachedFunc)end end;function stopToolAnimations()local K=U;if X~=nil then X:disconnect()end;U=""W=nil;if V~=nil then V:Stop()V:Destroy()V=nil end;return K end;function onRunning(L)pcall(function()if L>0.01 then playAnimation("walk",0.1,h)if k and k.AnimationId=="http://www.roblox.com/asset/?id=180426354"then setAnimationSpeed(L/14.5)end;i="Running"else if r[j]==nil then playAnimation("idle",0.1,h)i="Standing"end end end)end;function onDied()i="Dead"end;function onJumping()playAnimation("jump",0.1,h)F=G;i="Jumping"end;function onClimbing(L)playAnimation("climb",0.1,h)setAnimationSpeed(L/12.0)i="Climbing"end;function onGettingUp()i="GettingUp"end;function onFreeFall()if F<=0 then playAnimation("fall",I,h)end;i="FreeFall"end;function onFallingDown()i="FallingDown"end;function onSeated()i="Seated"end;function onPlatformStanding()i="PlatformStanding"end;function onSwimming(L)if L>0 then i="Running"else i="Standing"end end;function getTool()for u,Z in ipairs(a:GetChildren())do if Z.className=="Tool"then return Z end end;return nil end;function getToolAnim(_)for u,a0 in ipairs(_:GetChildren())do if a0.Name=="toolanim"and a0.className=="StringValue"then return a0 end end;return nil end;function animateTool()if D=="None"then playToolAnimation("toolnone",H,h,Enum.AnimationPriority.Idle)return end;if D=="Slash"then playToolAnimation("toolslash",0,h,Enum.AnimationPriority.Action)return end;if D=="Lunge"then playToolAnimation("toollunge",0,h,Enum.AnimationPriority.Action)return end end;function moveSit()c.MaxVelocity=0.15;d.MaxVelocity=0.15;c:SetDesiredAngle(3.14/2)d:SetDesiredAngle(-3.14/2)e:SetDesiredAngle(3.14/2)f:SetDesiredAngle(-3.14/2)end;local a1=0;function move(a2)local a3=1;local a4=1;local a5=a2-a1;a1=a2;local a6=0;local a7=false;if F>0 then F=F-a5 end;if i=="FreeFall"and F<=0 then playAnimation("fall",I,h)elseif i=="Seated"then playAnimation("sit",0.5,h)return elseif i=="Running"then playAnimation("walk",0.1,h)elseif i=="Dead"or i=="GettingUp"or i=="FallingDown"or i=="Seated"or i=="PlatformStanding"then stopAllAnimations()a3=0.1;a4=1;a7=true end;if a7 then local a8=a3*math.sin(a2*a4)c:SetDesiredAngle(a8+a6)d:SetDesiredAngle(a8-a6)e:SetDesiredAngle(-a8)f:SetDesiredAngle(-a8)end;local _=getTool()if _ and _:FindFirstChild("Handle")then local a9=getToolAnim(_)if a9 then D=a9.Value;a9.Parent=nil;E=a2+.3 end;if a2>E then E=0;D="None"end;animateTool()else stopToolAnimations()D="None"W=nil;E=0 end end;table.insert(Events,h.Died:connect(onDied))table.insert(Events,h.Running:connect(onRunning))table.insert(Events,h.Jumping:connect(onJumping))table.insert(Events,h.Climbing:connect(onClimbing))table.insert(Events,h.GettingUp:connect(onGettingUp))table.insert(Events,h.FreeFalling:connect(onFreeFall))table.insert(Events,h.FallingDown:connect(onFallingDown))table.insert(Events,h.Seated:connect(onSeated))table.insert(Events,h.PlatformStanding:connect(onPlatformStanding))table.insert(Events,h.Swimming:connect(onSwimming))game:GetService("Players").LocalPlayer.Chatted:connect(function(aa)local ab=""if aa=="/e dance"then ab=q[math.random(1,#q)]elseif string.sub(aa,1,3)=="/e "then ab=string.sub(aa,4)elseif string.sub(aa,1,7)=="/emote "then ab=string.sub(aa,8)end;if i=="Standing"and r[ab]~=nil then playAnimation(ab,0.1,h)end end)playAnimation("idle",0.1,h)i="Standing"table.insert(Events,game:GetService("RunService").Stepped:Connect(function()local u,a2=wait(0.1)move(a2)end))
+ end
+-do -- [[ Checking ]] --
++do
+ 	if not game:IsLoaded() then
+ 		game.Loaded:Wait()
+ 	end
+-	if Player.Character.Name == "GelatekReanimate" then
++	if (HubCharacter or Player.Character).Name == "GelatekReanimate" then
+ 		Notification("Error!", "Reanimate Is Already Running!", 3)
+ 		return nil
+ 	end
+-	if Player.Character:FindFirstChildWhichIsA("Humanoid").Health == 0 then
++	if (HubCharacter or Player.Character):FindFirstChildWhichIsA("Humanoid").Health == 0 then
+ 		Notification("Error!", "You are currently dead, wait until you will respawn.", 3)
+ 		return nil
+ 	end
+@@ -222,7 +216,7 @@
+ 				local Limb = Instance.new("Part")
+ 				Limb.Size = Vector3.new(1, 2, 1)
+ 				Limb.BottomSurface = Enum.SurfaceType.Smooth
+-				Limb.FormFactor = Enum.FormFactor.Symmetric
++				pcall(function() Limb.FormFactor = Enum.FormFactor.Symmetric end)
+ 				Limb.Locked = true
+ 				Limb.CanCollide = false
+ 				Limb.Parent = FakeRig
+@@ -237,7 +231,7 @@
+ 			local Head = Instance.new("Part"); do
+ 				Head.Size = Vector3.new(2,1,1)
+ 				Head.TopSurface = Enum.SurfaceType.Smooth
+-				Head.FormFactor = Enum.FormFactor.Symmetric
++				pcall(function() Head.FormFactor = Enum.FormFactor.Symmetric end)
+ 				Head.Locked = true
+ 				Head.CanCollide = false
+ 				Head.Name = "Head"
+@@ -246,7 +240,7 @@
+ 			local Torso = Instance.new("Part"); do
+ 				Torso.Size = Vector3.new(2, 2, 1)
+ 				Torso.BottomSurface = Enum.SurfaceType.Smooth
+-				Torso.FormFactor = Enum.FormFactor.Symmetric
++				pcall(function() Torso.FormFactor = Enum.FormFactor.Symmetric end)
+ 				Torso.Locked = true
+ 				Torso.CanCollide = false
+ 				Torso.Name = "Torso"
+@@ -285,17 +279,16 @@
+ 				Face.Parent = Head
+ 			end
+ 			local Animate = Instance.new("LocalScript"); do
+-				Animate.Name = "Animate" -- Later
++				Animate.Name = "Animate"
+ 				Animate.Parent = FakeRig
+ 			end
+-			local Health = Instance.new("Script"); do -- not neccessary to fill
++			local Health = Instance.new("Script"); do
+ 				Health.Name = "Health"
+ 				Health.Parent = FakeRig
+ 			end
+ 			FakeRig.Name = "Rig"
+ 			FakeRig.PrimaryPart = Root
+ 			FakeRig.Parent = Folder
+-			-- Attachments (Oh Boy..)
+ 			Attachments[1].Name = "FaceCenterAttachment"
+ 			Attachments[1].Position = Vector3.new(0, 0, 0)
+ 			
+@@ -402,12 +395,21 @@
+ 	end
+ end
+ Global.PartDisconnected = false
+--- [[ Start ]] --
+-local Character = Player["Character"] or Player.CharacterAdded:Wait()
++local Character = HubCharacter or Player["Character"] or Player.CharacterAdded:Wait()
+ local Humanoid = Character:FindFirstChildWhichIsA("Humanoid")
+ local RootPart = Character:WaitForChild("HumanoidRootPart")
+ local CharacterDescendants = Character:GetDescendants()
+ local CharacterChildren = Character:GetChildren()
++if HubRig then
++	local Kept = {}
++	for _, v in ipairs(CharacterDescendants) do
++		if v:IsA("Accessory") or v.Name == "AccessoryWeld" or not v:FindFirstAncestorWhichIsA("Accessory") then
++			table.insert(Kept, v)
++		end
++	end
++	CharacterDescendants = Kept
++end
++Running.Character = Character
+ local CameraCFrame = workspace.CurrentCamera.CFrame
+ local FakeHats = Instance.new("Folder"); do
+ 	FakeHats.Name = "FakeHats"
+@@ -416,7 +418,7 @@
+ local RigType = Humanoid.RigType.Name
+ Global.RealChar = Character
+ Character.Archivable = true
+-if Character:FindFirstChild("Animate") then -- [[ Disable Animations ]] --
++if Character:FindFirstChild("Animate") then
+ 	Character:FindFirstChild("Animate").Disabled = true
+ 	for _, Track in next, Humanoid:GetPlayingAnimationTracks() do
+ 		Track:Stop();
+@@ -425,21 +427,23 @@
+ if IsTorsoFling == false then
+ 	Humanoid:ChangeState("Physics")
+ end
+-do -- [[ Tweaks ]] --
++do
+ 	if DisableTweaks == false then
+-		Player.ReplicationFocus = workspace
+-		settings()["Physics"].PhysicsEnvironmentalThrottle = Enum.EnviromentalPhysicsThrottle.Disabled
+-		settings()["Physics"].AllowSleep = false
+-		settings()["Physics"].ForceCSGv2 = false
+-		settings()["Physics"].DisableCSGv2 = true
+-		settings()["Physics"].UseCSGv2 = false
+-		sethiddenproperty(workspace, "PhysicsSteppingMethod", Enum.PhysicsSteppingMethod.Fixed)
+-		sethiddenproperty(workspace, "InterpolationThrottling", Enum.InterpolationThrottlingMode.Disabled)
++		pcall(function() Player.ReplicationFocus = workspace end)
++		pcall(function() settings()["Physics"].PhysicsEnvironmentalThrottle = Enum.EnviromentalPhysicsThrottle.Disabled end)
++		pcall(function() settings()["Physics"].AllowSleep = false end)
++		pcall(function() settings()["Physics"].ForceCSGv2 = false end)
++		pcall(function() settings()["Physics"].DisableCSGv2 = true end)
++		pcall(function() settings()["Physics"].UseCSGv2 = false end)
++		pcall(sethiddenproperty, workspace, "PhysicsSteppingMethod", Enum.PhysicsSteppingMethod.Fixed)
++		pcall(sethiddenproperty, workspace, "InterpolationThrottling", Enum.InterpolationThrottlingMode.Disabled)
+ 	end
+ end
  
--game.StarterGui:SetCore("SendNotification", {
--	Title = "Reanimated!";
--	Text = "Press F9 For Credits.";
--})
+-local FakeRig; do -- [[ Rig Maker ]] --
+-	if RigType == "R6" or (RigType == "R15" and R15ToR6 == true) then
++local FakeRig; do
++	if HubRig then
++		FakeRig = HubRig
++	elseif RigType == "R6" or (RigType == "R15" and R15ToR6 == true) then
+ 		FakeRig = TestService.GelatekReanimateData:FindFirstChild("Rig"):Clone()
+ 		FakeRig.Name = "GelatekReanimate"
+ 		for Index, Misc in ipairs(FakeRig:GetDescendants()) do
+@@ -461,11 +465,16 @@
+ 		FakeRig:FindFirstChildWhichIsA("Humanoid").DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+ 		FakeRig.Parent = workspace
+ 	end
+-	FakeRig.HumanoidRootPart.CFrame = RootPart.CFrame
++	if not HubRig then
++		FakeRig.HumanoidRootPart.CFrame = RootPart.CFrame
++	end
+ end
++Running.Rig = FakeRig
+ local FakeHum = FakeRig:FindFirstChildOfClass("Humanoid")
+-Character.Parent = FakeRig
+-do --[[ Rename Hats (By Mizt) / AccessoryWeld Recreation (Fix Offsets) ]] --
++if not HubRig then
++	Character.Parent = FakeRig
++end
++do
+ 	local HatsNames = {}
+ 	for Index, Accessory in ipairs(CharacterDescendants) do
+ 		if Accessory:IsA("Accessory") then
+@@ -479,7 +488,7 @@
+ 			end	
+ 		end
+ 	end
+-	for Index, Tables in ipairs(HatsNames) do
++	for Index, Tables in pairs(HatsNames) do
+ 		if type(Tables) == "table" then
+ 			local Number = 1
+ 			for Index2, Names in ipairs(Tables) do
+@@ -489,9 +498,8 @@
+ 		end
+ 	end
+ 	table.clear(HatsNames)
+-	---------------------------------------------------
+ 	for _, v in pairs(Character:GetChildren()) do
+-		if v:IsA("Accessory") then
++		if v:IsA("Accessory") and not HubRig then
+ 			local FakeHats1 = v:Clone()
+ 			FakeHats1.Handle.Transparency = 1
+ 			ReCreateWelds(FakeRig, FakeHats1)
+@@ -501,23 +509,24 @@
+ end
+ local FakeRigDescendants = FakeRig:GetDescendants()
+ 
+--- Bullet System
+ local BulletHatInfo
+ local BulletPartInfo
+ local CollideFlingPart
+ local ExtraThing	
++local OwnershipMarker = nil
+ if not workspace:FindFirstChild("GELATEKOWNERSHIP") then
+ 	local Network = Instance.new("LocalScript")
+ 	Network.Name = "GELATEKOWNERSHIP"
+ 	Network.Parent = workspace
+-	game:GetService("RunService").Stepped:Connect(function()
+-		sethiddenproperty(Player, "MaximumSimulationRadius", 10000000*2)
+-		sethiddenproperty(Player, "SimulationRadius", 10000000*2)
+-	end)
++	OwnershipMarker = Network
++	table.insert(Events, game:GetService("RunService").Stepped:Connect(function()
++		pcall(sethiddenproperty, Player, "MaximumSimulationRadius", 10000000*2)
++		pcall(sethiddenproperty, Player, "SimulationRadius", 10000000*2)
++	end))
+ end
+-do --[[ Bullet/TorsoFling Checking ]]--
++do
+ 	if IsBulletEnabled == true and RigType == "R6" and IsPermaDeath == false then
+-		if not Character:FindFirstChild("Robloxclassicred") then -- [[ Hat Check ]] -- 
++		if not Character:FindFirstChild("Robloxclassicred") then
+ 			local FakeHat = TestService:FindFirstChild("GelatekReanimateData"):FindFirstChild("R6FakeHat"):Clone()
+ 			FakeHat.Parent = Character
+ 			BulletHatInfo = {FakeHat, FakeRig:FindFirstChild("Left Arm"), CFrame.Angles(0,0,math.rad(90)), CFrame.new(), Vector3.new(), Vector3.new(0, 0, 90)}
+@@ -532,7 +541,7 @@
+ 		if R15ToR6 == true then
+ 			funnyoffseto = {0.5, -0.5}
+ 		end
+-		if not Character:FindFirstChild("SniperShoulderL") then -- [[ Hat Check ]] -- 
++		if not Character:FindFirstChild("SniperShoulderL") then
+ 			local FakeHat = TestService:FindFirstChild("GelatekReanimateData"):FindFirstChild("R15FakeHat"):Clone()
+ 			FakeHat.Parent = Character
+ 			BulletHatInfo = {FakeHat, FakeRig:FindFirstChild("Left Arm") or FakeRig:FindFirstChild("LeftUpperArm"), CFrame.new(0, funnyoffseto[1], 0), Vector3.new(0, funnyoffseto[2], 0), Vector3.new()}
+@@ -584,7 +593,7 @@
+ 
+ Character:MoveTo(FakeRig.HumanoidRootPart.Position)
+ 
+-local Offsets --[[ Offsets For R15 ]] --
++local Offsets
+ if RigType == "R15" then
+ 	Offsets = {
+ 		["UpperTorso"] = {FakeRig:FindFirstChild("Torso"), CFrame.new(0, 0.194, 0), Vector3.new(0, -0.194, 0)},
+@@ -618,24 +627,38 @@
+ if IsPermaDeath == true then
+ 	task.spawn(function()
+ 		FakeHum.BreakJointsOnDeath = false
+-		game:GetService("StarterGui"):SetCore("ResetButtonCallback", false)
+-		task.wait(Players.RespawnTime + game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() / 750)
+-		local Head = Character:FindFirstChild("Head"); Head:BreakJoints() 
++		if not HubRig then
++			pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", false)
++		end
++		if ReplicateSignal then
++			pcall(ReplicateSignal, Player.ConnectDiedSignalBackend)
++		end
++		local Ping = 0
++		pcall(function() Ping = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() / 750 end)
++		task.wait(Players.RespawnTime + Ping)
++		if Running.Stopped or not Character.Parent then
++			return
++		end
++		if ReplicateSignal and Humanoid then
++			pcall(ReplicateSignal, Humanoid.ServerBreakJoints)
++		end
++		local Head = Character:FindFirstChild("Head"); if Head then Head:BreakJoints() end
+ 		if IsHeadless == false then
+ 			Offsets["Head"] = {FakeRig:FindFirstChild("Head"), CFrame.new()}
+-		else
+-			Character:FindFirstChild("Head"):Destroy()
++		elseif Head then
++			Head:Destroy()
+ 		end
+ 		if IsHeadless == false and AlignReanimate == true then
+ 			Align(Character:FindFirstChild("Head"), FakeRig:FindFirstChild("Head"))	
+ 		end
+-		game:GetService("StarterGui"):SetCore("ResetButtonCallback", true)
++		if not HubRig then
++			pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", true)
++		end
+ 		warn("Godmoded in: " .. string.sub(tostring(tick()-Speed),1,string.find(tostring(tick()-Speed),".")+5))
+ 	end)
+ end
+--- fakehats for stop script for my hub
+ for _, v in pairs(Character:GetChildren()) do
+-	if v:IsA("Accessory") then
++	if v:IsA("Accessory") and not HubRig then
+ 		local FakeHats1 = v:Clone()
+ 		FakeHats1.Handle.Transparency = 1
+ 		ReCreateWelds(FakeRig, FakeHats1)
+@@ -643,7 +666,7 @@
+ 	end
+ end
+ 
+-do -- [[ Boosting Tweaks/Claims ]] --
++do
+ 	for _, v in pairs(CharacterDescendants) do
+ 		if v:IsA("BasePart") then
+ 			v:ApplyAngularImpulse(Vector3.new())
+@@ -653,7 +676,7 @@
+ 				v.CustomPhysicalProperties = PhysicalProperties.new(0,0,0,0,0)	
+ 				v.Massless = true
+ 			end
+-			if AlignReanimate == false then -- causes weird ass movement
++			if AlignReanimate == false then
+ 				local ABV = Instance.new("BodyAngularVelocity")
+ 				ABV.P = 1/0
+ 				ABV.MaxTorque = Vector3.new(1/0,1/0,1/0)
+@@ -677,14 +700,14 @@
+ 			HG.Parent = v
+ 		end
+ 	end
+-	coroutine.wrap(function() --// Delayless Method; Used for root Y cframing.
+-		while task.wait(0.05) do
++	coroutine.wrap(function()
++		while task.wait(0.05) and not Running.Stopped do
+ 			Root_Offset = Root_Offset * -1
+ 		end
+ 	end)()
+ end
+ table.insert(Events, RunService.PreSimulation:Connect(function()
+-	for _, v in pairs(CharacterDescendants) do -- [[ Main Things ]] --
++	for _, v in pairs(CharacterDescendants) do
+ 		if v:IsA("BasePart") then
+ 			if v and v.Parent then
+ 				v.CanCollide = false
+@@ -693,7 +716,7 @@
+ 			end
+ 		end
+ 	end
+-	for _, v in pairs(FakeRigDescendants) do
++	for _, v in pairs(HubRig and {} or FakeRigDescendants) do
+ 		if v:IsA("BasePart") then
+ 			if v and v.Parent then
+ 				v.CanCollide = false
+@@ -703,18 +726,25 @@
+ end))
+ 
+ local function Death()
++	if Running.Stopped then
++		return
++	end
++	Running.Stopped = true
+ 	Global.Stopped = true
+-	Character.Parent = workspace
+-	Player.Character = workspace:FindFirstChild(Character.Name)
+-	Humanoid:ChangeState(15)
+-	if FakeRig then FakeRig:Destroy() end
++	if not HubRig then
++		Character.Parent = workspace
++		Player.Character = workspace:FindFirstChild(Character.Name)
++		pcall(function() Humanoid:ChangeState(15) end)
++		if FakeRig then FakeRig:Destroy() end
++	end
+ 	for i,v in pairs(Events) do
+ 		v:Disconnect()
+ 	end
+ 	for i,v in pairs(Global.TableOfEvents) do
+ 		v:Disconnect()
+ 	end
+-	if FakeRig then FakeRig:Destroy() end
++	if OwnershipMarker then OwnershipMarker:Destroy() end
++	if FakeRig and not HubRig then FakeRig:Destroy() end
+ 	FakeRig = nil
+ 	task.wait(0.15)
+ 	if game:FindFirstChildOfClass("TestService"):FindFirstChild("ScriptCheck") then
+@@ -723,9 +753,13 @@
+ 	Global.Stopped = false
+ 	Global.RealChar = nil
+ end
++Running.Stop = Death
+ 	
+ table.insert(Events, ArtificalEvent:Connect(function()
+-	if FakeRig.HumanoidRootPart.Position.Y <= workspace.FallenPartsDestroyHeight + 70 then
++	if not FakeRig then
++		return
++	end
++	if not HubRig and FakeRig.HumanoidRootPart.Position.Y <= workspace.FallenPartsDestroyHeight + 70 then
+ 		if TeleportBackWhenVoided == false then
+             pcall(function()
+                 Death()
+@@ -736,13 +770,15 @@
+ 	end
+ 	if not CollideFlingInfo then
+ 		local Torso = Character:FindFirstChild("Torso") or Character:FindFirstChild("UpperTorso")
+-		Torso.AssemblyLinearVelocity = Velocity	
++		if Torso then
++			Torso.AssemblyLinearVelocity = Velocity
++		end
+ 	end
+ 	for _, v in pairs(BodyVels) do
+ 		v.Velocity = Velocity
+ 	end
+ 
+-	for _, v in pairs(CharacterDescendants) do -- [[ Main Things ]] --
++	for _, v in pairs(CharacterDescendants) do
+ 		if v:IsA("BasePart") then
+ 			if v and v.Parent then
+ 				if (CollideFlingInfo and v.Name ~= CollideFlingInfo[1].Name) or not CollideFlingInfo then
+@@ -773,9 +809,9 @@
+ 
+ 	end
+ 	if AlignReanimate == false then
+-		for _, v in pairs(CharacterDescendants) do -- [[ Main Things ]] --
+-			if v:IsA("Accessory") then
+-				if v and v.Parent then
++		for _, v in pairs(CharacterDescendants) do
++			if v:IsA("Accessory") and not HubRig then
++				if v and v.Parent and v:FindFirstChild("Handle") and FakeRig:FindFirstChild(v.Name) then
+ 					CFrameAlign(v.Handle, FakeRig[v.Name].Handle)
+ 				end
+ 			end
+@@ -806,7 +842,7 @@
+ end))
+ 
+ if DynamicalVelocity == true then
+-	local Y_Vel = Vector3.new(0, 25.45, 0) -- stability hlfdsajkladfjkladfs
++	local Y_Vel = Vector3.new(0, 25.45, 0)
+ 	table.insert(Events, RunService.PreSimulation:Connect(function()
+ 		if OldVelocityMethod == true then
+ 			Velocity = Vector3.new(FakeRig["HumanoidRootPart"].CFrame.LookVector.X * 85, FakeRig["Head"].Velocity.Y * 4, FakeRig["HumanoidRootPart"].CFrame.LookVector.Z * 85)
+@@ -826,8 +862,8 @@
+ end
+ if AlignReanimate == true then
+ 	for _, v in pairs(CharacterDescendants) do
+-		if v:IsA("Accessory") then
+-			if v and v.Parent and v:FindFirstChild("Handle") then
++		if v:IsA("Accessory") and not HubRig then
++			if v and v.Parent and v:FindFirstChild("Handle") and FakeRig:FindFirstChild(v.Name) then
+ 				Align(v.Handle, FakeRig[v.Name].Handle)
+ 			end
+ 		end
+@@ -850,7 +886,6 @@
+ 		Align(BulletPartInfo[1], BulletPartInfo[2], BulletPartInfo[4], BulletPartInfo[5])
+ 	end
+ end
+--- [[ Break Joints ]] --
+ for Index, Joint in ipairs(CharacterDescendants) do
+ 	if Joint:IsA("Motor6D") and Joint.Name ~= "Neck" then
+ 		Joint:Destroy()
+@@ -869,13 +904,28 @@
+ 		end	
+ 	end
+ end
+-local CurCameraOffset = workspace.CurrentCamera.CFrame
+-workspace.CurrentCamera.CFrame = CurCameraOffset
+-Player.Character = FakeRig
+-workspace.CurrentCamera.CFrame = CurCameraOffset
+-workspace.CurrentCamera.CameraSubject = FakeHum
+-workspace.CurrentCamera.CFrame = CurCameraOffset
+-if AreAnimationsDisabled == false then
++if ServerBreakJoints == true and IsPermaDeath == false and ReplicateSignal and Humanoid then
++	pcall(ReplicateSignal, Humanoid.ServerBreakJoints)
++end
++if HubRig and type(HubHats) == "function" then
++	local Free = {}
++	for _, v in ipairs(Character:GetChildren()) do
++		local Handle = v:IsA("Accessory") and v:FindFirstChild("Handle")
++		if Handle and Handle:IsA("BasePart") and not Handle:FindFirstChild("AccessoryWeld") then
++			table.insert(Free, Handle)
++		end
++	end
++	pcall(HubHats, Free)
++end
++if not HubRig then
++	local CurCameraOffset = workspace.CurrentCamera.CFrame
++	workspace.CurrentCamera.CFrame = CurCameraOffset
++	Player.Character = FakeRig
++	workspace.CurrentCamera.CFrame = CurCameraOffset
++	workspace.CurrentCamera.CameraSubject = FakeHum
++	workspace.CurrentCamera.CFrame = CurCameraOffset
++end
++if AreAnimationsDisabled == false and not HubRig then
+ 	if (RigType == "R15" and R15ToR6 == true) or RigType == "R6" then
+ 		R6Animate()
+ 	elseif RigType == "R15" and R15ToR6 == false then
+@@ -886,21 +936,31 @@
+ 	end
+ end
+ if IsLoadLibraryEnabled == true and (not RunService:IsStudio()) then
+-	loadstring(game:HttpGet("https://raw.githubusercontent.com/Gelatekussy/GelatekReanimate/main/Addons/LoadLibrary.lua"))()
++	pcall(function()
++		loadstring(game:HttpGet("https://raw.githubusercontent.com/Gelatekussy/GelatekReanimate/main/Addons/LoadLibrary.lua"))()
++	end)
+ end
+-table.insert(Events,FakeHum.Died:Connect(function() 
+-    Death()
+-end))
+-table.insert(Events,Player.CharacterRemoving:Connect(function() 
+-	if FakeRig then FakeRig:Destroy() end
++if not HubRig then
++	table.insert(Events,FakeHum.Died:Connect(function() 
++	    Death()
++	end))
++end
++table.insert(Events,Player.CharacterRemoving:Connect(function(Removed) 
++	if HubRig and Removed ~= Character then
++		return
++	end
++	if FakeRig and not HubRig then FakeRig:Destroy() end
+ 	for i,v in pairs(Events) do
+ 		v:Disconnect()
+ 	end
+ 	for i,v in pairs(Global.TableOfEvents) do
+ 		v:Disconnect()
+ 	end
++	if OwnershipMarker then OwnershipMarker:Destroy() end
+ 	FakeRig = nil
++	Running.Stopped = true
+ end))
++Running.Ready = true
+ 
+ task.spawn(function()
+ 	if IsBulletEnabled == true and BulletAfterReanim == true then
+@@ -990,10 +1050,10 @@
+ 		local UIAspectRatioConstraint = Instance.new("UIAspectRatioConstraint")
+ 		local UIStroke = Instance.new("UIStroke")
+ 		local Sound = Instance.new("Sound")
+-		--Properties:
+ 		if not RunService:IsStudio() then
+-			ScreenGui.Parent = game.CoreGui
+-		else
++			pcall(function() ScreenGui.Parent = (gethui and gethui()) or game.CoreGui end)
++		end
++		if not ScreenGui.Parent then
+ 			ScreenGui.Parent = Player.PlayerGui
+ 		end
+ 		DefaultSample.Name = "DefaultSample"
+@@ -1041,17 +1101,14 @@
+ 		Reanimate Itself, New Low Jitter and more, 
+ 
+ 
+-
+ 		PRODUCTIONTAKEONE
+ 		Optimization, Helpful with tweaks and some stuff.
+ 
+ 
+-
+ 		MYWORLD
+ 		Delayless Method, Inspiration
+ 
+ 
+-
+ 		MIZT
+ 		Hat Renamer, Inspiration
+ 		
+@@ -1094,51 +1151,31 @@
+ 				Video.Looped = true
+ 				Video.Parent = Cat
+ 			end
++			local HasVideo = false
+ 			if getsynasset and request and writefile and isfile then
+-				if not isfile("cat.webm") then
+-					local Response, TempFile = request({Url = "https://cdn.discordapp.com/attachments/971520525736218766/1008731543298117692/cat.webm",Method = 'GET'})
+-					if Response.StatusCode == 200 then
+-						writefile("cat.webm",Response.Body)
++				pcall(function()
++					if not isfile("cat.webm") then
++						local Response, TempFile = request({Url = "https://cdn.discordapp.com/attachments/971520525736218766/1008731543298117692/cat.webm",Method = 'GET'})
++						if Response.StatusCode == 200 then
++							writefile("cat.webm",Response.Body)
++						end
+ 					end
+-				end
+-				Video.Video = getsynasset("cat.webm")
+-				Video:Play()
+-				Sound:Play()
+-				DefaultSample:TweenPosition(UDim2.new(0.5,0,0.5,0), Enum.EasingDirection.InOut, Enum.EasingStyle.Quart, 1, false)
+-				task.wait(3.5)
+-				DefaultSample:TweenPosition(UDim2.new(0.5,0,2.5,0), Enum.EasingDirection.InOut, Enum.EasingStyle.Quart, 1, false)
+-				task.wait(2.5)
+-				ScreenGui:Destroy()
+-			else
+-				Video.Visible = false
+-			end
++					Video.Video = getsynasset("cat.webm")
++					Video:Play()
++					HasVideo = true
++				end)
++			end
++			Video.Visible = HasVideo
++			Sound:Play()
++			DefaultSample:TweenPosition(UDim2.new(0.5,0,0.5,0), Enum.EasingDirection.InOut, Enum.EasingStyle.Quart, 1, false)
++			task.wait(3.5)
++			DefaultSample:TweenPosition(UDim2.new(0.5,0,2.5,0), Enum.EasingDirection.InOut, Enum.EasingStyle.Quart, 1, false)
++			task.wait(2.5)
++			ScreenGui:Destroy()
+ 		end
+ 	end)
+ else
+ 
+ end
+-table.insert(Events, Player.Chatted:Connect(function(Text)
+-	if Text == "gelatek skid" then
+-		local TelService = game:GetService("TeleportService")
+-		TelService:Teleport(10613034992)
+-	end
+-end))
+-
+-do -- Bug Reporting
+-	local Bindable = Instance.new("BindableFunction")
+-	local function Copy(e)
+-		setclipboard("https://discord.gg/3Qr97C4BDn")
+-		Bindable:Destroy()
+-	end
+-	Bindable.OnInvoke = Copy
+-	game.StarterGui:SetCore("SendNotification",{
+-		Title = "Found A Bug?";
+-		Text = "Click copy to get discord invite where you can report a bug! otherwise ignore.";
+-		Duration = 10;
+-		Callback = Bindable,
+-		Button1 = "Copy";
+-	})
+-end
+-
+ end)
+ warn("Reanimated in " .. string.sub(tostring(tick()-Speed),1,string.find(tostring(tick()-Speed),".")+5))

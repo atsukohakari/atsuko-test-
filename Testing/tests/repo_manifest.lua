@@ -545,7 +545,7 @@ T.section("repo_manifest: modules from the Reanimation folder and the context a 
 fresh()
 local registry = Core.loadModule("@Reanimation/providers/registry")
 T.eq(type(registry), "table", "an @ name is read from the repo root")
-T.same(registry.IDS, { "atsuko", "fdless", "gelatek", "uhhhhhh" })
+T.same(registry.IDS, { "atsuko", "fdless", "gelatek" })
 T.eq(disk[registryCache], readsource(registryPath), "it is cached like any file")
 T.eq(disk["Atsuko Hub/cache/mod_@Reanimation_providers_registry.lua"], nil, "an @ module is not cached as a hub module")
 T.eq(Core.loadModule("@Reanimation/providers/registry"), registry, "the second time it is the same table")

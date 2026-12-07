@@ -4,9 +4,9 @@ Registry.__index = Registry
 Registry.version = 1
 Registry.CAPS = { fdApi = true, emotes = true, bodyCommands = true, fling = true, bullet = true, stoppable = true, respawnSafe = true, needsR6 = true }
 Registry.KINDS = { hat = true, limb = true }
-Registry.IDS = { "atsuko", "fdless", "gelatek", "uhhhhhh" }
-Registry.KIND_OF = { atsuko = "hat", fdless = "hat", gelatek = "limb", uhhhhhh = "limb" }
-Registry.NAME_OF = { atsuko = "Script Reanimate", fdless = "FDless", gelatek = "Gelatek", uhhhhhh = "Uhhhhhh" }
+Registry.IDS = { "atsuko", "fdless", "gelatek" }
+Registry.KIND_OF = { atsuko = "hat", fdless = "hat", gelatek = "limb" }
+Registry.NAME_OF = { atsuko = "Script Reanimate", fdless = "FDless", gelatek = "Gelatek" }
 Registry.DEFAULT_OF = { limb = "gelatek" }
 Registry.SETTING_OF = { hat = "hatReanim", limb = "reanimLimb" }
 Registry.MUST_PICK = { hat = true }
@@ -724,7 +724,7 @@ function Registry:start(kind, entry, ctl)
 		X = self.X,
 	}
 	local ok, a, b
-	if entry ~= nil and p.kind == "hat" then
+	if entry ~= nil and (p.kind == "hat" or type(p.prepare) == "function") then
 		if p.prepare then
 			ok, a, b = pcall(p.prepare, entry, run)
 			if not ok then

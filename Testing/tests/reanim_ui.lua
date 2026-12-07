@@ -445,47 +445,25 @@ do
 	T.eq(#w.toasts, before, "idle says nothing")
 end
 
-T.section("reanim_ui: Gelatek has sliders, text boxes and choices")
+T.section("reanim_ui: Gelatek has its switches and the fling choice")
 do
 	local w = newWorld()
 	UiMod.options(w.parent, 1, "gelatek", w.R)
 	local C = w.C
-	T.eq(#C.live("slider"), 1)
-	T.eq(#C.live("input"), 1)
-	T.eq(#C.live("choice"), 2)
-	T.eq(#C.live("toggle"), 2)
-	local vel = C.find("slider", "Velocity")
-	T.eq(vel.min, 0)
-	T.eq(vel.max, 200)
-	T.eq(vel.step, 1)
-	T.eq(vel.live, false)
-	T.eq(vel.get(), 35)
-	T.eq(vel.fmt(35), "35")
-	vel.set(60, false)
-	T.eq(saved(w, "gelatek", "Velocity"), nil, "dragging does not save yet")
-	T.eq(w.reg:optionsOf("gelatek").Velocity, 35)
-	vel.set(60, true)
-	T.eq(w.reg:optionsOf("gelatek").Velocity, 60)
-	vel.set(70)
-	T.eq(w.reg:optionsOf("gelatek").Velocity, 70, "releasing the knob saves")
-	local name = C.find("input", "Clone name")
-	T.eq(name.get(), "TalentlessDumbass")
-	T.eq(name.placeholder, "TalentlessDumbass")
-	name.set("Cloney")
-	T.eq(w.reg:optionsOf("gelatek").CloneName, "Cloney")
-	T.eq(name.get(), "Cloney")
-	name.set("")
-	T.eq(w.reg:optionsOf("gelatek").CloneName, "TalentlessDumbass", "an empty name goes back to the default")
-	local mode = C.find("choice", "Mode")
-	T.same(mode.options, { { "Simple", "Simple" }, { "Fling", "Fling" }, { "Bullet", "Bullet" } })
-	mode.set("Bullet")
-	T.eq(w.reg:optionsOf("gelatek").Reanimation, "Bullet")
-	local noteTexts = {}
-	for _, rec in ipairs(C.live("note")) do
-		noteTexts[rec.text] = true
-	end
-	T.ok(noteTexts["How hard your limbs push other players in Fling and Bullet"], "the slider has its description")
-	T.ok(noteTexts["What the clone is called in the game"], "the text box has its description")
+	T.eq(#C.live("slider"), 0)
+	T.eq(#C.live("input"), 0)
+	T.eq(#C.live("choice"), 1)
+	T.eq(#C.live("toggle"), 17)
+	local pd = C.find("toggle", "Permadeath")
+	T.eq(pd.get(), true, "permadeath is on by default")
+	pd.set(false)
+	T.eq(w.reg:optionsOf("gelatek").PermanentDeath, false)
+	local fling = C.find("choice", "Fling")
+	T.same(fling.options, { { "Off", "Off" }, { "Torso", "Torso" }, { "Bullet", "Bullet" } })
+	T.eq(fling.get(), "Off")
+	fling.set("Bullet")
+	T.eq(w.reg:optionsOf("gelatek").Fling, "Bullet")
+	T.eq(pd.desc, "Waits out the respawn time, then breaks your joints for good so you stop respawning", "the switch has its description")
 end
 
 T.section("reanim_ui: Atsuko's fade slider counts in hundredths")
@@ -502,20 +480,6 @@ do
 	T.near(w.reg:optionsOf("atsuko").ghostTransparency, 0.25, 1e-9)
 	fade.set(5, true)
 	T.eq(w.reg:optionsOf("atsuko").ghostTransparency, 1, "never past its limit")
-end
-
-T.section("reanim_ui: Uhhhhhh offers five root parts")
-do
-	local w = newWorld()
-	UiMod.options(w.parent, 1, "uhhhhhh", w.R)
-	local root = w.C.find("choice", "Root part")
-	T.eq(#root.options, 5)
-	T.eq(root.options[1][2], "Far void")
-	T.eq(root.options[5][2], "Torso")
-	T.eq(root.get(), 0)
-	root.set(4)
-	T.eq(w.reg:optionsOf("uhhhhhh").Mode, 4)
-	T.eq(#w.C.live("toggle"), 5)
 end
 
 T.section("reanim_ui: numbers with no limits fall back to a text box")
@@ -588,7 +552,7 @@ do
 	T.eq(textOf(cards[1], "State"), "Ready")
 	T.eq(textOf(cards[2], "State"), "Ready")
 	T.ok(not p.row:FindFirstChild("Card_unified"), "the removed unified reanimation has no card")
-	T.ok(not p.row:FindFirstChild("Card_gelatek") and not p.row:FindFirstChild("Card_uhhhhhh"), "no limb reanimate under Hat")
+	T.ok(not p.row:FindFirstChild("Card_gelatek"), "no limb reanimate under Hat")
 	T.eq(w.reg:selected("hat").id, "atsuko", "the stored pick is used")
 	T.eq(strokeOf(cards[1]).Transparency, 0.15, "the picked one is outlined")
 	T.eq(strokeOf(cards[2]).Transparency, 1)
@@ -607,20 +571,19 @@ do
 	block.destroy()
 end
 
-T.section("reanim_ui: the limb chooser shows exactly Gelatek and Uhhhhhh")
+T.section("reanim_ui: the limb chooser shows only Gelatek")
 do
 	local w = newWorld()
 	UiMod.chooser(w.parent, 11, "limb", w.R)
 	local p = parts(w, "limb")
 	local cards = childrenOf(p.row)
-	T.eq(#cards, 2)
+	T.eq(#cards, 1)
 	T.eq(cards[1].Name, "Card_gelatek")
-	T.eq(cards[2].Name, "Card_uhhhhhh")
 	T.eq(strokeOf(cards[1]).Transparency, 0.15, "Gelatek is the default")
 	T.eq(w.C.live("action")[1].title, "Reanimate with Gelatek")
 	T.eq(textOf(p.frame, "Runs the scripts in the Limb tab") == nil, true)
 	T.eq(childrenOf(p.frame)[1].Text, "Limb Reanimate")
-	T.eq(#w.C.live("slider"), 1, "Gelatek's velocity slider")
+	T.eq(#w.C.live("choice"), 1, "Gelatek's fling choice")
 end
 
 T.section("reanim_ui: tapping a card selects it and swaps the options")
@@ -731,15 +694,8 @@ do
 		T.eq(textOf(c, "State"), "Your executor has no loadstring")
 		T.eq(c:FindFirstChild("State").TextColor3, w.ctx.T.red)
 	end
-	T.eq(textOf(card(w, "limb", "uhhhhhh"), "State"), "Your executor has no loadstring, which Uhhhhhh needs")
-	local X2 = fullX()
-	X2.listfiles = nil
-	local w2 = newWorld({ X = X2 })
-	UiMod.chooser(w2.parent, 11, "limb", w2.R)
-	T.eq(textOf(card(w2, "limb", "uhhhhhh"), "State"), "Your executor has no listfiles, which Uhhhhhh needs")
-	T.eq(textOf(card(w2, "limb", "gelatek"), "State"), "Ready")
-	card(w2, "limb", "uhhhhhh").Activated:Fire()
-	T.eq(w2.S.reanimLimb, "uhhhhhh", "an unavailable one can still be selected, nothing is hidden")
+	T.eq(textOf(card(w, "limb", "gelatek"), "State"), "Your executor has no loadstring")
+	T.ok(card(w, "limb", "gelatek") ~= nil, "an unavailable one still has its card, nothing is hidden")
 end
 
 T.section("reanim_ui: a reanimate that did not load still has a card")
@@ -748,16 +704,13 @@ do
 	UiMod.chooser(w.parent, 11, "limb", w.R)
 	local p = parts(w, "limb")
 	local cards = childrenOf(p.row)
-	T.eq(#cards, 2, "the failed one is not hidden")
+	T.eq(#cards, 1, "the failed one is not hidden")
 	T.eq(textOf(card(w, "limb", "gelatek"), "State"), "Couldn't load: download failed")
 	T.eq(card(w, "limb", "gelatek"):FindFirstChild("State").TextColor3, w.ctx.T.red)
 	T.eq(textOf(card(w, "limb", "gelatek"), "Name"), "Gelatek")
 	card(w, "limb", "gelatek").Activated:Fire()
 	T.eq(w.toasts[#w.toasts], "Gelatek|Couldn't load Gelatek: download failed")
 	T.eq(w.S.reanimLimb, nil, "it was not selected")
-	T.eq(strokeOf(card(w, "limb", "uhhhhhh")).Transparency, 0.15, "the one that loaded is the selected one")
-	T.eq(#w.C.live("choice"), 3, "Uhhhhhh's options are showing")
-	T.eq(w.C.live("action")[1].label.Text, "Reanimate with Uhhhhhh")
 end
 
 T.section("reanim_ui: the button under the cards starts and stops without a script")
@@ -939,6 +892,9 @@ do
 		end
 	end
 	local typing = newWorld()
+	local gel = typing.reg:get("gelatek")
+	local gelSettings = gel.settings
+	gel.settings = { { key = "CloneName", type = "text", label = "Clone name", desc = "A name", default = "Clone", group = "Body", applies = "next" } }
 	local limbChooser = UiMod.chooser(typing.parent, 11, "limb", typing.R)
 	local box = typing.C.find("input", "Clone name")
 	box.box.IsFocused = function()
@@ -953,10 +909,11 @@ do
 	typing.env.Bus.fire("reanim")
 	T.ok(box.rendered > seen)
 	limbChooser.destroy()
+	gel.settings = gelSettings
 	local group = UiMod.section(Instance.new("Frame"), 40, typing.R)
 	local sliders = typing.C.live("slider")
 	local slider = sliders[#sliders]
-	T.eq(slider.title, "Velocity")
+	T.eq(slider.title, "Placeholder fade")
 	local rendered = slider.rendered
 	group.render()
 	T.ok(slider.rendered > rendered, "render redraws both choosers")

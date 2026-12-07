@@ -99,15 +99,16 @@ local function count(list, value)
 	return n
 end
 
-T.section("reg_state: the constants describe the four providers")
-T.eq(#Registry.IDS, 4)
+T.section("reg_state: the constants describe the three providers")
+T.eq(#Registry.IDS, 3)
 for _, id in ipairs(Registry.IDS) do
 	T.ok(Registry.KIND_OF[id] == "hat" or Registry.KIND_OF[id] == "limb", id .. " has a kind")
 	T.ok(type(Registry.NAME_OF[id]) == "string" and Registry.NAME_OF[id] ~= id, id .. " has a readable name")
 end
 T.eq(Registry.KIND_OF.atsuko .. Registry.KIND_OF.fdless, "hathat")
 T.eq(Registry.KIND_OF.unified, nil, "the old unified reanimation is gone")
-T.eq(Registry.KIND_OF.gelatek .. Registry.KIND_OF.uhhhhhh, "limblimb")
+T.eq(Registry.KIND_OF.gelatek, "limb")
+T.eq(Registry.KIND_OF.uhhhhhh, nil, "gelatek is the only limb reanimation")
 
 T.section("reg_state: validate")
 T.eq(#Registry.validate(fake("atsuko", "hat")), 0, "a complete provider is valid")
@@ -161,24 +162,23 @@ do
 	T.eq(ok, false, "a known id with the wrong kind is refused")
 	T.ok(string.find(why, "wrong kind", 1, true))
 	T.eq(reg:register(fake("fdless", "hat")), true)
-	T.eq(reg:register(fake("gelatek", "limb")), true)
 	T.eq(#reg:list("hat"), 2)
-	T.eq(#reg:list("limb"), 1)
-	T.eq(#reg:list(), 3)
+	T.eq(#reg:list("limb"), 0)
+	T.eq(#reg:list(), 2)
 	T.eq(reg:get("fdless").id, "fdless")
-	T.eq(reg:get("uhhhhhh"), nil)
-	reg:markFailed("uhhhhhh", "couldn't download")
+	T.eq(reg:get("gelatek"), nil)
+	reg:markFailed("gelatek", "couldn't download")
 	local slots = reg:slots()
-	T.eq(#slots, 4, "four slots always")
-	T.eq(slots[4].id, "uhhhhhh")
-	T.eq(slots[4].name, "Uhhhhhh")
-	T.eq(slots[4].provider, nil)
-	T.eq(slots[4].failed, "couldn't download")
+	T.eq(#slots, 3, "three slots always")
+	T.eq(slots[3].id, "gelatek")
+	T.eq(slots[3].name, "Gelatek")
+	T.eq(slots[3].provider, nil)
+	T.eq(slots[3].failed, "couldn't download")
 	T.eq(slots[1].failed, nil, "a loaded provider has no failure")
-	T.eq(#reg:slots("limb"), 2)
-	local okSel, whySel = reg:select("limb", "uhhhhhh")
+	T.eq(#reg:slots("limb"), 1)
+	local okSel, whySel = reg:select("limb", "gelatek")
 	T.eq(okSel, false)
-	T.ok(string.find(whySel, "couldn't load Uhhhhhh", 1, true), "selecting a failed slot says why")
+	T.ok(string.find(whySel, "couldn't load Gelatek", 1, true), "selecting a failed slot says why")
 	T.ok(type(reg:get("atsuko").onChanged) == "function", "register installs onChanged")
 end
 
@@ -587,6 +587,7 @@ do
 	local env = newEnv()
 	local reg = env.reg
 	local p = fake("gelatek", "limb")
+	p.prepare = nil
 	reg:register(p)
 	local order = {}
 	local ok = reg:start("limb", { path = "limb.lua" }, {
@@ -615,6 +616,20 @@ do
 	T.eq(why2, "script error")
 	T.eq(failing.reg:state(), "idle")
 	T.eq(count(q.calls, "stop"), 1, "the limb reanimation is undone when its script fails")
+	local rigged = newEnv()
+	local g = fake("gelatek", "limb")
+	rigged.reg:register(g)
+	local seen = {}
+	local ok3 = rigged.reg:start("limb", { path = "Scripts/Hat/R6.lua" }, {
+		run = function()
+			seen[#seen + 1] = "run"
+			g.running = true
+			return true
+		end,
+	})
+	T.eq(ok3, true, "a hat script runs on the limb reanimation")
+	T.eq(flat(g.calls), "prepare", "a limb provider with prepare gets the script rig ready first, like a hat one")
+	T.eq(flat(seen), "run")
 end
 
 T.section("reg_state: switching stops the first and starts the second with one toast")

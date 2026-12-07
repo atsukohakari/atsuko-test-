@@ -245,6 +245,8 @@ run(fn("function Repo.manifestModule()"), "Repo.manifestModule")
 run(fn("function Repo.set(list)"), "Repo.set")
 run(fn("function Repo.parseMeta(src)"), "Repo.parseMeta")
 run(fn("function Core.entryKind(e)"), "Core.entryKind")
+run(fn("function Core.limbReady(e)"), "Core.limbReady")
+run(fn("function Core.runKind(e)"), "Core.runKind")
 run(fn("function Core.entryCredit(e)"), "Core.entryCredit")
 run(fn("function Core.scriptMatch(e, q)"), "Core.scriptMatch")
 run(fn("function Core.scriptPlan(tab, query)"), "Core.scriptPlan")
@@ -435,7 +437,14 @@ do
 	setup()
 	Scripts.render(2)
 	T.same(W.chooserCalls, { "hat@1", "limb@1" })
-	T.eq(#rowsOf(Scripts.views[2]), 0)
+	T.eq(#rowsOf(Scripts.views[2]), 8, "the hat scripts that work on limbs are listed")
+	T.eq(#W.empties, 0)
+	setup()
+	for _, e in ipairs(Repo.entries) do
+		e.reanim = { "fdless" }
+	end
+	Scripts.render(2)
+	T.eq(#rowsOf(Scripts.views[2]), 0, "a script that only runs on FDless stays off the Limb tab")
 	T.eq(#W.empties, 1)
 	T.eq(W.empties[1].title, "No limb scripts yet")
 	T.eq(W.empties[1].order, 11, "the message sits under the cards")
@@ -487,7 +496,7 @@ do
 	setup()
 	Scripts.query = "hotline"
 	Scripts.render(2)
-	T.eq(W.empties[1].title, "No limb scripts yet", "a search does not hide that a tab has no scripts at all")
+	T.eq(#rowsOf(Scripts.views[2]), 1, "the Limb tab finds hat scripts too")
 end
 
 T.section("scripts_page: loading, error and an empty list")
@@ -640,7 +649,7 @@ do
 	Repo.state = "loading"
 	Scripts.updateInfo()
 	T.eq(Scripts.infos[1].Text, "Looking for new scripts...")
-	T.eq(Scripts.infos[2], nil)
+	T.eq(Scripts.infos[2].Text, "Looking for new scripts...", "the Limb tab has a footer now that it lists scripts")
 	Repo.state = "cached"
 	Scripts.updateInfo()
 	T.eq(Scripts.infos[1].Text, "Saved list  ·  offline")

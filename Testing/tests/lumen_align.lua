@@ -166,12 +166,12 @@ local function occurrences(text)
 		from = b + 1
 	end
 end
-T.eq(occurrences("local VERSION = 10\n"), 1, "this is version 10: it knows which hats are body parts and lets a hat you added as a weapon go, on top of version 9")
+T.eq(occurrences("local VERSION = 11\n"), 1, "this is version 11: it can hand your real body to a limb reanimation, on top of version 10")
 T.eq(occurrences("		touch = settings.touch == true,\n"), 1, "the FDless style touch stick and jump spot are off unless a caller asks for them")
 T.eq(occurrences("	if opt.touch then\n		on(UserInputService.TouchStarted"), 1, "and the touch handlers only exist when asked for")
 T.ok(occurrences("return c:GetMoveVector()") == 1 and occurrences("local t = c.touchJumpController") == 1, "so walking and jumping on a phone come from Roblox's own thumbstick and jump button, like Uhhhhhh")
 T.eq(occurrences("settings.aligns"), 2, "the script's own list is read when a body is made and when one is handed over")
-T.eq(occurrences("local alignList = mergeAligns(env.AtsukoAligns, settings.aligns)"), 1)
+T.eq(occurrences("local alignList = mergeAligns(env.AtsukoAligns, settings.aligns or (opt.limb and env.AtsukoScriptAligns) or nil)"), 1, "on limbs the script's own list is used too")
 T.eq(occurrences("pcall(live.handoff, settings.aligns)"), 1)
 T.eq(occurrences("ipairs(alignList)"), 1, "the preset way reads the merged list")
 T.eq(occurrences("addAligns(alignList)"), 1, "and the FDless way reads it through addAligns")

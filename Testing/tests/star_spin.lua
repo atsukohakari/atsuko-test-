@@ -41,7 +41,6 @@ local function has(path, needle)
 	return ok and type(src) == "string" and string.find(src, needle, 1, true) ~= nil
 end
 T.ok(has("Reanimation/Hat/FDless.lua", "AtsukoSpin"), "FDless")
-T.ok(has("Reanimation/Limb/Uhhhhhh.lua", "AtsukoSpin"), "Uhhhhhh")
 T.ok(has("Hub/Reanimate.lua", "AtsukoSpin"), "Script Reanimate")
 T.ok(has("Hub/AtsukoHub.lua", "p.id == \"gelatek\""), "and Gelatek is driven by the hub")
 

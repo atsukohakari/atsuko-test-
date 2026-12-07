@@ -143,306 +143,174 @@
  ],
  "Gelatek": [
   [
+   24,
+   25,
+   "replicatesignal for the server joint break"
+  ],
+  [
    28,
-   35,
-   "7.11 B and 7.5: hub notice for the guard, cleanup registry, Conn and Track helpers"
+   29,
+   "hub rig settings and the run handle"
   ],
   [
-   40,
    41,
-   "7.5: the align objects are registered for stop"
+   41,
+   "hub rig: the rig is always R6"
   ],
   [
-   85,
-   86,
-   "7.5: the animator stand-in is registered"
+   51,
+   51,
+   "the optimizer can fail without stopping the reanimate"
   ],
   [
-   92,
-   93,
-   "7.5: the R6 clone is registered"
+   140,
+   144,
+   "notices go through the hub"
   ],
   [
-   104,
-   105,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   125,
-   126,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   148,
-   149,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   155,
-   156,
-   "7.5: connections are registered for stop"
-  ],
-  [
+   184,
    185,
-   186,
-   "7.5: the animator stand-in is registered"
+   "the R6 animator works without a script object"
   ],
   [
-   192,
-   193,
-   "7.5: the R6 clone is registered"
+   191,
+   195,
+   "the checks use the body the hub hands over"
   ],
   [
-   203,
-   204,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   224,
    225,
-   "7.5: connections are registered for stop"
+   225,
+   "FormFactor can fail on new Roblox"
   ],
   [
-   248,
+   240,
+   240,
+   "FormFactor can fail on new Roblox"
+  ],
+  [
    249,
-   "7.5: connections are registered for stop"
+   249,
+   "FormFactor can fail on new Roblox"
   ],
   [
-   257,
-   258,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   275,
-   279,
-   "7.11 B: the Pal Hair notice goes through the hub"
-  ],
-  [
-   293,
-   294,
-   "7.5: the animator stand-in is registered"
-  ],
-  [
-   301,
-   302,
-   "7.5: the R6 clone is registered"
-  ],
-  [
-   312,
-   313,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   332,
-   333,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   359,
-   360,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   368,
-   369,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   378,
-   379,
-   "7.5: the bullet movers are registered"
-  ],
-  [
-   379,
-   380,
-   "7.5: the bullet movers are registered"
-  ],
-  [
-   387,
-   388,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   391,
-   392,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   396,
-   397,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   405,
    406,
-   "7.5: the bullet outline is registered"
+   406,
+   "hub rig: use the body the hub hands over"
   ],
   [
-   433,
-   434,
-   "7.5: the animator stand-in is registered"
+   410,
+   411,
+   "hub rig: hats are left to the hub rig"
   ],
   [
-   439,
-   440,
-   "7.5: the R15 rig is registered"
+   430,
+   437,
+   "each physics tweak can fail on its own"
   ],
   [
-   451,
-   452,
-   "7.5: connections are registered for stop"
+   442,
+   442,
+   "hub rig: use the rig the script is animating"
   ],
   [
-   470,
-   471,
-   "7.5: connections are registered for stop"
+   464,
+   467,
+   "hub rig: the body stays where it is"
+  ],
+  [
+   482,
+   482,
+   "duplicate hats really get renamed"
+  ],
+  [
+   494,
+   494,
+   "hub rig: no fake hats"
   ],
   [
    508,
    509,
-   "7.5: connections are registered for stop"
+   "the simulation radius loop stops with the reanimate"
   ],
   [
-   515,
+   513,
    516,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   536,
-   537,
-   "7.5: the animator stand-in is registered"
-  ],
-  [
-   542,
-   543,
-   "7.5: the R15 rig is registered"
-  ],
-  [
-   554,
-   555,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   573,
-   574,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   611,
-   612,
-   "7.5: connections are registered for stop"
+   "the simulation radius loop stops with the reanimate"
   ],
   [
    621,
-   622,
-   "7.5: connections are registered for stop"
+   632,
+   "permadeath breaks the joints on the server after the respawn time"
   ],
   [
-   643,
-   644,
-   "7.5: the animator stand-in is registered"
+   638,
+   638,
+   "hub rig: no fake hats"
   ],
   [
-   650,
-   651,
-   "7.5: the R15 rig is registered"
-  ],
-  [
-   660,
-   661,
-   "7.5: connections are registered for stop"
-  ],
-  [
-   680,
    681,
-   "7.5: connections are registered for stop"
+   681,
+   "the root wobble loop stops with the reanimate"
   ],
   [
-   727,
+   696,
+   696,
+   "hub rig: the rig keeps its own collisions"
+  ],
+  [
+   705,
+   726,
+   "stopping can be called from the hub and leaves the hub rig alone"
+  ],
+  [
    728,
-   "7.5: connections are registered for stop"
+   728,
+   "hub rig: the hub handles the void"
   ],
   [
-   735,
-   736,
-   "7.5: connections are registered for stop"
+   739,
+   739,
+   "no error when the torso is gone"
   ],
   [
-   752,
-   753,
-   "7.5: the bullet movers are registered"
+   777,
+   778,
+   "hub rig: hats are left to the hub rig"
   ],
   [
-   753,
-   754,
-   "7.5: the bullet movers are registered"
+   829,
+   830,
+   "hub rig: hats are left to the hub rig"
   ],
   [
-   763,
-   764,
-   "7.5: connections are registered for stop"
+   872,
+   878,
+   "server joint break, hats handed to the hub rig, camera only for the own rig"
   ],
   [
-   767,
-   768,
-   "7.5: connections are registered for stop"
+   889,
+   889,
+   "the library can fail without stopping the reanimate"
   ],
   [
-   772,
-   773,
-   "7.5: connections are registered for stop"
+   891,
+   904,
+   "stop cleanup for the hub"
   ],
   [
-   781,
-   782,
-   "7.5: the bullet outline is registered"
+   995,
+   996,
+   "credits gui goes in the executor gui folder"
   ],
   [
-   791,
-   795,
-   "7.11 B: the advert notice is removed"
-  ]
- ],
- "Uhhhhhh": [
-  [
-   63,
-   70,
-   "7.11 B: Util.Notify goes through the hub"
+   1096,
+   1115,
+   "credits show even when the video can't load"
   ],
   [
-   342,
-   344,
-   "7.5: headless mode hides the fork's window"
-  ],
-  [
-   706,
-   708,
-   "7.5: headless mode plays no music"
-  ],
-  [
-   750,
-   753,
-   "7.5: headless mode skips the intro"
-  ],
-  [
-   5899,
-   5900,
-   "star spin: the hub can turn one hat in place through AtsukoSpin"
-  ],
-  [
-   7258,
-   7261,
-   "7.5: headless API next to the Reanimate button handler"
-  ],
-  [
-   7769,
-   7770,
-   "9.2: dance launcher functions for the Emotes page"
-  ],
-  [
-   9932,
-   9933,
-   "security: the remote code channel through pusher is disabled"
+   1120,
+   1142,
+   "no teleport chat word and no discord popup"
   ]
  ],
  "NeptunianV": [

@@ -136,7 +136,8 @@ function Host.deps(c, Controller)
 		return ask(kind, after)
 	end
 	function deps.kindOf(entry)
-		local kind = c.Core.entryKind(entry)
+		local pick = c.Core.runKind or c.Core.entryKind
+		local kind = pick(entry)
 		return kind
 	end
 	function deps.fire(name, payload)

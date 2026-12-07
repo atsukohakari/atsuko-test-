@@ -28,16 +28,8 @@ SPECS = [
         "group": "reanimation",
         "patch": "Reanimation/patches/Gelatek.patch",
         "shipped": "Reanimation/Limb/Gelatek.lua",
-        "original": "Reanimation.lua.txt",
-        "sha256": "453ebd169d90548a342f3d22fa1989460a6af40ede7888c55cc95c55fbfad2ff",
-    },
-    {
-        "name": "Uhhhhhh",
-        "group": "reanimation",
-        "patch": "Reanimation/patches/Uhhhhhh.patch",
-        "shipped": "Reanimation/Limb/Uhhhhhh.lua",
-        "original": "betabetafork.txt",
-        "sha256": "91d2873ca4f31254d8d620bc12df584b843021db5b1897b00417db5bebfe6670",
+        "original": "Main.lua",
+        "sha256": "b88bb9161a0994336a50e32ee80c8e86d4cd55040bc39e69f9ec15e381efa2d6",
     },
     {
         "name": "DubstepGun",

@@ -333,20 +333,20 @@ do
 	local R = { start = old, current = old, path = "before", busy = nil, setRegistry = function(self, reg) self.reg = reg end }
 	local ok, loaded = Host.install(w.c, R)
 	T.eq(ok, true)
-	T.eq(loaded, 4, "all four reanimations loaded")
+	T.eq(loaded, 3, "all three reanimations loaded")
 	T.eq(R.start ~= old, true, "the controller took over")
 	T.eq(R.loadError, nil)
 	T.eq(type(R.reg), "table")
 	T.eq(#R.reg:list("hat"), 2)
-	T.eq(#R.reg:list("limb"), 2)
+	T.eq(#R.reg:list("limb"), 1)
 	T.eq(R.reg:get("atsuko").name, "Script Reanimate")
 	T.eq(R.reg:get("fdless").name, "FDless")
 	T.eq(R.reg:get("gelatek").name, "Gelatek")
-	T.eq(R.reg:get("uhhhhhh").name, "Uhhhhhh")
+	T.eq(R.reg:get("uhhhhhh"), nil)
 	T.eq(w.loaded[1], "reanim")
 	T.eq(w.loaded[2], "@Reanimation/providers/registry")
 	T.eq(w.loaded[3], "@Reanimation/providers/atsuko")
-	T.eq(#w.loaded, 6)
+	T.eq(#w.loaded, 5)
 	T.eq(R.hostListener ~= nil, true)
 	T.eq(#w.bus.map["reanim"], 1)
 	R.busy = nil
@@ -442,15 +442,15 @@ T.section("host install: one provider that does not load")
 do
 	local w = newWorld({
 		loadModule = function(name)
-			if name == "@Reanimation/providers/uhhhhhh" then
-				return nil, "couldn't download uhhhhhh", true
+			if name == "@Reanimation/providers/gelatek" then
+				return nil, "couldn't download gelatek", true
 			end
 		end,
 	})
 	local R = {}
 	local ok, loaded = Host.install(w.c, R)
 	T.eq(ok, true, "the others still work")
-	T.eq(loaded, 3, "atsuko, fdless and gelatek loaded")
-	T.eq(R.reg:get("uhhhhhh"), nil)
-	T.eq(R.reg.failed.uhhhhhh, "couldn't download uhhhhhh")
+	T.eq(loaded, 2, "atsuko and fdless loaded")
+	T.eq(R.reg:get("gelatek"), nil)
+	T.eq(R.reg.failed.gelatek, "couldn't download gelatek")
 end
