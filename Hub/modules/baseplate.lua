@@ -314,7 +314,7 @@ function M.build(view)
 		return c
 	end
 	ctx.section(view, "Rigs", 1)
-	Ctl.note(view, 2, "The rig your hat reanimation wears here. Its hats and the hats a script uses are given to you with -gh when the script starts.")
+	Ctl.note(view, 2, "Your rig and the hats a script needs are given with -gh when a script starts.")
 	local options = { { "", "None" } }
 	for _, r in ipairs(M.RIGS) do
 		options[#options + 1] = { r.id, r.name }

@@ -8,7 +8,7 @@ local TORY_ID = 4242
 local PICTURE = "Atsuko Hub/Hub/credits/atsuko.png"
 local BADGE = "Atsuko Hub/Hub/credits/verified.png"
 local PNG = "\137PNG\r\n\26\n" .. string.rep("x", 80)
-local TOTAL = 55
+local TOTAL = 58
 
 local USERS = {
 	[TESTER_ID] = { name = "testerlogin", display = "Test Nick" },
@@ -365,10 +365,10 @@ do
 	T.eq(chip(env, "All"):GetAttribute("Selected"), false, "All is not")
 	tap(chip(env, "Reanimation"))
 	env.run(0.5)
-	T.eq(#cards(env), 11, "the reanimation people")
+	T.eq(#cards(env), 14, "the reanimation people")
 	box.Text = "music"
 	env.run(0.5)
-	T.ok(#cards(env) >= 3 and #cards(env) < 11, "search inside a group")
+	T.ok(#cards(env) >= 3 and #cards(env) < 14, "search inside a group")
 	box.Text = ""
 	tap(chip(env, "All"))
 	env.run(0.5)

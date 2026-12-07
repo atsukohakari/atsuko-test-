@@ -48,7 +48,7 @@ def rule_miyu():
         for number, line in enumerate(read(rel).split("\n"), 1):
             if filter_line(rel, line):
                 continue
-            if re.search("miyu", line, re.I) and "the miyu model and its settings were removed" not in line:
+            if re.search("miyu", line, re.I) and "Removed the designs and the Miyu model" not in line:
                 hits.append("%s:%d" % (rel, number))
     return hits
 

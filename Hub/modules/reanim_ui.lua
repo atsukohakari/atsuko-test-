@@ -638,7 +638,7 @@ function Mod.section(parent, order, R)
 	local group = {}
 	ctx.section(parent, "Reanimation", order)
 	if Mod.SHOW_DESC then
-		ctx.Ctl.note(parent, order + 1, "Choose which reanimate runs your scripts. Tap one to select it, then change its options below it.")
+		ctx.Ctl.note(parent, order + 1, "Pick the reanimate your scripts run on.")
 	end
 	group.hat = Mod.chooser(parent, order + 2, "hat", R)
 	group.limb = Mod.chooser(parent, order + 3, "limb", R)

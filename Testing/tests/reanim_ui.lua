@@ -929,7 +929,7 @@ do
 	T.eq(kids[1].Text, "Reanimation")
 	T.eq(kids[1].LayoutOrder, 20)
 	T.eq(kids[2].LayoutOrder, 21)
-	T.eq(kids[2].Text, "Choose which reanimate runs your scripts. Tap one to select it, then change its options below it.")
+	T.eq(kids[2].Text, "Pick the reanimate your scripts run on.")
 	T.eq(kids[3].Name, "Chooser_hat")
 	T.eq(kids[3].LayoutOrder, 22)
 	T.eq(kids[4].Name, "Chooser_limb")

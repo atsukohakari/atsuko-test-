@@ -1227,7 +1227,7 @@ function Module.openEditor()
 			end, function(v)
 				Module.setDensity(v)
 			end)
-			Ctl.note(body, 2, "Add your own cards. Pictures take a Roblox image ID or a picture link, notes take a few words. Close and open this window to edit a card you just added.")
+			Ctl.note(body, 2, "Pictures take a Roblox image ID or a link. Notes take a few words.")
 			Ctl.buttons(body, 3, {
 				{ "image", "Picture", function()
 					addWidget("picture", { image = "", size = "m", fit = "crop" })

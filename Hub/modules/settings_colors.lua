@@ -438,7 +438,7 @@ function Mod.build(parent, order)
 	}, parent)
 	ui.list(block.frame, 6)
 	ctx.section(block.frame, "Colors", 1)
-	Ctl.note(block.frame, 2, "Tap one to change it. The whole hub follows as you drag, and Revert puts it back.")
+	Ctl.note(block.frame, 2, "Tap one to change it. Revert puts it back.")
 
 	local function rainbowOn()
 		return S.rainbowBg == true
@@ -977,7 +977,7 @@ function Mod.build(parent, order)
 	Ctl.action(block.frame, 10, "Save as a new theme", "plus", false, function()
 		saveTheme(true)
 	end)
-	Ctl.note(block.frame, 11, "The rainbow is slow on purpose (30 to 120 seconds a loop) and keeps its colors soft so the text stays readable. Apply saves your colors as a theme you can pick again later.")
+	Ctl.note(block.frame, 11, "Apply saves your colors as a theme.")
 
 	st.block = block
 	redraw()

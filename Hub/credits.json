@@ -83,7 +83,8 @@
       ],
       "usedIn": [
         "Reanimation / FDless",
-        "Main Scripts"
+        "Main Scripts",
+        "Reanimation / Gelatek"
       ],
       "links": {
         "github": "",
@@ -364,13 +365,13 @@
       "handle": "",
       "kind": "person",
       "roles": [
-        "Limb reanimate author"
+        "GelatekReanimate"
       ],
       "usedIn": [
         "Reanimation / Gelatek"
       ],
       "links": {
-        "github": "",
+        "github": "https://github.com/Gelatekussy/GelatekReanimate",
         "discord": "",
         "youtube": "",
         "website": "",
@@ -382,9 +383,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the limb reanimate our Gelatek reanimation is built on.",
+      "description": "Made GelatekReanimate, the limb reanimation the hub uses.",
       "license": "",
-      "source": "Reanimation.lua, its credits print and warn lines",
+      "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
       "picture": ""
     },
@@ -416,6 +417,99 @@
       "description": "Helped Gelatek with a small part of the limb reanimate.",
       "license": "",
       "source": "Reanimation.lua, its credits print and warn lines",
+      "verified": false,
+      "picture": ""
+    },
+    {
+      "id": "productiontakeone",
+      "section": "Reanimation",
+      "name": "ProductionTakeOne",
+      "handle": "",
+      "kind": "person",
+      "roles": [
+        "Optimization"
+      ],
+      "usedIn": [
+        "Reanimation / Gelatek"
+      ],
+      "links": {
+        "github": "",
+        "discord": "",
+        "youtube": "",
+        "website": "",
+        "roblox": "",
+        "other": []
+      },
+      "roblox": {
+        "username": "",
+        "userId": null
+      },
+      "profileStyle": "full",
+      "description": "Optimization and tweaks in GelatekReanimate.",
+      "license": "",
+      "source": "GelatekReanimate Main.lua, its credits screen",
+      "verified": false,
+      "picture": ""
+    },
+    {
+      "id": "mizt",
+      "section": "Reanimation",
+      "name": "Mizt",
+      "handle": "",
+      "kind": "person",
+      "roles": [
+        "Hat renamer"
+      ],
+      "usedIn": [
+        "Reanimation / Gelatek"
+      ],
+      "links": {
+        "github": "",
+        "discord": "",
+        "youtube": "",
+        "website": "",
+        "roblox": "",
+        "other": []
+      },
+      "roblox": {
+        "username": "",
+        "userId": null
+      },
+      "profileStyle": "full",
+      "description": "Made the hat renamer in GelatekReanimate.",
+      "license": "",
+      "source": "GelatekReanimate Main.lua, its credits screen",
+      "verified": false,
+      "picture": ""
+    },
+    {
+      "id": "4eyedfool",
+      "section": "Reanimation",
+      "name": "4eyedfool",
+      "handle": "",
+      "kind": "person",
+      "roles": [
+        "Artificial heartbeat"
+      ],
+      "usedIn": [
+        "Reanimation / Gelatek"
+      ],
+      "links": {
+        "github": "",
+        "discord": "",
+        "youtube": "",
+        "website": "",
+        "roblox": "",
+        "other": []
+      },
+      "roblox": {
+        "username": "",
+        "userId": null
+      },
+      "profileStyle": "full",
+      "description": "Made the artificial heartbeat in GelatekReanimate.",
+      "license": "",
+      "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
       "picture": ""
     },
