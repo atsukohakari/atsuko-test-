@@ -937,8 +937,30 @@
  	local angle = 0
  	for i = 1,18 do
  		angle = angle + 20
-@@ -3406,7 +3151,7 @@
+@@ -3403,10 +3148,29 @@
+ local guiholder
+ local gui = script.PlayerGui
+ local switchcooldown = 0
  gui.Enabled=true
++do
++	local hub = AtsukoHub
++	if type(hub) ~= "table" then
++		hub = ((typeof(getgenv) == "function" and getgenv()) or _G).AtsukoHub
++	end
++	if type(hub) == "table" and type(hub.OnStop) == "function" then
++		hub.OnStop(function()
++			pcall(function()
++				gui:Destroy()
++			end)
++			pcall(function()
++				local ignore = workspace:FindFirstChild("LastStarMouseIgnore")
++				if ignore then
++					ignore:Destroy()
++				end
++			end)
++		end)
++	end
++end
  
  function glitchscreen(time,color)
 -	if not LS_SETTINGS.EFFECTS then return end -- effects off (lag)
@@ -946,7 +968,7 @@
  	task.spawn(function()
  		local images = {18328673765,15988110169,15988121014,15988137121,17219734815,8277325490,8277320341,17219756536,13729435867,9484176300,8277321458,15826350380,5197343873}
  		
-@@ -3780,9 +3525,6 @@
+@@ -3780,9 +3544,6 @@
  end
  
  
@@ -956,7 +978,7 @@
  function tweenroot(tim,style,direction,prop)
  	LSEvents.TweenRoot:FireAllClients(tim,style,direction,prop)
  end
-@@ -4119,32 +3861,6 @@
+@@ -4119,32 +3880,6 @@
  	local res = script.Values.Anim.Value
  	script.Values.Anim.Value = "SWITCH"
  	sound(Root.CFrame,255679384,1,1.1,0,350)
@@ -989,7 +1011,7 @@
  	for i = 1,10 do
  		effect("LightWind",Root.CFrame*CFR(0,360,0,360,0,360),V3(900+i*100,0,900+i*100)*rand(80,120)/100,W1SC,Neon,1,i/5,Quint,In,false,{Size=V3(0,0,0)},0,Quint)
  		effect("Sphere",Root.CFrame,V3(1500-i*100,1500-i*100,1500-i*100),W1PC,Neon,1,i/5,Quint,In,false,{Size=V3(0,0,0)},0,Quint)
-@@ -4209,7 +3925,6 @@
+@@ -4209,7 +3944,6 @@
  	script.Values.Anim.Value = res
  end
  
@@ -997,7 +1019,7 @@
  function repressionbombs()
  	if canswitch == false then return end
  	canswitch = false
-@@ -4371,7 +4086,6 @@
+@@ -4371,7 +4105,6 @@
  	canswitch = true
  end
  
@@ -1005,7 +1027,7 @@
  function burger()
  	if canswitch == false then return end
  	local target,hum,root,torso = nil,nil,nil,nil
-@@ -4564,7 +4278,6 @@
+@@ -4564,7 +4297,6 @@
  	canswitch = true
  end
  
@@ -1013,7 +1035,7 @@
  function bombo()
  	if canswitch == false then return end
  	canswitch = false
-@@ -4645,7 +4358,6 @@
+@@ -4645,7 +4377,6 @@
  	Root.Anchored=false
  end
  
@@ -1021,7 +1043,7 @@
  function burst()
  	if canswitch == false then return end
  	canswitch = false
-@@ -4672,7 +4384,6 @@
+@@ -4672,7 +4403,6 @@
  	Root.Anchored=false
  end
  
@@ -1029,7 +1051,7 @@
  function bigexplosioneee()
  	if canswitch == false then return end
  	canswitch = false
-@@ -4719,7 +4430,6 @@
+@@ -4719,7 +4449,6 @@
  	Root.Anchored=false
  end
  
@@ -1037,7 +1059,7 @@
  function pyrotf2()
  	if canswitch == false then return end
  	canswitch = false
-@@ -4852,7 +4562,6 @@
+@@ -4852,7 +4581,6 @@
  	Root.Anchored=false
  end
  
@@ -1045,7 +1067,7 @@
  function erase()
  	if canswitch == false then return end
  	if script.Values.CurrentForm.Value ~= "EUPHORIA" then
-@@ -4986,7 +4695,6 @@
+@@ -4986,7 +4714,6 @@
  local warpspeedlines = {"Untouchable!.","I saw Epic around here somewhere.","Demolition!"}
  local intricacylines = {"Complexity at its finest.","This ends now.","Face your fears."}
  local OHGODWHYHELPMESOMEBODYPLEASE = {"Secret mode.","cum or else...","Is anyone actually going to see this?"}
@@ -1053,7 +1075,7 @@
  
  local returnwheel = "BASE"
  local baseformtable = {
-@@ -5003,17 +4711,16 @@
+@@ -5003,17 +4730,16 @@
  }
  local disgraceformtable = {
  	["DOWNFALL"]=function() if altwheel == false then formswitch(C3R(0,0,0),C3R(190,60,60),6941090644,C3R(190, 60, 60),C3R(0,0,0),16,50,1,"DOWNFALL","Antique","APEX","DOWNFALL",0.6,true,0,true,"LAST★STAR?",false,"Water Spirit // P.L.U.R",false,"rbxassetid://6595974565") returnwheel = "DISGRACE" end end;
@@ -1080,7 +1102,7 @@
  local changewheeltable = {
  	["BASE"]=function() changewheel(false,"APEX","REPRESSION","EXECUTION","ANARCHY","VIRTUE","ABSOLUTION","INFERNUM","DISSONANCE","WARPSPEED","INTRICACY","Antique","Oswald","Bodoni","Antique","FredokaOne","Fondamento","JosefinSans","Kalam","Michroma","RobotoCondensed",c3(255,0,0),c3(0,0,0),c3(255,130,0),c3(0,0,0),c3(255,255,255),c3(255,255,255),c3(100,0,255),c3(0,0,0),c3(0,230,255),c3(255,255,255),c3(255,80,80),c3(255,0,0),c3(255,70,0),c3(0,0,0),c3(10,10,10),c3(10,10,10),c3(208, 241, 255),c3(70, 181, 255),c3(0,255,0),c3(255,255,255)) end;
  	["DISGRACE"]=function() changewheel(false,"DOWNFALL","ADMISSION","STIGMA","SILENCE","","RETENTION","","","","","Antique","Oswald","Bodoni","Antique","Arial","Fondamento","Arial","Arial","Arial","Arial",c3(190,60,60),c3(0,0,0),c3(255, 175, 62),c3(0,0,0),c3(255,255,255),c3(0,0,0),c3(70, 0, 255),c3(0,0,0),c3(20,20,20),c3(20,20,20),c3(255, 80, 140),c3(0,0,0),c3(20,20,20),c3(20,20,20),c3(20,20,20),c3(20,20,20),c3(20,20,20),c3(20,20,20),c3(20,20,20),c3(20,20,20)) end;
-@@ -5028,7 +4735,6 @@
+@@ -5028,7 +4754,6 @@
  	["VIRTUEALTS"]=function()changewheel(true,"VIRTUE","DIAPHANOUS","DELICACY","CONTRIVANCE","ENIGMA","MOTIVATION","HEARTFELT","SENTIMENT","","","FredokaOne","Fantasy","GothamBold","Cartoon","SciFi","Nunito","Nunito","IndieFlower","Arial","Arial",c3(0,230,255),c3(255,255,255),c3(255,255,255),c3(150,150,150),c3(255,130,200),c3(255,255,255),c3(255,0,115),c3(255,255,255),c3(0,130,255),c3(0,0,0),C3N(0.0313725, 0.494118, 0.545098),C3N(1, 0.352941, 0.372549),c3(127,96,170),c3(35,14,57),c3(47, 14, 86),c3(255, 182, 99),c3(20,20,20),c3(20,20,20),c3(20,20,20),c3(20,20,20)) returnwheel = "BASE" end;
  }
  
@@ -1088,7 +1110,7 @@
  
  local apexalttable = {
  	["APEX"]=function()
-@@ -5148,7 +4854,6 @@
+@@ -5148,7 +4873,6 @@
  		end
  	end
  	
@@ -1096,7 +1118,7 @@
  	
  	if form == "APEXMAJORS" then
  		returnwheel = "BASE"
-@@ -5193,7 +4898,6 @@
+@@ -5193,7 +4917,6 @@
  		end
  	end
  	
@@ -1104,7 +1126,7 @@
  	
  	
  	if form == "ABSOLUTIONALTS" then
-@@ -5322,62 +5026,62 @@
+@@ -5322,62 +5045,62 @@
  
  function moveset(id)
  	local movetable = {
@@ -1179,7 +1201,7 @@
  		[1002]=nil,
  		[1003]=nil,
  		[1004]=nil,
-@@ -5440,7 +5144,6 @@
+@@ -5440,7 +5163,6 @@
  	local res = script.Values.Anim.Value
  	script.Values.Anim.Value = "SWITCH START"
  	sound(RCF,550965268,1,1,0,50)
@@ -1187,7 +1209,7 @@
  	for i = 1,3 do
  		effect("ThinRing",torsocframe*CFR(0,360,0,360,0,360)+RV*.1,V3(200,10,200),W1PC,Forcefield,1,rand(20,30)/100,Quart,In,false,{Size=V3(0,0,0)},0,Linear)
  	end
-@@ -5525,7 +5228,6 @@
+@@ -5525,7 +5247,6 @@
  LSEvents.Key.OnServerEvent:Connect(function(player,key,state)
  	if state == "on" then
  		if key == Enum.KeyCode.K then
@@ -1195,7 +1217,7 @@
  			formswitch(C3R(0,0,0),C3R(255,255,255),4866206472,C3R(170,170,170),C3R(0,0,0),30,50,1,"VISUALISER","Code","APEX","APEX",.4,true,0,true,"True Star Glitcher",true,"man",false,"rbxassetid://6595974565")
  		elseif key == Enum.KeyCode.M then
  			if script.Values.CurrentForm.Value == "ANARCHY" then
-@@ -5933,7 +5635,6 @@
+@@ -5933,7 +5654,6 @@
  local sdt = tweens:Create(script.Dynamics.Spectrafield,nebulainfo,spectrafieldprop)
  sdt:Play()
  
@@ -1203,7 +1225,7 @@
  
  rs = game:GetService("RunService")
  local inputs = game:GetService("UserInputService")
-@@ -6210,9 +5911,6 @@
+@@ -6210,9 +5930,6 @@
  end))
  
  
@@ -1213,7 +1235,7 @@
  function transform(seconds)
  	seconds = math.floor(seconds+.5)
  	local minutes,extra = 0,""
-@@ -6256,7 +5954,7 @@
+@@ -6256,7 +5973,7 @@
  local offset = 0
  local d = workspace:WaitForChild("LastStarMouseIgnore")
  function effect(shape,cframe,sizevector,color,material,transparency,tweentime,easingstyle,easingdirection,reverse,tableprop,newtransparency,transparencystyle)
@@ -1222,7 +1244,7 @@
  	local s = d:FindFirstChild(shape)
  	local count = 0
  	for i,v in pairs(d:GetChildren()) do
-@@ -6493,7 +6191,7 @@
+@@ -6493,7 +6210,7 @@
  end)
  button = gui.FormSelection.Shade.Switch.Button
  
@@ -1231,7 +1253,7 @@
  
  button.MouseButton1Click:Connect(function()
  	if button.Text == "DISGRACE" then
-@@ -6550,7 +6248,6 @@
+@@ -6550,7 +6267,6 @@
  leftlegheight,rightlegheight = 0,0
  
  instmult = 1
@@ -1239,7 +1261,7 @@
  heartbeat:connect(function()
  	pcall(function()
  	
-@@ -7624,10 +7321,8 @@
+@@ -7624,10 +7340,8 @@
  										if i == 1 then c = wing1.Secondary.Color end
  										if NG.LowerHalf.FormName.Text ~= "VOID" then
  											effect("LightWind",cf,Vector3.new(0,0,0),c,Enum.Material.Neon,0,.4,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,false,{Size=Vector3.new(a*1.2,0,a*1.2);CFrame=cf*cframerandomizer(0,0,-50,50,0,0)},1,Enum.EasingStyle.Sine)
@@ -1250,7 +1272,7 @@
  										end
  									end
  								end
-@@ -8994,4 +8689,3 @@
+@@ -8994,4 +8708,3 @@
  end)
  
  

@@ -193,6 +193,16 @@ def rule_last_star():
     return [name + " is missing from Last Star" for name in PHONE_CONTROLS if name not in body]
 
 
+def rule_last_star_stop():
+    lines = read("Scripts/Hat/LastStar.lua").split("\n")
+    for number, line in enumerate(lines):
+        if ".OnStop(function()" in line:
+            block = "\n".join(lines[number:number + 14])
+            if "gui:Destroy()" in block and "LastStarMouseIgnore" in block:
+                return []
+    return ["Last Star does not take its screen and its effects folder away when it stops"]
+
+
 def rule_patched_scripts():
     hits = []
     scripts = json.loads(read("Scripts/manifest.json")).get("scripts", {})
@@ -438,6 +448,7 @@ RULES = [
     ("no touch-button pad, crosshair or in-script align panel in a shipped script", rule_buttons),
     ("no 'leaked by' text anywhere except the credits page word filter", rule_leak),
     ("Last Star keeps its three phone controls", rule_last_star),
+    ("Last Star takes its screen and its effects folder away when it stops", rule_last_star_stop),
     ("every patched Main Script publishes an alignment adapter", rule_patched_scripts),
     ("the page is called Main Scripts everywhere a player can read it (older changelog entries keep the old name)", rule_page_name),
     ("the engine is hooked only inside Core.installConnHook and the two opt-in hook functions, each journaled and safe-mode aware", rule_engine_hooks),

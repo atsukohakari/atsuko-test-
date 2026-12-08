@@ -3149,6 +3149,25 @@ local guiholder
 local gui = script.PlayerGui
 local switchcooldown = 0
 gui.Enabled=true
+do
+	local hub = AtsukoHub
+	if type(hub) ~= "table" then
+		hub = ((typeof(getgenv) == "function" and getgenv()) or _G).AtsukoHub
+	end
+	if type(hub) == "table" and type(hub.OnStop) == "function" then
+		hub.OnStop(function()
+			pcall(function()
+				gui:Destroy()
+			end)
+			pcall(function()
+				local ignore = workspace:FindFirstChild("LastStarMouseIgnore")
+				if ignore then
+					ignore:Destroy()
+				end
+			end)
+		end)
+	end
+end
 
 function glitchscreen(time,color)
 	if not LS_SETTINGS.EFFECTS then return end
