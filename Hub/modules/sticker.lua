@@ -18,7 +18,14 @@ Mod.LIST = {
 	{ id = "bell", name = "1", w = 240, h = 240, fps = 25, frames = 12, cols = 4, rows = 3, sheets = { "bell.png" } },
 	{ id = "typing", name = "2", w = 300, h = 300, fps = 20, frames = 6, cols = 3, rows = 2, sheets = { "typing.png" } },
 	{ id = "giggle", name = "3", w = 248, h = 236, fps = 12, frames = 24, cols = 4, rows = 4, sheets = { "giggle_1.jpg", "giggle_2.jpg" } },
+	{ id = "s4", name = "4", w = 250, h = 250, fps = 20, frames = 12, cols = 4, rows = 3, sheets = { "sticker4.png" } },
+	{ id = "s5", name = "5", w = 200, h = 200, fps = 25, frames = 19, cols = 5, rows = 4, sheets = { "sticker5.png" } },
+	{ id = "s6", name = "6", w = 248, h = 248, fps = 12, frames = 31, cols = 4, rows = 4, sheets = { "sticker6_1.png", "sticker6_2.png" } },
+	{ id = "s7", name = "7", w = 240, h = 240, fps = 25, frames = 9, cols = 3, rows = 3, sheets = { "sticker7.png" } },
+	{ id = "s8", name = "8", w = 200, h = 200, fps = 12, frames = 23, cols = 5, rows = 5, sheets = { "sticker8.png" } },
 }
+Mod.COLS = 5
+Mod.CELL = 34
 Mod.VIDEO = { mp4 = true, webm = true, mov = true }
 Mod.PICTURE = { png = true, jpg = true, jpeg = true }
 
@@ -581,6 +588,52 @@ function Mod.reload(quiet)
 	end)
 end
 
+function Mod.picker(v, order, set)
+	local UI, T = ctx.UI, ctx.T or {}
+	local list = Mod.choices()
+	local cols, cell = Mod.COLS, Mod.CELL
+	local lines = math.ceil(#list / cols)
+	local gridH = lines * (cell + 6) - 6
+	local row = UI.new("Frame", { Name = "StickerPick", BackgroundColor3 = T.card, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 32 + gridH + 12), LayoutOrder = order }, v)
+	UI.corner(row, 12)
+	UI.label(row, { Text = "Which one", TextSize = 12, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18) })
+	local grid = UI.new("Frame", { Name = "Grid", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 32), Size = UDim2.new(1, -24, 0, gridH) }, row)
+	local cells = {}
+	local function render(anim)
+		local on = Mod.pick()
+		for _, c in ipairs(cells) do
+			local sel = c.key == on
+			UI.tween(c.btn, anim and 0.2 or 0, { BackgroundColor3 = sel and T.tabSel or T.card2, TextColor3 = sel and T.text or T.sub })
+		end
+	end
+	for i, o in ipairs(list) do
+		local col, line = (i - 1) % cols, math.floor((i - 1) / cols)
+		local span = i == #list and cols - col or 1
+		local b = UI.button(grid, {
+			Name = o[1],
+			BackgroundColor3 = T.card2,
+			Size = UDim2.new(span / cols, -4, 0, cell),
+			Position = UDim2.new(col / cols, 2, 0, line * (cell + 6)),
+			Text = o[2],
+			TextSize = 12,
+			TextColor3 = T.sub,
+		})
+		UI.corner(b, 9)
+		if UI.pressable then
+			UI.pressable(b, 0.95)
+		end
+		b.Activated:Connect(function()
+			if Mod.pick() ~= o[1] then
+				set(o[1])
+				render(true)
+			end
+		end)
+		cells[#cells + 1] = { key = o[1], btn = b }
+	end
+	render(false)
+	return { row = row, render = render, cells = cells }
+end
+
 function Mod.settings(v, order)
 	local Ctl, S = ctx.Ctl, ctx.S
 	local reg = ctx.reg or function(c)
@@ -597,7 +650,7 @@ function Mod.settings(v, order)
 		save()
 	end))
 	local own
-	local choice = reg(Ctl.choice(v, order, "Which one", Mod.choices(), Mod.pick, function(x)
+	local choice = reg(Mod.picker(v, order, function(x)
 		S.sticker = x
 		save()
 		Mod.reload(x == "own" and trim(S.stickerOwn) == "")

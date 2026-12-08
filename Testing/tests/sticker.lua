@@ -173,30 +173,40 @@ ctx.Ctl = {
 		rows[title] = { get = get, set = set, row = row() }
 		return rows[title]
 	end,
-	choice = function(v, o, title, options, get, set)
-		rows[title] = { options = options, get = get, set = set, row = row(), render = function() end }
-		return rows[title]
-	end,
 	input = function(v, o, title, ph, get, set)
 		rows[title] = { ph = ph, get = get, set = set, row = row(), render = function() end }
 		return rows[title]
 	end,
 }
 ctx.saveSettings = function() end
-St.settings(Instance.new("Frame"), 39)
-local pick = rows["Which one"]
-T.eq(#pick.options, 4, "three stickers and your own")
-T.eq(pick.options[1][2], "1", "the stickers are just numbered")
-T.eq(pick.options[2][2], "2")
-T.eq(pick.options[3][2], "3")
-T.eq(pick.options[4][2], "Your own")
-T.eq(pick.get(), "bell")
+ctx.T.tabSel, ctx.T.card2 = "tabSel", "card2"
+local made = St.settings(Instance.new("Frame"), 39)
+local cells = {}
+for _, c in ipairs(made.choice.cells) do
+	cells[#cells + 1] = c.btn
+end
+T.eq(#cells, 9, "eight stickers and your own")
+for i = 1, 8 do
+	T.eq(cells[i].Text, tostring(i), "sticker " .. i .. " is just a number")
+end
+T.eq(cells[9].Text, "Your own")
+T.eq(cells[1].BackgroundColor3, ctx.T.tabSel, "the first one is picked")
+T.eq(cells[5].Position.Y.Offset, 0, "five on the first line")
+T.eq(cells[6].Position.Y.Offset, St.CELL + 6, "the rest on the second")
+T.eq(cells[9].Size.X.Scale, 2 / 5, "your own is wider")
 local own = rows["Your own sticker"]
 T.eq(own.row.Visible, false, "the file box only shows for your own")
-pick.set("typing")
+cells[2].Activated:Fire()
 St.step(0.016)
+env.advance(0.3)
+T.eq(cells[2].BackgroundColor3, ctx.T.tabSel, "a tap picks it")
+T.eq(cells[1].BackgroundColor3, ctx.T.card2)
 T.eq(ctx.S.sticker, "typing")
 T.eq(St.state().media.def.id, "typing")
+cells[8].Activated:Fire()
+St.step(0.016)
+T.eq(St.state().media.def.id, "s8", "the new ones work too")
+T.eq(St.state().media.def.sheets[1], "sticker8.png")
 own.set("123456789")
 T.eq(ctx.S.sticker, "own", "typing your own picks it")
 T.eq(own.row.Visible, true)

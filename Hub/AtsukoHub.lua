@@ -10560,6 +10560,7 @@ Core.provide({
 	reanimated = function() return Core.reanimated ~= nil and Core.reanimated() == true end,
 	reanimHats = function() return Core.reanimHats ~= nil and Core.reanimHats() or {} end,
 })
+Core.Loading = Core.loadModule("loading")
 function Core.alignment()
 	local mod = Core.loadModule("alignment")
 	return mod and mod.service or nil
@@ -26473,17 +26474,18 @@ task.spawn(function()
 end)
 
 Core.running = Runner.count()
-if Core.reloadInfo then
-	Core.reportReload(Core.reloadInfo)
-elseif Core.resumeInfo then
-	notify("Atsuko Hub", "You're back, the hub came with you", "ok")
-elseif Core.running > 0 then
-	notify("Atsuko Hub", Core.running .. (Core.running == 1 and " script is" or " scripts are") .. " still running", "ok")
-else
-	local ex = Home.executor ~= "unknown" and (" on " .. Home.executor) or ""
-	local key = (S.toggleKey ~= "" and UserInputService.KeyboardEnabled) and ("  ·  " .. Core.keyShort(S.toggleKey) .. " opens and closes it") or ""
-	notify("Atsuko Hub", Core.VTAG .. HUB_VERSION .. " loaded" .. ex .. (Origin.root and "  ·  from your folder" or "") .. key, "ok")
+local function hello()
+	if Core.reloadInfo then
+		Core.reportReload(Core.reloadInfo)
+	elseif Core.resumeInfo then
+		notify("Atsuko Hub", "You're back, the hub came with you", "ok")
+	elseif Core.running > 0 then
+		notify("Atsuko Hub", Core.running .. (Core.running == 1 and " script is" or " scripts are") .. " still running", "ok")
+	else
+		notify("Welcome " .. LP.DisplayName, "Thank you for using my script! <3", "ok")
+	end
 end
+if Core.Loading then Core.Loading.finish(hello) else hello() end
 
 if Core.Boot.safe then
 	local why = Core.Boot.forced and "You asked for safe mode." or ("The last start didn't finish, it stopped at " .. tostring(Core.Boot.step or "an unknown step") .. ".")
