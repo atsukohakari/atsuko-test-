@@ -5,7 +5,7 @@ local SHIPPED = 0
 for _ in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
 	SHIPPED += 1
 end
-local NAMES = { "Core", "Repo", "Util", "Origin", "Net", "FS", "Log", "X", "jsonDecode", "SRC", "HOME_REPO", "LOCAL_DIR", "HUB_DIR" }
+local NAMES = { "Core", "Repo", "Util", "Origin", "Net", "FS", "Log", "X", "jsonDecode", "SRC", "HOME_REPO", "LOCAL_DIR", "HUB_DIR", "LP" }
 
 local saved = {}
 for _, name in ipairs(NAMES) do
@@ -52,7 +52,8 @@ LOCAL_DIR = "Atsuko Hub"
 HUB_DIR = "Hub"
 HOME_REPO = "https://raw.githubusercontent.com/atsukohakari/atsuko-test-/main/"
 SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
-Core = { SCRIPT_EXT = { lua = true, luau = true, txt = true }, mods = {}, ctx = {} }
+Core = { SCRIPT_EXT = { lua = true, luau = true, txt = true }, mods = {}, ctx = {}, OWNER_ID = 10959525032 }
+LP = { UserId = 1 }
 Util = {}
 Origin = { root = nil }
 X = { loadstring = loadstring }
@@ -165,8 +166,8 @@ local function listOf(paths)
 end
 
 local LISTED = 0
-for path in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
-	if Repo.isScript(path) then
+for path, item in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
+	if Repo.isScript(path) and not item.owner then
 		LISTED += 1
 	end
 end
@@ -322,6 +323,13 @@ T.eq(blade and blade.kind, "hat", "on the Hat tab")
 T.eq(blade and blade.category, "Hat")
 T.eq(#Repo.entries, LISTED, "every script the manifest lists is there once")
 T.eq(Repo.byPath["Scripts/_unlisted/TheSniper.lua"], nil, "an unlisted script stays hidden")
+T.eq(Repo.byPath["Scripts/Hat/FEBtools.lua"], nil, "FE Btools is hidden from everyone else")
+LP.UserId = Core.OWNER_ID
+Repo.set(Repo.withManifest(listOf({ REAL })))
+T.ok(Repo.byPath["Scripts/Hat/FEBtools.lua"] ~= nil, "but shows for Atsuko")
+T.eq(#Repo.entries, LISTED + 1)
+LP.UserId = 1
+Repo.set(Repo.withManifest(listOf({ REAL })))
 local seen = {}
 local twice = 0
 for _, e in ipairs(Repo.entries) do

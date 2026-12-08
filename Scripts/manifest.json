@@ -286,6 +286,19 @@
         "Gelatek Hub",
         "MyWorld & rqz"
       ]
+    },
+    "Scripts/Hat/FEBtools.lua": {
+      "name": "FE Btools",
+      "kind": "hat",
+      "reanim": [
+        "atsuko",
+        "fdless"
+      ],
+      "owner": true,
+      "credit": [
+        "STEVETHEREALONE",
+        "Atsuko Hub"
+      ]
     }
   }
 }

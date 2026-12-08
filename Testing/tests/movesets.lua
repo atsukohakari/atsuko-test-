@@ -494,6 +494,74 @@ do
 	noWarns("R6 stopping")
 end
 
+T.section("movesets: FE Btools spins the F3X hat on Atsuko's head")
+do
+	local lp = game:GetService("Players").LocalPlayer
+	lp._p.UserId = 10959525032
+	local w = start("Scripts/Hat/FEBtools.lua", function(w, api)
+		w.f3x = { api.hat("Holdable F3X Tool", "901", "902", Vector3.new(0.8, 1, 1.6)) }
+	end)
+	local U = genv.AtsukoFEBtools
+	T.ok(U ~= nil, "it runs for Atsuko")
+	frames(w, "idle", 10)
+	noWarns("FE Btools")
+	local AL = genv.AtsukoAlign
+	T.eq(AL and AL.tabs[1], "Btools", "its one hat slot is the btools")
+	T.ok(playing("180435571") or playing("180435792"), "it stands like R6")
+	frames(w, "walk", 10, Vector3.new(0, 0, -16))
+	T.ok(playing("180426354") ~= nil, "and walks like R6")
+	local rec = U.firstOf("btools")
+	T.ok(rec ~= nil and rec.e == w.f3x[1], "the F3X hat is found")
+	local rel = U.world.Head:Inverse() * rec.cf
+	T.ok((rel.Position - Vector3.new(0, 1, 0)).Magnitude < 1e-4, "it sits on top of the head")
+	T.eq(w.gun[2].Part1, w.api.V.Head, "other hats are left alone")
+	local look = rel.LookVector
+	frames(w, "idle", 3)
+	local rel2 = U.world.Head:Inverse() * U.firstOf("btools").cf
+	T.ok((rel2.LookVector - look).Magnitude > 1e-3, "it spins")
+	T.ok(math.abs(rel2.LookVector.Y) < 1e-6 and math.abs(rel2.UpVector.Y - 1) < 1e-6, "around the up axis, like a vortex")
+	local opt = AL and AL.optList and AL.optList[1]
+	T.eq(opt and opt[3], "choice", "the alignment window has a spin speed")
+	T.eq(opt and #opt[4], 5)
+	T.eq(AL.opts().spin, 6)
+	AL.setOpt("spin", 24)
+	T.eq(AL.opts().spin, 24, "you can make it faster")
+	AL.setOpt("spin", 999)
+	T.eq(AL.opts().spin, 24, "only to the speeds it offers")
+	AL.setOpt("spin", 0)
+	frames(w, "idle", 1)
+	local still = (U.world.Head:Inverse() * U.firstOf("btools").cf).LookVector
+	frames(w, "idle", 3)
+	T.ok(((U.world.Head:Inverse() * U.firstOf("btools").cf).LookVector - still).Magnitude < 1e-6, "or stop it")
+	AL.setOpt("spin", 12)
+	stopAll(w)
+	local saved = nil
+	for path, body in pairs(files) do
+		if string.find(path, "FEBTOOLS.json", 1, true) then
+			saved = body
+		end
+	end
+	T.ok(saved ~= nil and string.find(saved, "12", 1, true) ~= nil, "the speed is saved")
+	T.eq(genv.AtsukoFEBtools, nil)
+	noWarns("FE Btools stopping")
+	files["FEBtoolsHat.json"] = '{"asset":"136882730235990","mesh":"905","tex":"906","name":"Thing"}'
+	w = start("Scripts/Hat/FEBtools.lua", function(w, api)
+		w.f3x = { api.hat("Accessory", "905", "906", Vector3.new(1, 1, 1)) }
+	end)
+	U = genv.AtsukoFEBtools
+	frames(w, "idle", 5)
+	rec = U.firstOf("btools")
+	T.ok(rec ~= nil and rec.e == w.f3x[1], "the real hat is found by its mesh too")
+	T.eq(AL.opts and genv.AtsukoAlign.opts().spin, 12, "with the saved speed")
+	stopAll(w)
+	files["FEBtoolsHat.json"] = nil
+	lp._p.UserId = 1
+	w = start("Scripts/Hat/FEBtools.lua")
+	T.eq(genv.AtsukoFEBtools, nil, "it won't run for anyone else")
+	T.ok(string.find(tostring(warns[1]), "private", 1, true) ~= nil)
+	warns = {}
+end
+
 T.section("movesets: Linked Sword is Uhhhhhh's own")
 do
 	local w = start("Scripts/Hat/LinkedSword.lua")

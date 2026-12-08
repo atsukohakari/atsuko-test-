@@ -4702,6 +4702,9 @@ end
 function Repo.set(list)
 	local mod = Repo.manifestModule()
 	if mod then mod.apply(list, Repo.manifest) end
+	for i = #list, 1, -1 do
+		if list[i].owner and LP.UserId ~= Core.OWNER_ID then table.remove(list, i) end
+	end
 	Core.sortEntries(list)
 	local parts = table.create(#list)
 	for i, e in ipairs(list) do

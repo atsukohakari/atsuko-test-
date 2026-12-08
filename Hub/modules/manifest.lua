@@ -61,6 +61,7 @@ function Mod.item(raw)
 		kind = KINDS[raw.kind] and raw.kind or nil,
 		reanim = strings(raw.reanim, 8, 24),
 		needsfd = raw.needsfd == true or nil,
+		owner = raw.owner == true or nil,
 		credit = strings(raw.credit, 8, 60),
 		desc = clean(raw.desc, 400),
 	}
@@ -111,6 +112,7 @@ function Mod.apply(entries, scripts)
 			entry.kind = item.kind
 			entry.reanim = item.reanim
 			entry.needsfd = item.needsfd
+			entry.owner = item.owner
 			entry.credit = item.credit
 			changed += 1
 		end
