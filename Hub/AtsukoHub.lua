@@ -24091,6 +24091,7 @@ do
 	local mod, err = Core.loadModule("dynbar", nil, barCtx)
 	if mod then
 		Core.DynBar = mod
+		if Core.Loading then Core.Loading.music(mod) end
 		Pill.setArt(nil)
 		Bus.on("aiko", Core.refreshBar)
 		Core.refreshBar()

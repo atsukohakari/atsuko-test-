@@ -61,7 +61,7 @@ T.section("loading: the halo sits outside the top left corner")
 local halo = p.halo
 T.eq(halo.Visible, true)
 T.eq(halo.ClassName, "ViewportFrame", "a real 3D halo")
-T.ok(halo.ImageColor3 == Ld.TINT.pink or halo.ImageColor3 == Ld.TINT.cyan, "pink or cyan")
+T.eq(halo.ImageColor3, Ld.TINT.halo, "the mint halo from the model")
 T.eq(#env.downloads, 0, "nothing to download")
 T.eq(halo.Parent, p.island, "it rides on the island")
 T.ok(halo.Parent ~= p.card, "and is not clipped inside it")
@@ -80,11 +80,7 @@ T.ok(math.abs(lo + 5) < 0.01 and math.abs(hi - 5) < 0.01, "centered " .. lo .. "
 T.ok(math.abs(rig[1].part.CFrame.LookVector.Z + 1) < 1e-6, "facing you, upright")
 local wide = Ld.SPAN * halo.Size.X.Offset / (2 * Ld.camDist() * math.tan(math.rad(Ld.FOV) / 2))
 T.ok(math.abs(wide - Ld.HALO * Ld.FILL) < 1e-6, "as wide as the old picture")
-local seen = {}
-for _ = 1, 40 do
-	seen[Ld.pickHalo()] = true
-end
-T.ok(seen.pink and seen.cyan, "a random one each time")
+T.eq(Ld.pickHalo(), "halo", "only the one halo for now")
 
 T.section("loading: it shows what is downloading")
 ctx.Net.get("https://raw.githubusercontent.com/x/y/main/Hub/modules/dynbar.lua?t=123")
@@ -148,18 +144,19 @@ env.advance(0.1)
 T.eq(late, true, "the welcome still shows")
 
 T.section("loading: your halo spot is used")
-env, Ld, ctx = boot({ files = { ["Atsuko Hub/intro.json"] = '{"pink":{"v":[1.5,-0.5,0,0,0,20],"size":46},"cyan":{"v":[0,2,0,0,0,0],"size":30}}' } })
+env, Ld, ctx = boot({ files = { ["Atsuko Hub/intro.json"] = '{"pink":{"v":[0,2,0,0,0,0],"size":30},"cyan":{"v":[1.5,-0.5,0,0,0,20],"size":46}}' } })
 ctx.jsonDecode = jsondecode
 ctx.jsonEncode = jsonencode
 local spots = Ld.readSpots()
-T.eq(spots.pink.size, 46)
-T.eq(spots.cyan.v[2], 2)
+T.eq(spots.halo.size, 46, "your cyan spot carries over")
+T.eq(spots.halo.v[1], 1.5)
+T.eq(spots.pink, nil)
 local h = Ld.makeHalo(Instance.new("Frame"))
 local bar = Ld.rigOf(h)[1]
 local function near(a, b, what)
 	T.ok(math.abs(a - b) < 1e-6, (what or "") .. " " .. tostring(a) .. " vs " .. tostring(b))
 end
-Ld.placeHalo(h, spots.pink, 0)
+Ld.placeHalo(h, spots.halo, 0)
 T.eq(h.Position.X.Offset, Ld.HALO_X + 15, "Move X goes right")
 T.eq(h.Position.Y.Offset, Ld.HALO_Y + 5 - 23, "Move Y goes up")
 near(bar.part.CFrame.RightVector.Y, math.sin(math.rad(20)), "Turn Z turns it like the Alignment window")
@@ -185,7 +182,9 @@ T.eq(junk.v[1], 0, "junk is ignored")
 T.eq(junk.size, Ld.HALO)
 local ok = Ld.writeSpots(spots)
 T.ok(ok)
-T.ok(string.find(env.files["Atsuko Hub/intro.json"], "46", 1, true) ~= nil, "it saves to your folder")
+local back = jsondecode(env.files["Atsuko Hub/intro.json"])
+T.eq(back.halo.size, 46, "it saves to your folder")
+T.eq(back.pink.size, 30, "and keeps the old pink spot")
 
 T.section("loading: Play shows it again without hiding the hub")
 env, Ld, ctx = boot()
@@ -195,21 +194,62 @@ T.eq(Ld.state().alive, false)
 local said = 0
 local started = Ld.demo(function()
 	said = said + 1
-end, { "dynbar", "sticker" }, "cyan", { v = { 1, 0, 0, 0, 0, 0 }, size = 50 })
+end, { "dynbar", "sticker" }, "halo", { v = { 1, 0, 0, 0, 0, 0 }, size = 50 })
 T.eq(started, true)
 T.eq(Ld.demo(function() end, {}), false, "only one at a time")
 T.eq(Ld.state().demo, true)
-T.eq(Ld.state().halo, "cyan", "with the halo you picked")
+T.eq(Ld.state().halo, "halo", "with the halo")
 T.eq(Ld.state().spot.size, 50, "where you put it")
 T.eq(ctx.HUB.gui.Enabled, true, "the hub stays")
 T.eq(ctx.Net.get, env.realGet, "nothing is watched")
 env.advance(1.5)
-T.eq(Ld.parts().halo.ImageColor3, Ld.TINT.cyan, "tinted cyan")
+T.eq(Ld.parts().halo.ImageColor3, Ld.TINT.halo)
 T.ok(string.find(Ld.parts().sub.Text, "dynbar", 1, true) ~= nil or string.find(Ld.parts().sub.Text, "sticker", 1, true) ~= nil, "it shows the files")
 env.advance(6)
 T.eq(Ld.state().alive, false, "then it finishes")
 T.eq(said, 1, "with the welcome")
 T.eq(env.files["Atsuko Hub/cache/loading.txt"], nil, "and doesn't change the count")
+
+T.section("loading: the halo spins on the music island")
+env, Ld, ctx = boot()
+Ld.finish()
+env.advance(2)
+local art = Instance.new("ImageLabel")
+art.Parent = Instance.new("Frame")
+art.ZIndex = 5
+local bs = { mode = "music", playing = true, parts = { art = art } }
+T.eq(Ld.music({ state = function()
+	return bs
+end }), true)
+Ld.musicStep(0.1)
+local mh = Ld.musicState().halo
+T.eq(mh.ClassName, "ViewportFrame", "the 3D halo")
+T.eq(mh.Parent, art, "on the song cover")
+T.eq(mh.Visible, true)
+T.eq(mh.ImageColor3, Ld.TINT.halo)
+T.eq(mh.ZIndex, 6, "above the cover")
+T.eq(mh.Size.X.Offset, Ld.SPIN.size * Ld.ROOM, "small enough for the island")
+for _ = 1, 60 do
+	Ld.musicStep(1 / 30)
+end
+local spun = Ld.musicState().angle
+T.ok(spun > 10, "it spins while music plays " .. spun)
+local mbar = Ld.rigOf(mh)[1].part
+T.ok(math.abs(mbar.CFrame.LookVector.Y + math.sin(math.rad(65))) < 1e-6, "tipped back like a halo")
+bs.playing = false
+for _ = 1, 90 do
+	Ld.musicStep(1 / 30)
+end
+local paused = Ld.musicState().angle
+Ld.musicStep(1 / 30)
+T.ok(math.abs(Ld.musicState().angle - paused) < 0.5, "and slows to a stop when paused")
+T.eq(mh.Visible, true, "still there while paused")
+bs.mode = "script"
+Ld.musicStep(1 / 30)
+T.eq(mh.Visible, false, "it hides when the island shows something else")
+Ld.stopMusic()
+T.eq(Ld.musicState().alive, false)
+T.eq(mh.Destroyed, true, "and goes away when stopped")
 
 T.section("loading: the real hub boots with it for Atsuko")
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
@@ -221,5 +261,6 @@ T.eq(#henv.errors, 0, "with no errors")
 T.eq(henv.hub.Gui.Enabled, true, "the hub is showing after")
 T.eq(henv.core.Loading.state().alive, false, "and the loader is gone")
 T.ok(henv.core.Intro ~= nil, "the Intro tab is there")
+T.eq(henv.core.Loading.musicState().alive, true, "the music halo is ready")
 local tabs = henv.hub.Pages.settings.tabs
 T.eq(tabs[#tabs], "Intro", "at the end of Settings")

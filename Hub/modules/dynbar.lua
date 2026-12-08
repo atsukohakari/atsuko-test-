@@ -468,7 +468,7 @@ function Bar.held()
 end
 
 function Bar.state()
-	return { mode = bar.mode, size = bar.size, shown = bar.shown, parts = bar.parts, held = held() }
+	return { mode = bar.mode, size = bar.size, shown = bar.shown, parts = bar.parts, held = held(), playing = bar.info ~= nil and bar.info.playing == true }
 end
 
 function Bar.init(c)

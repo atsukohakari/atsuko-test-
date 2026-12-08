@@ -1,7 +1,8 @@
 local Mod = {}
 
-Mod.HALOS = { "pink", "cyan" }
-Mod.TINT = { pink = Color3.fromRGB(244, 155, 193), cyan = Color3.fromRGB(142, 253, 230) }
+Mod.HALOS = { "halo" }
+Mod.OLD = { halo = "cyan" }
+Mod.TINT = { halo = Color3.fromRGB(189, 255, 230) }
 Mod.SHAPE = {
 	{ 1.584, 1.312, -0.087, 6.833, 6.822, 0.862 },
 	{ -2.243, -0.18, 0.391, 5.514, 5.729, 0.586 },
@@ -14,6 +15,7 @@ Mod.SPAN = 10
 Mod.FILL = 0.84
 Mod.ROOM = 2
 Mod.FOV = 20
+Mod.SPIN = { size = 22, tilt = -65, speed = 120 }
 Mod.W = 272
 Mod.H = 78
 Mod.SMALL_W = 150
@@ -36,6 +38,7 @@ Mod.DONE = "Loaded!"
 local ctx
 local st = { alive = false }
 local rigs = setmetatable({}, { __mode = "k" })
+local mus = { alive = false }
 
 local function tween(o, t, goal, style, dir)
 	if not o then
@@ -220,18 +223,24 @@ function Mod.cleanSpot(raw)
 	return out
 end
 
-function Mod.readSpots()
-	local data
+local function readRaw()
 	if ctx.HAS_FS and ctx.FS and ctx.jsonDecode then
 		local ok, text = pcall(ctx.FS.read, Mod.spotFile())
 		if ok and type(text) == "string" then
 			local ok2, d = pcall(ctx.jsonDecode, text)
-			data = ok2 and d or nil
+			if ok2 and type(d) == "table" then
+				return d
+			end
 		end
 	end
+	return {}
+end
+
+function Mod.readSpots()
+	local data = readRaw()
 	local out = {}
 	for _, name in ipairs(Mod.HALOS) do
-		out[name] = Mod.cleanSpot(type(data) == "table" and data[name] or nil)
+		out[name] = Mod.cleanSpot(data[name] or data[Mod.OLD[name] or ""])
 	end
 	return out
 end
@@ -240,7 +249,11 @@ function Mod.writeSpots(spots)
 	if not (ctx.HAS_FS and ctx.FS and ctx.jsonEncode) then
 		return false, "Your executor can't save files"
 	end
-	local ok, text = pcall(ctx.jsonEncode, spots)
+	local data = readRaw()
+	for k, v in pairs(spots) do
+		data[k] = v
+	end
+	local ok, text = pcall(ctx.jsonEncode, data)
 	if not ok or type(text) ~= "string" then
 		return false, "Couldn't save it"
 	end
@@ -281,7 +294,7 @@ function Mod.makeHalo(parent)
 		Position = UDim2.fromOffset(Mod.HALO_X, Mod.HALO_Y - Mod.HALO / 2),
 		Size = UDim2.fromOffset(Mod.HALO * Mod.ROOM, Mod.HALO * Mod.ROOM),
 		ImageTransparency = 1,
-		ImageColor3 = Mod.TINT.pink,
+		ImageColor3 = Mod.TINT.halo,
 		Ambient = Color3.fromRGB(190, 190, 190),
 		LightColor = Color3.fromRGB(110, 110, 110),
 		LightDirection = Vector3.new(-0.4, -0.6, -1),
@@ -316,7 +329,17 @@ function Mod.rigOf(halo)
 end
 
 function Mod.tint(halo, name)
-	halo.ImageColor3 = Mod.TINT[name] or Mod.TINT.pink
+	halo.ImageColor3 = Mod.TINT[name] or Mod.TINT.halo
+end
+
+function Mod.turnRig(halo, turn)
+	local rig = rigs[halo]
+	if not rig then
+		return
+	end
+	for _, r in ipairs(rig) do
+		r.part.CFrame = turn * r.at
+	end
 end
 
 function Mod.placeHalo(halo, spot, t)
@@ -330,10 +353,7 @@ function Mod.placeHalo(halo, spot, t)
 	local key = v[4] .. "," .. v[5] .. "," .. v[6]
 	if rig and rig.key ~= key then
 		rig.key = key
-		local turn = Mod.turnOf(v)
-		for _, r in ipairs(rig) do
-			r.part.CFrame = turn * r.at
-		end
+		Mod.turnRig(halo, Mod.turnOf(v))
 	end
 end
 
@@ -655,6 +675,16 @@ function Mod.state()
 	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloName, spot = st.spot, demo = st.demo == true, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
 end
 
+local function runService()
+	local RS = ctx.RunService
+	if not RS then
+		pcall(function()
+			RS = game:GetService("RunService")
+		end)
+	end
+	return RS
+end
+
 local function start(c, demo)
 	if st.alive then
 		Mod.destroy()
@@ -690,12 +720,7 @@ local function start(c, demo)
 		wrapNet()
 	end
 	place(st.gui)
-	local RS = c.RunService
-	if not RS then
-		pcall(function()
-			RS = game:GetService("RunService")
-		end)
-	end
+	local RS = runService()
 	if RS and RS.Heartbeat then
 		st.conns[#st.conns + 1] = RS.Heartbeat:Connect(Mod.step)
 	end
@@ -761,6 +786,73 @@ function Mod.destroy()
 			st.gui:Destroy()
 		end)
 	end
+end
+
+function Mod.musicStep(dt)
+	if not mus.alive then
+		return
+	end
+	dt = tonumber(dt) or 0
+	local ok, s = pcall(mus.bar.state)
+	local art = ok and type(s) == "table" and type(s.parts) == "table" and s.parts.art
+	if not (art and s.mode == "music" and art.Parent ~= nil) then
+		if mus.halo then
+			mus.halo.Visible = false
+		end
+		mus.speed = 0
+		return
+	end
+	if mus.art ~= art then
+		if mus.halo then
+			pcall(function()
+				mus.halo:Destroy()
+			end)
+		end
+		local size = Mod.SPIN.size * Mod.ROOM
+		mus.art = art
+		mus.halo = Mod.makeHalo(art)
+		mus.halo.Position = UDim2.fromScale(0.5, 0)
+		mus.halo.Size = UDim2.fromOffset(size, size)
+		mus.halo.ImageTransparency = 0
+		mus.halo.ZIndex = (tonumber(art.ZIndex) or 1) + 1
+		Mod.tint(mus.halo, Mod.HALOS[1])
+	end
+	mus.halo.Visible = true
+	local want = s.playing and Mod.SPIN.speed or 0
+	mus.speed = mus.speed + (want - mus.speed) * math.min(1, dt * 3)
+	mus.angle = (mus.angle + mus.speed * dt) % 360
+	Mod.turnRig(mus.halo, CFrame.Angles(math.rad(Mod.SPIN.tilt), 0, 0) * CFrame.Angles(0, 0, math.rad(mus.angle)))
+end
+
+function Mod.stopMusic()
+	if mus.conn then
+		pcall(function()
+			mus.conn:Disconnect()
+		end)
+	end
+	if mus.halo then
+		pcall(function()
+			mus.halo:Destroy()
+		end)
+	end
+	mus = { alive = false }
+end
+
+function Mod.music(bar)
+	Mod.stopMusic()
+	if not (ctx and type(bar) == "table" and type(bar.state) == "function") then
+		return false
+	end
+	mus = { alive = true, bar = bar, angle = 0, speed = 0 }
+	local RS = runService()
+	if RS and RS.Heartbeat then
+		mus.conn = RS.Heartbeat:Connect(Mod.musicStep)
+	end
+	return true
+end
+
+function Mod.musicState()
+	return { alive = mus.alive, halo = mus.halo, angle = mus.angle, speed = mus.speed }
 end
 
 return Mod

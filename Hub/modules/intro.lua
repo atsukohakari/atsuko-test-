@@ -1,7 +1,7 @@
 local Mod = {}
 
 Mod.TAB = "Intro"
-Mod.TABS = { "Pink", "Cyan" }
+Mod.TABS = { "Halo" }
 Mod.SIZES = { 26, 30, 34, 38, 42, 46, 52 }
 Mod.PREVIEW_H = 160
 Mod.WELCOME = "Thank you for using my script! <3"
@@ -43,7 +43,7 @@ function Mod.text()
 	for i = 1, #Mod.TABS do
 		local sp = spotOf(i)
 		local v = sp.v
-		out[#out + 1] = string.format("%s halo: move %s, %s, %s / turn %s, %s, %s / size %s", Mod.TABS[i], fmt(v[1]), fmt(v[2]), fmt(v[3]), fmt(v[4], true), fmt(v[5], true), fmt(v[6], true), tostring(sp.size))
+		out[#out + 1] = string.format("%s: move %s, %s, %s / turn %s, %s, %s / size %s", Mod.TABS[i], fmt(v[1]), fmt(v[2]), fmt(v[3]), fmt(v[4], true), fmt(v[5], true), fmt(v[6], true), tostring(sp.size))
 	end
 	return table.concat(out, "\n")
 end
@@ -57,9 +57,6 @@ function Mod.paint()
 		st.shown = keyAt(st.cur)
 		Ld().tint(p.halo, st.shown)
 		p.halo.Visible = true
-	end
-	if st.pick then
-		pcall(st.pick.render, true)
 	end
 end
 
@@ -147,7 +144,7 @@ local function makeApi()
 	end
 	function a.found()
 		local sp = spotOf(st.cur)
-		return tostring(Mod.TABS[st.cur]) .. " halo  ·  size " .. tostring(sp and sp.size or "?")
+		return tostring(Mod.TABS[st.cur]) .. "  ·  size " .. tostring(sp and sp.size or "?")
 	end
 	function a.opts()
 		local sp = spotOf(st.cur)
@@ -263,16 +260,6 @@ local function build(v)
 	p.island.Position = UDim2.new(0.5, 0, 0.5, 18)
 	p.halo.Visible = false
 	st.card, st.stage, st.preview = card, stage, p
-	local halos = {}
-	for i, name in ipairs(Mod.TABS) do
-		halos[i] = { i, name }
-	end
-	st.pick = Ctl.choice(v, 3, "Halo", halos, function()
-		return st.cur
-	end, function(x)
-		st.cur = x
-		Mod.paint()
-	end)
 	st.buttons = Ctl.buttons(v, 4, {
 		{ "move-3d", "Align", Mod.align },
 		{ "play", "Play", Mod.play },
@@ -285,7 +272,7 @@ local function build(v)
 end
 
 function Mod.parts()
-	return { view = st.view, preview = st.preview, pick = st.pick, buttons = st.buttons, api = st.api, fit = st.fit }
+	return { view = st.view, preview = st.preview, buttons = st.buttons, api = st.api, fit = st.fit }
 end
 
 function Mod.state()
