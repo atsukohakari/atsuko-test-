@@ -1,14 +1,7 @@
-local OWNER = 10959525032
 local HAT_ID = "136882730235990"
 
 local cloneref = cloneref or function(o)
 	return o
-end
-local Players = cloneref(game:GetService("Players"))
-local Player = Players.LocalPlayer
-if not Player or Player.UserId ~= OWNER then
-	warn("[FE Btools] this script is private")
-	return
 end
 
 local genv = (typeof(getgenv) == "function" and getgenv()) or _G

@@ -577,11 +577,16 @@ do
 	T.ok(rec ~= nil and rec.e == w.f3x[1], "the real hat is found by its mesh too")
 	T.eq(AL.opts and genv.AtsukoAlign.opts().spin, 12, "with the saved speed")
 	stopAll(w)
-	files["FEBtoolsHat.json"] = nil
+	warns = {}
 	lp._p.UserId = 1
-	w = start("Scripts/Hat/FEBtools.lua")
-	T.eq(genv.AtsukoFEBtools, nil, "it won't run for anyone else")
-	T.ok(string.find(tostring(warns[1]), "private", 1, true) ~= nil)
+	w = start("Scripts/Hat/FEBtools.lua", function(w, api)
+		w.f3x = { api.hat("Accessory", "905", "906", Vector3.new(1, 1, 1)) }
+	end)
+	T.ok(genv.AtsukoFEBtools ~= nil, "it runs for everyone now, not just the owner")
+	frames(w, "idle", 5)
+	noWarns("FE Btools for everyone")
+	stopAll(w)
+	files["FEBtoolsHat.json"] = nil
 	warns = {}
 end
 

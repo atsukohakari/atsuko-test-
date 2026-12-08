@@ -53,6 +53,7 @@ HUB_DIR = "Hub"
 HOME_REPO = "https://raw.githubusercontent.com/atsukohakari/atsuko-test-/main/"
 SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
 Core = { SCRIPT_EXT = { lua = true, luau = true, txt = true }, mods = {}, ctx = {}, OWNER_ID = 10959525032 }
+Core.ownerKeyPresent = function() return LP.UserId == Core.OWNER_ID end
 LP = { UserId = 1 }
 Util = {}
 Origin = { root = nil }
@@ -323,11 +324,19 @@ T.eq(blade and blade.kind, "hat", "on the Hat tab")
 T.eq(blade and blade.category, "Hat")
 T.eq(#Repo.entries, LISTED, "every script the manifest lists is there once")
 T.eq(Repo.byPath["Scripts/_unlisted/TheSniper.lua"], nil, "an unlisted script stays hidden")
-T.eq(Repo.byPath["Scripts/Hat/FEBtools.lua"], nil, "FE Btools is hidden from everyone else")
+T.ok(Repo.byPath["Scripts/Hat/FEBtools.lua"] ~= nil, "FE Btools shows for everyone now")
+local function withSecret(list)
+	local secret = Core.makeEntry("Scripts/Hat/SecretThing.lua", 100)
+	secret.owner = true
+	list[#list + 1] = secret
+	return list
+end
+Repo.set(withSecret(Repo.withManifest(listOf({ REAL }))))
+T.eq(Repo.byPath["Scripts/Hat/SecretThing.lua"], nil, "an owner-only script is hidden without the owner key")
 LP.UserId = Core.OWNER_ID
-Repo.set(Repo.withManifest(listOf({ REAL })))
-T.ok(Repo.byPath["Scripts/Hat/FEBtools.lua"] ~= nil, "but shows for Atsuko")
-T.eq(#Repo.entries, LISTED + 1)
+Repo.set(withSecret(Repo.withManifest(listOf({ REAL }))))
+T.ok(Repo.byPath["Scripts/Hat/SecretThing.lua"] ~= nil, "and shows once the owner key is in the workspace")
+T.eq(#Repo.entries, LISTED + 1, "the owner key adds the one owner-only script")
 LP.UserId = 1
 Repo.set(Repo.withManifest(listOf({ REAL })))
 local seen = {}
