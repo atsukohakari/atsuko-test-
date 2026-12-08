@@ -1,7 +1,19 @@
 local Mod = {}
 
-Mod.DIR = "Hub/halos/"
-Mod.HALOS = { "pink.png", "cyan.png" }
+Mod.HALOS = { "pink", "cyan" }
+Mod.TINT = { pink = Color3.fromRGB(244, 155, 193), cyan = Color3.fromRGB(142, 253, 230) }
+Mod.SHAPE = {
+	{ 1.584, 1.312, -0.087, 6.833, 6.822, 0.862 },
+	{ -2.243, -0.18, 0.391, 5.514, 5.729, 0.586 },
+	{ 1.379, -2.684, -0.391, 3.997, 4.078, 0.497 },
+	{ -3.468, 3.671, 0.171, 2.112, 1.278, 0.497 },
+	{ 0.747, 3.741, 0.178, 1.717, 0.546, 0 },
+}
+Mod.THICK = 0.177
+Mod.SPAN = 10
+Mod.FILL = 0.84
+Mod.ROOM = 2
+Mod.FOV = 20
 Mod.W = 272
 Mod.H = 78
 Mod.SMALL_W = 150
@@ -23,7 +35,7 @@ Mod.DONE = "Loaded!"
 
 local ctx
 local st = { alive = false }
-local ids = {}
+local rigs = setmetatable({}, { __mode = "k" })
 
 local function tween(o, t, goal, style, dir)
 	if not o then
@@ -38,10 +50,6 @@ local function after(tw, f)
 	else
 		f()
 	end
-end
-
-local function isImage(data)
-	return type(data) == "string" and #data > 16 and string.sub(data, 1, 8) == "\137PNG\r\n\26\n"
 end
 
 local function localDir()
@@ -184,48 +192,6 @@ local function unwrapNet()
 	st.netOrig = nil
 end
 
-local function haloAsset(file)
-	local FS, X, Core = ctx.FS, ctx.X, ctx.Core
-	if not (ctx.HAS_FS and FS and X and X.getcustomasset) then
-		return nil
-	end
-	local path
-	local origin = ctx.Origin
-	if origin and origin.root then
-		path = origin.root .. "/" .. Mod.DIR .. file
-		if not isImage(FS.read(path)) then
-			return nil
-		end
-	else
-		path = localDir() .. "/cache/halo_" .. file
-		if not isImage(FS.read(path)) then
-			local ok, data = pcall(Core.fileSource, Mod.DIR .. file)
-			if not ok or not isImage(data) then
-				return nil
-			end
-			FS.write(path, data)
-		end
-	end
-	local ok, id = pcall(X.getcustomasset, path)
-	if ok and type(id) == "string" and id ~= "" then
-		return id
-	end
-	return nil
-end
-
-function Mod.haloImage(file)
-	if ids[file] then
-		return ids[file]
-	end
-	local id = haloAsset(file)
-	ids[file] = id
-	return id
-end
-
-function Mod.keyOf(file)
-	return (string.gsub(tostring(file), "%.png$", ""))
-end
-
 function Mod.spotFile()
 	return localDir() .. "/" .. Mod.SPOT_FILE
 end
@@ -264,9 +230,8 @@ function Mod.readSpots()
 		end
 	end
 	local out = {}
-	for _, file in ipairs(Mod.HALOS) do
-		local key = Mod.keyOf(file)
-		out[key] = Mod.cleanSpot(type(data) == "table" and data[key] or nil)
+	for _, name in ipairs(Mod.HALOS) do
+		out[name] = Mod.cleanSpot(type(data) == "table" and data[name] or nil)
 	end
 	return out
 end
@@ -286,39 +251,97 @@ function Mod.writeSpots(spots)
 	return true
 end
 
-function Mod.shape(v)
-	local x, y, z = math.rad(v[4]), math.rad(v[5]), math.rad(v[6])
-	local cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
-	local ux, uy = cy * cz, cx * sz + sx * sy * cz
-	local wx, wy = -cy * sz, cx * cz - sx * sy * sz
-	local rx, ry = ux, -uy
-	local dx, dy = -wx, wy
-	local w = math.sqrt(rx * rx + ry * ry)
-	local h = w > 1e-4 and math.abs(rx * dy - ry * dx) / w or math.sqrt(dx * dx + dy * dy)
-	local turn = w > 1e-4 and math.deg(math.atan2(ry, rx)) or 0
-	local depth = math.clamp(1 + v[3] * 0.1, 0.1, 5)
-	return w * depth, h * depth, math.floor(turn * 100 + 0.5) / 100
+function Mod.bars(s)
+	local x, y, z, w, h, b = s[1], s[2], s[3], s[4], s[5], s[6]
+	if b <= 0 then
+		return { { x, y, z, w, h } }
+	end
+	return {
+		{ x, y + (h - b) / 2, z, w, b },
+		{ x, y - (h - b) / 2, z, w, b },
+		{ x - (w - b) / 2, y, z, b, h - 2 * b },
+		{ x + (w - b) / 2, y, z, b, h - 2 * b },
+	}
+end
+
+function Mod.camDist()
+	return Mod.SPAN * Mod.ROOM / (2 * math.tan(math.rad(Mod.FOV) / 2) * Mod.FILL)
+end
+
+function Mod.turnOf(v)
+	return CFrame.Angles(math.rad(v[4]), math.rad(v[5]), math.rad(v[6]))
+end
+
+function Mod.makeHalo(parent)
+	local UI = ctx.UI
+	local vp = UI.new("ViewportFrame", {
+		Name = "Halo",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Mod.HALO_X, Mod.HALO_Y - Mod.HALO / 2),
+		Size = UDim2.fromOffset(Mod.HALO * Mod.ROOM, Mod.HALO * Mod.ROOM),
+		ImageTransparency = 1,
+		ImageColor3 = Mod.TINT.pink,
+		Ambient = Color3.fromRGB(190, 190, 190),
+		LightColor = Color3.fromRGB(110, 110, 110),
+		LightDirection = Vector3.new(-0.4, -0.6, -1),
+		Visible = false,
+		ZIndex = 3,
+	}, parent)
+	local cam = UI.new("Camera", { FieldOfView = Mod.FOV, CFrame = CFrame.new(0, 0, Mod.camDist()) }, vp)
+	vp.CurrentCamera = cam
+	local rig = { cam = cam }
+	for _, s in ipairs(Mod.SHAPE) do
+		for _, b in ipairs(Mod.bars(s)) do
+			local at = CFrame.new(b[1], b[2], b[3])
+			local part = UI.new("Part", {
+				Name = "Bar",
+				Anchored = true,
+				CanCollide = false,
+				CastShadow = false,
+				Material = Enum.Material.SmoothPlastic,
+				Color = Color3.new(1, 1, 1),
+				Size = Vector3.new(b[4], b[5], Mod.THICK),
+				CFrame = at,
+			}, vp)
+			rig[#rig + 1] = { part = part, at = at }
+		end
+	end
+	rigs[vp] = rig
+	return vp
+end
+
+function Mod.rigOf(halo)
+	return rigs[halo]
+end
+
+function Mod.tint(halo, name)
+	halo.ImageColor3 = Mod.TINT[name] or Mod.TINT.pink
 end
 
 function Mod.placeHalo(halo, spot, t)
 	spot = spot or Mod.defaultSpot()
 	local v = spot.v
-	local w, h, turn = Mod.shape(v)
-	halo.Size = UDim2.fromOffset(spot.size * w, spot.size * h)
-	halo.Position = UDim2.fromOffset(Mod.HALO_X + v[1] * Mod.UNIT, Mod.HALO_Y - v[2] * Mod.UNIT + math.sin((t or 0) * 2.4) * 2)
-	halo.Rotation = turn
+	local size = spot.size * math.clamp(1 + v[3] * 0.1, 0.1, 5)
+	halo.Size = UDim2.fromOffset(size * Mod.ROOM, size * Mod.ROOM)
+	halo.Position = UDim2.fromOffset(Mod.HALO_X + v[1] * Mod.UNIT, Mod.HALO_Y - v[2] * Mod.UNIT - size / 2 + math.sin((t or 0) * 2.4) * 2)
 	halo.ZIndex = v[3] < 0 and 0 or 3
+	local rig = rigs[halo]
+	local key = v[4] .. "," .. v[5] .. "," .. v[6]
+	if rig and rig.key ~= key then
+		rig.key = key
+		local turn = Mod.turnOf(v)
+		for _, r in ipairs(rig) do
+			r.part.CFrame = turn * r.at
+		end
+	end
 end
 
 function Mod.showHalo()
 	if not st.alive or st.done or not st.halo then
 		return
 	end
-	local id = Mod.haloImage(st.haloFile)
-	if not id or not st.alive or st.done then
-		return
-	end
-	st.halo.Image = id
+	Mod.tint(st.halo, st.haloName)
 	st.halo.Visible = true
 	st.haloPop.Scale = 0.4
 	tween(st.halo, 0.35, { ImageTransparency = 0 })
@@ -450,16 +473,7 @@ function Mod.draw(parent)
 	p.bar = bar
 	p.fill = UI.new("Frame", { Name = "Fill", BackgroundColor3 = accent(), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bar)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, p.fill)
-	p.halo = UI.new("ImageLabel", {
-		Name = "Halo",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromOffset(Mod.HALO_X, Mod.HALO_Y),
-		Size = UDim2.fromOffset(Mod.HALO, Mod.HALO),
-		ImageTransparency = 1,
-		Visible = false,
-		ZIndex = 3,
-	}, isl)
+	p.halo = Mod.makeHalo(isl)
 	p.haloPop = UI.new("UIScale", { Scale = 0.4 }, p.halo)
 	return p
 end
@@ -638,7 +652,7 @@ function Mod.parts()
 end
 
 function Mod.state()
-	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloFile, spot = st.spot, demo = st.demo == true, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
+	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloName, spot = st.spot, demo = st.demo == true, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
 end
 
 local function start(c, demo)
@@ -659,10 +673,10 @@ local function start(c, demo)
 		shown = 0,
 		idle = 0,
 		t = 0,
-		haloFile = Mod.pickHalo(),
+		haloName = Mod.pickHalo(),
 		demo = demo == true,
 	}
-	st.spot = Mod.readSpots()[Mod.keyOf(st.haloFile)]
+	st.spot = Mod.readSpots()[st.haloName]
 	build()
 	fit()
 	local HUB = c.HUB
@@ -693,15 +707,15 @@ function Mod.init(c)
 	return Mod
 end
 
-function Mod.demo(cb, names, file, spot)
+function Mod.demo(cb, names, halo, spot)
 	if not ctx or st.alive then
 		return false
 	end
 	names = type(names) == "table" and names or {}
 	start(ctx, true)
-	if file and table.find(Mod.HALOS, file) then
-		st.haloFile = file
-		st.spot = Mod.readSpots()[Mod.keyOf(file)]
+	if halo and table.find(Mod.HALOS, halo) then
+		st.haloName = halo
+		st.spot = Mod.readSpots()[halo]
 	end
 	if type(spot) == "table" then
 		st.spot = Mod.cleanSpot(spot)

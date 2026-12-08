@@ -2,7 +2,6 @@ local Mod = {}
 
 Mod.TAB = "Intro"
 Mod.TABS = { "Pink", "Cyan" }
-Mod.FILES = { "pink.png", "cyan.png" }
 Mod.SIZES = { 26, 30, 34, 38, 42, 46, 52 }
 Mod.PREVIEW_H = 160
 Mod.WELCOME = "Thank you for using my script! <3"
@@ -23,8 +22,7 @@ local function Ld()
 end
 
 local function keyAt(s)
-	local file = Mod.FILES[s]
-	return file and Ld().keyOf(file) or nil
+	return Mod.TABS[s] and Ld().HALOS[s] or nil
 end
 
 local function spotOf(s)
@@ -42,7 +40,7 @@ end
 
 function Mod.text()
 	local out = {}
-	for i = 1, #Mod.FILES do
+	for i = 1, #Mod.TABS do
 		local sp = spotOf(i)
 		local v = sp.v
 		out[#out + 1] = string.format("%s halo: move %s, %s, %s / turn %s, %s, %s / size %s", Mod.TABS[i], fmt(v[1]), fmt(v[2]), fmt(v[3]), fmt(v[4], true), fmt(v[5], true), fmt(v[6], true), tostring(sp.size))
@@ -50,30 +48,15 @@ function Mod.text()
 	return table.concat(out, "\n")
 end
 
-local function showImage()
-	local p = st.preview
-	if not p then
-		return
-	end
-	local file = Mod.FILES[st.cur]
-	st.imgTk = (st.imgTk or 0) + 1
-	local my = st.imgTk
-	task.spawn(function()
-		local id = Ld().haloImage(file)
-		if st.alive and st.imgTk == my and st.preview == p then
-			p.halo.Image = id or ""
-			p.halo.Visible = id ~= nil
-		end
-	end)
-end
-
 function Mod.paint()
 	if not st.alive then
 		return
 	end
-	if st.preview and st.shownFile ~= Mod.FILES[st.cur] then
-		st.shownFile = Mod.FILES[st.cur]
-		showImage()
+	local p = st.preview
+	if p and st.shown ~= keyAt(st.cur) then
+		st.shown = keyAt(st.cur)
+		Ld().tint(p.halo, st.shown)
+		p.halo.Visible = true
 	end
 	if st.pick then
 		pcall(st.pick.render, true)
@@ -231,7 +214,7 @@ function Mod.play()
 	local LP = ctx.LP
 	local ok = Ld().demo(function()
 		ctx.notify("Welcome " .. tostring(LP and LP.DisplayName or ""), Mod.WELCOME, "ok")
-	end, names, Mod.FILES[st.cur], spotOf(st.cur))
+	end, names, keyAt(st.cur), spotOf(st.cur))
 	if not ok then
 		ctx.notify("Intro", "It's already playing", "info", 2)
 	end

@@ -103,6 +103,48 @@ function Vector2.new(x, y)
 	return setmetatable({ X = x or 0, Y = y or 0 }, Vector2)
 end
 
+local Vector3 = {}
+Vector3.__index = function(v, k)
+	if k == "Magnitude" then
+		return math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
+	elseif k == "Unit" then
+		local m = math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
+		return Vector3.new(v.X / m, v.Y / m, v.Z / m)
+	end
+	return rawget(Vector3, k)
+end
+
+function Vector3.new(x, y, z)
+	return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, Vector3)
+end
+
+function Vector3.__add(a, b)
+	return Vector3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+end
+
+function Vector3.__sub(a, b)
+	return Vector3.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z)
+end
+
+function Vector3.__unm(a)
+	return Vector3.new(-a.X, -a.Y, -a.Z)
+end
+
+function Vector3.__mul(a, b)
+	if type(a) == "number" then
+		a, b = b, a
+	end
+	return Vector3.new(a.X * b, a.Y * b, a.Z * b)
+end
+
+function Vector3.Dot(a, b)
+	return a.X * b.X + a.Y * b.Y + a.Z * b.Z
+end
+
+function Vector3.Cross(a, b)
+	return Vector3.new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X)
+end
+
 local Color3 = {}
 Color3.__index = Color3
 Color3.__eq = function(a, b)
@@ -151,6 +193,8 @@ function Mock.install(opts)
 		end,
 	}
 	_G.Instance = Instance
+	_G.Vector3 = Vector3
+	_G.CFrame = loadmodule("Testing/mocks/cframe_math.lua").make(Vector3)
 
 	local S = { animations = opts.animations ~= false, animSpeed = 1, barPos = "top" }
 	local T = { pillBg = "pillBg", stroke = "stroke", dim = "dim", sub = "sub", text = "text", card = "card" }
