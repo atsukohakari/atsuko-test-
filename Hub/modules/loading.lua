@@ -1,7 +1,10 @@
 local Mod = {}
 
 Mod.HALOS = { "halo" }
-Mod.OLD = { halo = "cyan" }
+Mod.DIR = "Hub/halos/"
+Mod.PIC = "halo.png"
+Mod.SHEET = { file = "halo_spin.png", cols = 8, frames = 64, cell = 80 }
+Mod.CROP = 0.6
 Mod.TINT = { halo = Color3.fromRGB(189, 255, 230) }
 Mod.SHAPE = {
 	{ 1.584, 1.312, -0.087, 6.833, 6.822, 0.862 },
@@ -31,17 +34,16 @@ Mod.HALO_Y = -2
 Mod.GUESS = 30
 Mod.QUIET = 25
 Mod.HOLD = 0.75
-Mod.DEMO = 2.4
 Mod.MOVE = 0.55
 Mod.ORDER = 1001
 Mod.UNIT = 10
-Mod.SPOT_FILE = "intro.json"
 Mod.TITLE = "Loading.. Please wait!"
 Mod.DONE = "Loaded!"
 
 local ctx
 local st = { alive = false }
 local rigs = setmetatable({}, { __mode = "k" })
+local ids = {}
 local mus = { alive = false }
 
 local function tween(o, t, goal, style, dir)
@@ -199,74 +201,49 @@ local function unwrapNet()
 	st.netOrig = nil
 end
 
-function Mod.spotFile()
-	return localDir() .. "/" .. Mod.SPOT_FILE
+local function isImage(data)
+	return type(data) == "string" and #data > 16 and string.sub(data, 1, 8) == "\137PNG\r\n\26\n"
+end
+
+local function haloAsset(file)
+	local FS, X, Core = ctx.FS, ctx.X, ctx.Core
+	if not (ctx.HAS_FS and FS and X and X.getcustomasset) then
+		return nil
+	end
+	local path
+	local origin = ctx.Origin
+	if origin and origin.root then
+		path = origin.root .. "/" .. Mod.DIR .. file
+		if not isImage(FS.read(path)) then
+			return nil
+		end
+	else
+		path = localDir() .. "/cache/halo_" .. file
+		if not isImage(FS.read(path)) then
+			local ok, data = pcall(Core.fileSource, Mod.DIR .. file)
+			if not ok or not isImage(data) then
+				return nil
+			end
+			FS.write(path, data)
+		end
+	end
+	local ok, id = pcall(X.getcustomasset, path)
+	if ok and type(id) == "string" and id ~= "" then
+		return id
+	end
+	return nil
+end
+
+function Mod.haloImage(file)
+	if ids[file] == nil then
+		ids[file] = haloAsset(file) or false
+	end
+	return ids[file] or nil
 end
 
 function Mod.defaultSpot()
 	local d = Mod.DEFAULT
 	return { v = { d[1], d[2], d[3], d[4], d[5], d[6] }, size = Mod.HALO }
-end
-
-function Mod.cleanSpot(raw)
-	local out = Mod.defaultSpot()
-	if type(raw) ~= "table" then
-		return out
-	end
-	if type(raw.v) == "table" then
-		for k = 1, 6 do
-			local n = tonumber(raw.v[k])
-			if n and n == n and math.abs(n) < 1e4 then
-				out.v[k] = n
-			end
-		end
-	end
-	local size = tonumber(raw.size)
-	if size and size >= 8 and size <= 200 then
-		out.size = size
-	end
-	return out
-end
-
-local function readRaw()
-	if ctx.HAS_FS and ctx.FS and ctx.jsonDecode then
-		local ok, text = pcall(ctx.FS.read, Mod.spotFile())
-		if ok and type(text) == "string" then
-			local ok2, d = pcall(ctx.jsonDecode, text)
-			if ok2 and type(d) == "table" then
-				return d
-			end
-		end
-	end
-	return {}
-end
-
-function Mod.readSpots()
-	local data = readRaw()
-	local out = {}
-	for _, name in ipairs(Mod.HALOS) do
-		out[name] = Mod.cleanSpot(data[name] or data[Mod.OLD[name] or ""])
-	end
-	return out
-end
-
-function Mod.writeSpots(spots)
-	if not (ctx.HAS_FS and ctx.FS and ctx.jsonEncode) then
-		return false, "Your executor can't save files"
-	end
-	local data = readRaw()
-	for k, v in pairs(spots) do
-		data[k] = v
-	end
-	local ok, text = pcall(ctx.jsonEncode, data)
-	if not ok or type(text) ~= "string" then
-		return false, "Couldn't save it"
-	end
-	local ok2, err = pcall(ctx.FS.write, Mod.spotFile(), text)
-	if not ok2 then
-		return false, tostring(err)
-	end
-	return true
 end
 
 function Mod.bars(s)
@@ -296,11 +273,13 @@ local function setZ(halo, z)
 	for _, l in ipairs(rig and rig.layers or {}) do
 		l.vp.ZIndex = z
 	end
+	if rig and rig.pic then
+		rig.pic.ZIndex = z
+	end
 end
 
 function Mod.makeHalo(parent)
-	local UI = ctx.UI
-	local box = UI.new("Frame", {
+	local box = ctx.UI.new("Frame", {
 		Name = "Halo",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -309,7 +288,13 @@ function Mod.makeHalo(parent)
 		Visible = false,
 		ZIndex = 3,
 	}, parent)
-	local rig = { layers = {}, parts = {} }
+	rigs[box] = { layers = {}, parts = {} }
+	return box
+end
+
+local function build3d(box)
+	local UI = ctx.UI
+	local rig = rigs[box]
 	for i, j in ipairs(Mod.SAMPLES) do
 		local vp = UI.new("ViewportFrame", {
 			Name = "Layer" .. i,
@@ -320,7 +305,7 @@ function Mod.makeHalo(parent)
 			Ambient = Color3.fromRGB(235, 235, 235),
 			LightColor = Color3.new(1, 1, 1),
 			LightDirection = Vector3.new(0, 0, -1),
-			ZIndex = 3,
+			ZIndex = box.ZIndex,
 		}, box)
 		local cam = UI.new("Camera", { FieldOfView = Mod.FOV, CFrame = CFrame.new(0, 0, Mod.camDist()) }, vp)
 		vp.CurrentCamera = cam
@@ -342,8 +327,51 @@ function Mod.makeHalo(parent)
 			end
 		end
 	end
-	rigs[box] = rig
-	return box
+end
+
+function Mod.dress(halo, file, sheet)
+	local rig = rigs[halo]
+	if not rig or rig.kind then
+		return rig and rig.kind
+	end
+	local id = file and Mod.haloImage(file)
+	if rigs[halo] ~= rig or rig.kind then
+		return rig.kind
+	end
+	if id then
+		rig.pic = ctx.UI.new("ImageLabel", {
+			Name = "Pic",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(Mod.CROP, Mod.CROP),
+			Image = id,
+			ImageTransparency = 1,
+			ZIndex = halo.ZIndex,
+		}, halo)
+		if sheet then
+			rig.sheet = sheet
+			rig.pic.ImageRectSize = Vector2.new(sheet.cell, sheet.cell)
+			rig.pic.ImageRectOffset = Vector2.new(0, 0)
+		end
+		rig.kind = "pic"
+	else
+		build3d(halo)
+		rig.kind = "3d"
+	end
+	rig.key, rig.aim = nil, nil
+	return rig.kind
+end
+
+function Mod.frame(halo, angle)
+	local rig = rigs[halo]
+	local sh = rig and rig.sheet
+	if not (rig and rig.pic and sh) then
+		return nil
+	end
+	local f = math.floor((angle % 360) / 360 * sh.frames + 0.5) % sh.frames
+	rig.pic.ImageRectOffset = Vector2.new((f % sh.cols) * sh.cell, math.floor(f / sh.cols) * sh.cell)
+	return f
 end
 
 function Mod.rigOf(halo)
@@ -359,12 +387,18 @@ end
 
 function Mod.fade(halo, t, on)
 	local rig = rigs[halo]
-	local goal = on and Mod.LAYER or 1
+	local list = {}
 	for _, l in ipairs(rig and rig.layers or {}) do
+		list[#list + 1] = { l.vp, on and Mod.LAYER or 1 }
+	end
+	if rig and rig.pic then
+		list[#list + 1] = { rig.pic, on and 0 or 1 }
+	end
+	for _, o in ipairs(list) do
 		if t and t > 0 then
-			tween(l.vp, t, { ImageTransparency = goal })
+			tween(o[1], t, { ImageTransparency = o[2] })
 		else
-			l.vp.ImageTransparency = goal
+			o[1].ImageTransparency = o[2]
 		end
 	end
 end
@@ -381,6 +415,14 @@ function Mod.aim(halo, bob)
 	if not rig then
 		return
 	end
+	bob = bob or 0
+	if rig.pic then
+		rig.pic.Position = UDim2.new(0.5, 0, 0.5, bob)
+		return
+	end
+	if #rig.layers == 0 then
+		return
+	end
 	local px = 0
 	pcall(function()
 		px = halo.AbsoluteSize.Y
@@ -391,7 +433,6 @@ function Mod.aim(halo, bob)
 	if px <= 0 then
 		return
 	end
-	bob = bob or 0
 	local key = math.floor(px * 100 + 0.5) .. ":" .. math.floor(bob * 1000 + 0.5)
 	if rig.aim == key then
 		return
@@ -422,6 +463,11 @@ end
 
 function Mod.showHalo()
 	if not st.alive or st.done or not st.halo then
+		return
+	end
+	local halo = st.halo
+	Mod.dress(halo, Mod.PIC)
+	if not st.alive or st.done or st.halo ~= halo then
 		return
 	end
 	Mod.tint(st.halo, st.haloName)
@@ -581,27 +627,6 @@ local function build()
 	end
 end
 
-function Mod.still(p, pct, item)
-	p.pop.Scale = 1
-	p.island.Size = UDim2.fromOffset(Mod.W, Mod.H)
-	p.card.BackgroundTransparency = 0
-	p.corner.CornerRadius = UDim.new(0, Mod.ROUND)
-	for _, o in ipairs({ p.title, p.sub, p.pct }) do
-		o.TextTransparency = 0
-	end
-	p.bar.BackgroundTransparency = 0
-	p.fill.BackgroundTransparency = 0
-	p.fill.Size = UDim2.fromScale(pct, 1)
-	p.pct.Text = math.floor(pct * 100 + 0.5) .. "%"
-	p.sub.Text = "Downloading " .. tostring(item)
-	p.track.Transparency = 0.85
-	p.arc.Transparency = 0
-	p.halo.Visible = true
-	Mod.fade(p.halo, 0, true)
-	p.haloPop.Scale = 1
-	return p
-end
-
 local function content(t, on)
 	local v = on and 0 or 1
 	tween(st.title, t, { TextTransparency = v })
@@ -704,7 +729,7 @@ function Mod.finish(cb)
 	end
 	st.done = true
 	unwrapNet()
-	if not st.demo and ctx.HAS_FS and ctx.FS and st.n >= 5 then
+	if ctx.HAS_FS and ctx.FS and st.n >= 5 then
 		pcall(ctx.FS.write, countFile(), tostring(st.n))
 	end
 	st.shown = 1
@@ -735,7 +760,7 @@ function Mod.parts()
 end
 
 function Mod.state()
-	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloName, spot = st.spot, demo = st.demo == true, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
+	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloName, spot = st.spot, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
 end
 
 local function runService()
@@ -748,11 +773,12 @@ local function runService()
 	return RS
 end
 
-local function start(c, demo)
+local function start(c)
 	if st.alive then
 		Mod.destroy()
 	end
 	ctx = c
+	ids = {}
 	local saved
 	if c.HAS_FS and c.FS then
 		local ok, text = pcall(c.FS.read, countFile())
@@ -767,21 +793,18 @@ local function start(c, demo)
 		idle = 0,
 		t = 0,
 		haloName = Mod.pickHalo(),
-		demo = demo == true,
+		spot = Mod.defaultSpot(),
 	}
-	st.spot = Mod.readSpots()[st.haloName]
 	build()
 	fit()
 	local HUB = c.HUB
-	if not demo and HUB and HUB.gui then
+	if HUB and HUB.gui then
 		local ok = pcall(function()
 			HUB.gui.Enabled = false
 		end)
 		st.hid = ok
 	end
-	if not demo then
-		wrapNet()
-	end
+	wrapNet()
 	place(st.gui)
 	local RS = runService()
 	if RS and RS.Heartbeat then
@@ -791,38 +814,8 @@ local function start(c, demo)
 end
 
 function Mod.init(c)
-	start(c, false)
+	start(c)
 	return Mod
-end
-
-function Mod.demo(cb, names, halo, spot)
-	if not ctx or st.alive then
-		return false
-	end
-	names = type(names) == "table" and names or {}
-	start(ctx, true)
-	if halo and table.find(Mod.HALOS, halo) then
-		st.haloName = halo
-		st.spot = Mod.readSpots()[halo]
-	end
-	if type(spot) == "table" then
-		st.spot = Mod.cleanSpot(spot)
-	end
-	st.total = math.max(#names, 1)
-	local gap = Mod.DEMO / math.max(#names, 1)
-	task.spawn(function()
-		task.wait(0.9)
-		for _, name in ipairs(names) do
-			if not st.alive or st.done then
-				return
-			end
-			Mod.saw(name)
-			task.wait(gap)
-		end
-		task.wait(0.3)
-		Mod.finish(cb)
-	end)
-	return true
 end
 
 function Mod.destroy()
@@ -872,20 +865,31 @@ function Mod.musicStep(dt)
 			end)
 		end
 		local size = Mod.SPIN.size * Mod.ROOM
-		mus.art = art
-		mus.halo = Mod.makeHalo(art)
-		mus.halo.Position = UDim2.fromScale(0.5, 0)
-		mus.halo.Size = UDim2.fromOffset(size, size)
-		Mod.fade(mus.halo, 0, true)
-		setZ(mus.halo, (tonumber(art.ZIndex) or 1) + 1)
-		Mod.tint(mus.halo, Mod.HALOS[1])
+		local halo = Mod.makeHalo(art)
+		mus.art, mus.halo, mus.ready = art, halo, false
+		halo.Position = UDim2.fromScale(0.5, 0)
+		halo.Size = UDim2.fromOffset(size, size)
+		setZ(halo, (tonumber(art.ZIndex) or 1) + 1)
+		task.spawn(function()
+			Mod.dress(halo, Mod.SHEET.file, Mod.SHEET)
+			if mus.halo == halo then
+				Mod.tint(halo, Mod.HALOS[1])
+				Mod.fade(halo, 0, true)
+				mus.ready = true
+			end
+		end)
 	end
-	mus.halo.Visible = true
+	mus.halo.Visible = mus.ready == true
 	local want = s.playing and Mod.SPIN.speed or 0
 	mus.speed = mus.speed + (want - mus.speed) * math.min(1, dt * 3)
 	mus.angle = (mus.angle + mus.speed * dt) % 360
-	Mod.turnRig(mus.halo, CFrame.Angles(math.rad(Mod.SPIN.tilt), 0, 0) * CFrame.Angles(0, 0, math.rad(mus.angle)))
-	Mod.aim(mus.halo, 0)
+	if not mus.ready then
+		return
+	end
+	if Mod.frame(mus.halo, mus.angle) == nil then
+		Mod.turnRig(mus.halo, CFrame.Angles(math.rad(Mod.SPIN.tilt), 0, 0) * CFrame.Angles(0, 0, math.rad(mus.angle)))
+		Mod.aim(mus.halo, 0)
+	end
 end
 
 function Mod.stopMusic()

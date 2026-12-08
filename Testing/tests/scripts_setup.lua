@@ -114,7 +114,7 @@ do
 	hub.Panel.setTab(page, 2)
 	env.run(1)
 	T.eq(page.tab, 5, "the Limb tab doesn't open")
-	T.ok(#texts(hub.Gui, "Currently disabled for now, trying to add new methods..") >= 1, "it says why instead")
+	T.ok(#texts(hub.Gui, "Limb only works in Just A Baseplate") >= 1, "it says why instead")
 	hub.Panel.setTab(page, 5)
 	env.run(1)
 	rowOf(texts(page.views[5], "Hat tab")[1]).Activated:Fire()

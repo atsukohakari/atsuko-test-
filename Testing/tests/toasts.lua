@@ -6,7 +6,7 @@ local S, L = hub.S, hub.L
 local Toast, Pill, Dock, Shell = core.ctx.Toast, core.ctx.Pill, core.ctx.Dock, core.ctx.Shell
 env.run(6)
 
-T.section("toasts: the island is the default, classic still works")
+T.section("toasts: the island is the default, corner pop-ups are the backup")
 T.eq(S.notifyStyle, "island", "notifications go to the island by default")
 T.ok(core.IslandNotify ~= nil, "the island notifications loaded")
 do
@@ -23,7 +23,8 @@ do
 	S.notifications = true
 	env.run(5)
 end
-S.notifyStyle = "classic"
+local islandMod = core.IslandNotify
+core.IslandNotify, core.islandNotifyFailed = nil, true
 
 local function ud(u)
 	return string.format("%g,%g,%g,%g", u.X.Scale, u.X.Offset, u.Y.Scale, u.Y.Offset)
@@ -205,6 +206,7 @@ S.toastTime = 99
 T.eq(Toast.time(), 8, "the time is kept between 1.5 and 8 seconds")
 S.toastTime = 3.2
 
+core.IslandNotify, core.islandNotifyFailed = islandMod, nil
 T.section("toasts: the settings cards")
 hub.Panel.show("settings")
 env.run(1)
@@ -222,34 +224,31 @@ for _, d in ipairs(hub.Root:GetDescendants()) do
 		cards[tostring(title)] = d
 	end
 end
-local where = cards["Where they show up"]
-T.ok(where ~= nil, "Settings > General has where they show up")
-T.eq(where and where.Visible, S.notifications ~= false and S.notifyStyle == "classic", "it only shows for classic notifications")
-local names = {}
-local grid = where and where:FindFirstChild("Spots")
-for _, c in ipairs(grid and grid:GetChildren() or {}) do
-	if c:IsA("TextButton") then
-		names[#names + 1] = c.Name
+T.eq(cards["Where they show up"], nil, "no corner spot picker, they live in the island")
+local classic = false
+for _, d in ipairs(hub.Pages.settings.views[1]:GetDescendants()) do
+	local ok, text = pcall(function()
+		return d.Text
+	end)
+	if ok and text == "Classic" then
+		classic = true
 	end
 end
-table.sort(names)
-T.same(names, { "bottom", "bottomleft", "bottomright", "top", "topleft", "topright" }, "with six spots to tap")
-local label = grid and grid:FindFirstChild("bottomleft") and grid:FindFirstChild("bottomleft"):FindFirstChild("Label")
-T.eq(label and label.Text, "Bottom left")
-S.toastPos = "top"
-grid:FindFirstChild("bottomleft").Activated:Fire()
-env.run(1.5)
-T.eq(S.toastPos, "bottomleft", "tapping a spot moves them there")
-T.ok(string.find(env.files["Atsuko Hub/settings.json"] or "", "bottomleft", 1, true) ~= nil, "and it is saved")
-local bx, by = box()
-T.eq(bx, 8, "the box moved to the bottom left")
-local said = false
-for _, tt in ipairs(Toast.list) do
-	if tt.key == "Notifications\0They show up here now" then
-		said = true
+T.eq(classic, false, "Classic is gone from the choices")
+S.notifyStyle = "classic"
+core.normalizeSettings()
+T.eq(S.notifyStyle, "island", "a saved Classic goes to the island")
+local loadToggle = false
+for _, d in ipairs(hub.Pages.settings.views[1]:GetDescendants()) do
+	local ok, text = pcall(function()
+		return d.Text
+	end)
+	if ok and text == "Show the loading screen" then
+		loadToggle = true
 	end
 end
-T.ok(said, "a notification shows where they are now")
+T.ok(loadToggle, "and the loading screen can be turned off")
+T.eq(S.loadScreen, true, "it is on by default")
 local bar = cards["Top bar and dynamic island spot"]
 T.ok(bar ~= nil, "the top bar and dynamic island get the same six spots")
 local bnames = {}

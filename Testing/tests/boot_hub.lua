@@ -30,8 +30,11 @@ end
 T.section("boot: a desktop executor with every function")
 local desk = boot({})
 check("desktop", desk)
-T.eq(desk.core.Loading, nil, "the loading screen is only for Atsuko for now")
-T.eq(desk.core.Intro, nil, "and so is the Intro tab")
+T.ok(desk.core.Loading ~= nil, "everyone gets the loading screen")
+T.eq(desk.core.Loading.state().alive, false, "and it is gone once the hub is up")
+T.eq(desk.hub.Gui.Enabled, true)
+T.eq(desk.core.Loading.musicState().alive, false, "the music halo is only for Atsuko for now")
+T.eq(desk.core.Intro, nil, "the Intro tab is gone")
 T.eq(desk.hub.Pages.settings.tabs[6], nil)
 
 T.section("boot: a phone")

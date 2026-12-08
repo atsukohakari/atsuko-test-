@@ -695,6 +695,7 @@ local DEFAULTS = {
 	musicBar = true,
 	font = "Gotham",
 	openOnLoad = true,
+	loadScreen = true,
 	homeDensity = "comfortable",
 	homeCollapsed = {},
 	chatOn = true,
@@ -941,7 +942,7 @@ function Core.normalizeSettings()
 	S.opacity = math.clamp(tonumber(S.opacity) or 0, 0, 0.6)
 	S.animSpeed = math.clamp(tonumber(S.animSpeed) or 1, 0.5, 2)
 	S.toastTime = math.clamp(tonumber(S.toastTime) or 3.2, 1.5, 8)
-	if S.notifyStyle ~= "island" and S.notifyStyle ~= "classic" then S.notifyStyle = "island" end
+	S.notifyStyle = "island"
 	S.fpsCap = math.clamp(math.floor(tonumber(S.fpsCap) or 0), 0, 360)
 	S.rainbowBgPeriod = math.clamp(math.floor(tonumber(S.rainbowBgPeriod) or 90), 30, 120)
 	if not Core.spotOf(Core.TOAST_SPOTS, S.toastPos) then S.toastPos = "top" end
@@ -10560,7 +10561,7 @@ Core.provide({
 	reanimated = function() return Core.reanimated ~= nil and Core.reanimated() == true end,
 	reanimHats = function() return Core.reanimHats ~= nil and Core.reanimHats() or {} end,
 })
-if LP.UserId == Core.OWNER_ID then Core.Loading = Core.loadModule("loading") end
+if S.loadScreen ~= false and not Core.Boot.safe then Core.Loading = Core.loadModule("loading") end
 function Core.alignment()
 	local mod = Core.loadModule("alignment")
 	return mod and mod.service or nil
@@ -19902,6 +19903,10 @@ do
 		S.openOnLoad = x
 		saveSettings()
 	end))
+	reg(Ctl.toggle(v, 12, "Show the loading screen", "Shows the next time the hub loads", function() return S.loadScreen end, function(x)
+		S.loadScreen = x
+		saveSettings()
+	end))
 
 	section(v, "Top bar", 13)
 	reg(Ctl.toggle(v, 14, "Show the FPS and ping bar", "Tap it to open or hide the hub", function() return S.statsBar end, function(x)
@@ -19927,20 +19932,13 @@ do
 	end))
 
 	section(v, "Notifications", 18)
-	local where
-	reg(Ctl.choice(v, 19, "Notifications", { { "island", "Island" }, { "classic", "Classic" }, { "off", "Off" } }, function()
-		if not S.notifications then return "off" end
-		return S.notifyStyle
+	reg(Ctl.choice(v, 19, "Notifications", { { "island", "Island" }, { "off", "Off" } }, function()
+		return S.notifications and "island" or "off"
 	end, function(x)
-		if x == "off" then
-			S.notifications = false
-		else
-			S.notifications = true
-			S.notifyStyle = x
-		end
+		S.notifications = x ~= "off"
+		S.notifyStyle = "island"
 		saveSettings()
-		if where then where.render(false) end
-		if x ~= "off" then notify("Notifications", x == "island" and "They show up in the island now" or "They show up in the corner now", "info") end
+		if x ~= "off" then notify("Notifications", "They show up in the island now", "info") end
 	end))
 	Ctl.action(v, 22, "Recent notifications", "bell", false, function()
 		if not (Core.IslandNotify and Core.IslandNotify.openHistory()) then
@@ -19954,19 +19952,6 @@ do
 			notify("Like this", "Stays for " .. x .. " seconds", "info")
 		end
 	end, function(x) return x .. "s" end, true))
-	where = reg(Ctl.spot(v, 21, "Where they show up", Core.TOAST_SPOTS, function() return S.toastPos end, function(x)
-		S.toastPos = x
-		saveSettings()
-		Toast.moveTo(function()
-			notify("Notifications", "They show up here now", "info")
-		end)
-	end))
-	local drawWhere = where.render
-	where.render = function(anim)
-		where.row.Visible = S.notifications and S.notifyStyle == "classic"
-		drawWhere(anim)
-	end
-	where.render(false)
 
 	section(v, "Sounds", 23)
 	do
@@ -24091,7 +24076,7 @@ do
 	local mod, err = Core.loadModule("dynbar", nil, barCtx)
 	if mod then
 		Core.DynBar = mod
-		if Core.Loading then Core.Loading.music(mod) end
+		if Core.Loading and LP.UserId == Core.OWNER_ID then Core.Loading.music(mod) end
 		Pill.setArt(nil)
 		Bus.on("aiko", Core.refreshBar)
 		Core.refreshBar()
@@ -24100,7 +24085,6 @@ do
 	end
 	local stk, serr = Core.loadModule("sticker", nil, setmetatable({ reg = reg, view = Settings.views[1], order = 39 }, { __index = Core.ctx }))
 	if stk then Core.Sticker = stk else Log.add("error", "Hub", "sticker: " .. tostring(serr)) end
-if LP.UserId == Core.OWNER_ID and Core.Loading then Core.Intro = Core.loadModule("intro", nil, setmetatable({ page = Settings }, { __index = Core.ctx })) end
 end
 
 function Core.placeIsland()
