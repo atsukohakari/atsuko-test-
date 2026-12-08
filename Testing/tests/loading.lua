@@ -208,71 +208,6 @@ Ld.placeHalo(h, nil, 0)
 T.eq(h.Position.X.Offset, Ld.HALO_X + Ld.DEFAULT[1] * Ld.UNIT, "no spot is your default spot")
 near(h.Size.X.Offset, Ld.HALO * (1 + Ld.DEFAULT[3] * 0.1) * Ld.ROOM)
 
-T.section("loading: the halo spins on the music island")
-env, Ld, ctx = boot()
-Ld.finish()
-env.advance(2)
-local art = Instance.new("ImageLabel")
-art.Parent = Instance.new("Frame")
-art.ZIndex = 5
-local bs = { mode = "music", playing = true, parts = { art = art } }
-T.eq(Ld.music({ state = function()
-	return bs
-end }), true)
-Ld.musicStep(0.1)
-local mh = Ld.musicState().halo
-local mrig = Ld.rigOf(mh)
-T.eq(mrig.kind, "pic", "smooth frames of the spinning halo")
-T.eq(mrig.pic.Image, "asset://Atsuko Hub/cache/halo_halo_spin.png")
-T.eq(mrig.pic.ImageRectSize.X, Ld.SHEET.cell)
-T.eq(mh.Parent, art, "on the song cover")
-T.eq(mh.Visible, true)
-T.eq(mrig.pic.ImageTransparency, 0)
-T.eq(mh.ZIndex, 6, "above the cover")
-T.eq(mrig.pic.ZIndex, 6)
-T.eq(mh.Size.X.Offset, Ld.SPIN.size * Ld.ROOM, "small enough for the island")
-for _ = 1, 60 do
-	Ld.musicStep(1 / 30)
-end
-local spun = Ld.musicState().angle
-T.ok(spun > 10, "it spins while music plays " .. spun)
-local f = Ld.frame(mh, spun)
-local roff = mrig.pic.ImageRectOffset
-T.eq(roff.X, (f % 8) * Ld.SHEET.cell, "showing the frame for that angle")
-T.eq(roff.Y, math.floor(f / 8) * Ld.SHEET.cell)
-T.ok(f > 0, "past the first frame")
-T.eq(Ld.frame(mh, 360), 0, "and it loops")
-bs.playing = false
-for _ = 1, 90 do
-	Ld.musicStep(1 / 30)
-end
-local paused = Ld.musicState().angle
-Ld.musicStep(1 / 30)
-T.ok(math.abs(Ld.musicState().angle - paused) < 0.5, "and slows to a stop when paused")
-T.eq(mh.Visible, true, "still there while paused")
-bs.mode = "script"
-Ld.musicStep(1 / 30)
-T.eq(mh.Visible, false, "it hides when the island shows something else")
-Ld.stopMusic()
-T.eq(Ld.musicState().alive, false)
-T.eq(mh.Destroyed, true, "and goes away when stopped")
-env, Ld, ctx = boot({ noPictures = true })
-Ld.finish()
-env.advance(2)
-bs = { mode = "music", playing = true, parts = { art = art } }
-Ld.music({ state = function()
-	return bs
-end })
-for _ = 1, 10 do
-	Ld.musicStep(1 / 30)
-end
-mh = Ld.musicState().halo
-mrig = Ld.rigOf(mh)
-T.eq(mrig.kind, "3d", "without pictures it spins the 3D halo")
-T.eq(mh.Visible, true)
-T.ok(math.abs(mrig.parts[1].part.CFrame.LookVector.Y + math.sin(math.rad(65))) < 1e-6, "tipped back like a halo")
-Ld.stopMusic()
-
 T.section("loading: the real hub boots with it for Atsuko")
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local henv = Runner.boot({ seconds = 6, before = function(e)
@@ -283,7 +218,6 @@ T.eq(#henv.errors, 0, "with no errors")
 T.eq(henv.hub.Gui.Enabled, true, "the hub is showing after")
 T.eq(henv.core.Loading.state().alive, false, "and the loader is gone")
 T.eq(henv.core.Intro, nil, "the Intro tab is gone")
-T.eq(henv.core.Loading.musicState().alive, true, "the music halo is ready")
 local off = Runner.boot({ seconds = 6, files = { ["Atsuko Hub/settings.json"] = '{"loadScreen":false}' } })
 T.eq(off.core.Loading, nil, "turning it off in Settings skips it")
 T.eq(#off.errors, 0)

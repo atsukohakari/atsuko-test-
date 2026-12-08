@@ -3,7 +3,6 @@ local Mod = {}
 Mod.HALOS = { "halo" }
 Mod.DIR = "Hub/halos/"
 Mod.PIC = "halo.png"
-Mod.SHEET = { file = "halo_spin.png", cols = 8, frames = 64, cell = 80 }
 Mod.CROP = 0.6
 Mod.TINT = { halo = Color3.fromRGB(189, 255, 230) }
 Mod.SHAPE = {
@@ -18,7 +17,6 @@ Mod.SPAN = 10
 Mod.FILL = 0.84
 Mod.ROOM = 2
 Mod.FOV = 20
-Mod.SPIN = { size = 22, tilt = -65, speed = 120 }
 Mod.DEFAULT = { -2.25, -1.25, 1.25, 45, 30, 0 }
 Mod.SAMPLES = { { -0.25, -0.25 }, { 0.25, 0.25 }, { 0.25, -0.25 }, { -0.25, 0.25 } }
 Mod.LAYER = 0.4
@@ -44,7 +42,6 @@ local ctx
 local st = { alive = false }
 local rigs = setmetatable({}, { __mode = "k" })
 local ids = {}
-local mus = { alive = false }
 
 local function tween(o, t, goal, style, dir)
 	if not o then
@@ -842,85 +839,6 @@ function Mod.destroy()
 			st.gui:Destroy()
 		end)
 	end
-end
-
-function Mod.musicStep(dt)
-	if not mus.alive then
-		return
-	end
-	dt = tonumber(dt) or 0
-	local ok, s = pcall(mus.bar.state)
-	local art = ok and type(s) == "table" and type(s.parts) == "table" and s.parts.art
-	if not (art and s.mode == "music" and art.Parent ~= nil) then
-		if mus.halo then
-			mus.halo.Visible = false
-		end
-		mus.speed = 0
-		return
-	end
-	if mus.art ~= art then
-		if mus.halo then
-			pcall(function()
-				mus.halo:Destroy()
-			end)
-		end
-		local size = Mod.SPIN.size * Mod.ROOM
-		local halo = Mod.makeHalo(art)
-		mus.art, mus.halo, mus.ready = art, halo, false
-		halo.Position = UDim2.fromScale(0.5, 0)
-		halo.Size = UDim2.fromOffset(size, size)
-		setZ(halo, (tonumber(art.ZIndex) or 1) + 1)
-		task.spawn(function()
-			Mod.dress(halo, Mod.SHEET.file, Mod.SHEET)
-			if mus.halo == halo then
-				Mod.tint(halo, Mod.HALOS[1])
-				Mod.fade(halo, 0, true)
-				mus.ready = true
-			end
-		end)
-	end
-	mus.halo.Visible = mus.ready == true
-	local want = s.playing and Mod.SPIN.speed or 0
-	mus.speed = mus.speed + (want - mus.speed) * math.min(1, dt * 3)
-	mus.angle = (mus.angle + mus.speed * dt) % 360
-	if not mus.ready then
-		return
-	end
-	if Mod.frame(mus.halo, mus.angle) == nil then
-		Mod.turnRig(mus.halo, CFrame.Angles(math.rad(Mod.SPIN.tilt), 0, 0) * CFrame.Angles(0, 0, math.rad(mus.angle)))
-		Mod.aim(mus.halo, 0)
-	end
-end
-
-function Mod.stopMusic()
-	if mus.conn then
-		pcall(function()
-			mus.conn:Disconnect()
-		end)
-	end
-	if mus.halo then
-		pcall(function()
-			mus.halo:Destroy()
-		end)
-	end
-	mus = { alive = false }
-end
-
-function Mod.music(bar)
-	Mod.stopMusic()
-	if not (ctx and type(bar) == "table" and type(bar.state) == "function") then
-		return false
-	end
-	mus = { alive = true, bar = bar, angle = 0, speed = 0 }
-	local RS = runService()
-	if RS and RS.Heartbeat then
-		mus.conn = RS.Heartbeat:Connect(Mod.musicStep)
-	end
-	return true
-end
-
-function Mod.musicState()
-	return { alive = mus.alive, halo = mus.halo, angle = mus.angle, speed = mus.speed }
 end
 
 return Mod
