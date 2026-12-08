@@ -656,6 +656,21 @@ end
 
 Core.SETTINGS_FILE = LOCAL_DIR .. "/settings.json"
 Core.LOCAL_DIR = LOCAL_DIR
+Core.OWNER_FILE = LOCAL_DIR .. "/owner.key"
+function Core.ownerKeyRaw()
+	local raw = FS.read(Core.OWNER_FILE)
+	if (not raw or raw == "") and type(GENV.__AtsukoOwnerKey) == "string" then raw = GENV.__AtsukoOwnerKey end
+	return raw or ""
+end
+function Core.ownerKeyHex(raw)
+	raw = tostring(raw ~= nil and raw or Core.ownerKeyRaw())
+	local hex = string.match(raw, "atsuko%-owner%-key:v1:(%x+)") or string.match(raw, "^%s*(%x+)%s*$")
+	if hex and #hex >= 200 then return hex end
+	return nil
+end
+function Core.ownerKeyPresent()
+	return Core.ownerKeyHex() ~= nil
+end
 local DEFAULTS = {
 	accent = "Lavender",
 	accentHex = "#c8a8ff",
@@ -4704,7 +4719,7 @@ function Repo.set(list)
 	local mod = Repo.manifestModule()
 	if mod then mod.apply(list, Repo.manifest) end
 	for i = #list, 1, -1 do
-		if list[i].owner and LP.UserId ~= Core.OWNER_ID then table.remove(list, i) end
+		if list[i].owner and not Core.ownerKeyPresent() then table.remove(list, i) end
 	end
 	Core.sortEntries(list)
 	local parts = table.create(#list)
@@ -24655,7 +24670,6 @@ local Sec = (function()
 	return Sec
 end)()
 Core.OWNER_KEY = Sec.key("bea14880a4e1911d0b2a998d2f960c6dd6f901c08bda4ee48e9b6250e3604839cc86a1aed8b4a3ce40c1125a9e609ee32a03f6369f224f861fabab9daa7ce94295bb74dec2d7a1af8b5050abf4bd2e5143d439e6b206dd82db7a7b8aa6f2d9a160c9fd229c77929598200a011219448bfc0374c87943afd780646c3c496e29d3", 10152357, "b873f7a6dd76fa890b989bcfac81a22520e8ff094d6e0167f73a15ffac68ac902fd90e56af910f15883aa471e25ab3e779f1bc54eca32807f93bbf7517182a266265ed18acac549d2e9d649c1990b397f358e82cb98ab696e9159cb202f20e7ae343d3ffcbe5b327bcd5c5961b657672faff8c7651c406fbad0126e36ba290d1", 43)
-Core.OWNER_FILE = LOCAL_DIR .. "/owner.key"
 local Chat = {
 	msgs = { s = {}, g = {} },
 	seen = {},
@@ -24718,12 +24732,7 @@ function Chat.signText(p)
 end
 
 function Chat.loadKey()
-	if LP.UserId ~= Core.OWNER_ID then
-		Chat.keyState = "none"
-		return
-	end
-	local raw = FS.read(Core.OWNER_FILE) or (type(GENV.__AtsukoOwnerKey) == "string" and GENV.__AtsukoOwnerKey) or ""
-	Chat.useKey(raw)
+	Chat.useKey(Core.ownerKeyRaw())
 end
 
 function Chat.useKey(raw)
@@ -24802,10 +24811,11 @@ function Chat.valid(p, ch)
 end
 
 function Chat.isOwner(p)
-	if tonumber(p.u) ~= Core.OWNER_ID or type(p.s) ~= "string" then return false end
+	if type(p) ~= "table" or type(p.s) ~= "string" then return false end
 	local ok, good = pcall(Sec.verify, Chat.signText(p), p.s, Core.OWNER_KEY)
 	return ok and good == true
 end
+Core.verifyOwner = function(p) return Chat.isOwner(p) end
 
 function Chat.flooding(u)
 	local f = Chat.flood[u]
@@ -25082,7 +25092,7 @@ function Chat.send(text)
 	Chat.lastSend = os.clock()
 	local p = Chat.payload("msg", ch, text)
 	local key = tostring(LP.UserId) .. ":" .. p.x
-	local m = { key = key, u = LP.UserId, n = LP.Name, d = LP.DisplayName, t = text, ts = p.ts, owner = Chat.keyHex ~= nil and LP.UserId == Core.OWNER_ID, mine = true, state = "pending", ch = ch, vb = S.verifiedBadge == true }
+	local m = { key = key, u = LP.UserId, n = LP.Name, d = LP.DisplayName, t = text, ts = p.ts, owner = Chat.keyHex ~= nil, mine = true, state = "pending", ch = ch, vb = S.verifiedBadge == true }
 	Chat.pending[key] = m
 	Chat.add(m)
 	task.spawn(function()

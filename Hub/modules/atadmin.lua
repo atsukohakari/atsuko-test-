@@ -219,10 +219,17 @@ function Admin.run(action, arg)
 end
 
 function Admin.relayed(p)
-	if type(p) ~= "table" or p.k ~= Admin.KIND or tonumber(p.u) ~= ctx.Core.OWNER_ID then
+	if type(p) ~= "table" or p.k ~= Admin.KIND then
 		return false
 	end
-	if ctx.LP.UserId == ctx.Core.OWNER_ID then
+	if ctx.Core.verifyOwner then
+		if not ctx.Core.verifyOwner(p) then
+			return false
+		end
+	elseif tonumber(p.u) ~= ctx.Core.OWNER_ID then
+		return false
+	end
+	if ctx.Core.ownerKeyPresent and ctx.Core.ownerKeyPresent() then
 		return false
 	end
 	local action, target, arg = Admin.unpack(p.t)
@@ -344,7 +351,7 @@ function Admin.init(c)
 	ctx = c
 	jail = { on = false, cf = nil, parts = nil, origin = nil }
 	loopkill = false
-	if c.LP.UserId == c.Core.OWNER_ID then
+	if c.Core.ownerKeyPresent and c.Core.ownerKeyPresent() then
 		if c.Core.Dispatch then
 			local cmds = {}
 			for _, d in ipairs(DEFS) do

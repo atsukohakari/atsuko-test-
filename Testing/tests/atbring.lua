@@ -21,7 +21,10 @@ local function player(id, name, pos)
 	return { UserId = id, Name = name, DisplayName = name .. "Display", Character = rig(pos), Chatted = Signal.new() }
 end
 
-local function boot(meId)
+local function boot(meId, hasKey, verify)
+	if hasKey == nil then
+		hasKey = meId == OWNER
+	end
 	local said, sent, registered = {}, {}, {}
 	local owner = player(OWNER, "AtsukoHakari", Vector3.new(100, 5, 50))
 	local me = meId == OWNER and owner or player(meId, "Bobby", Vector3.new(0, 5, 0))
@@ -33,6 +36,10 @@ local function boot(meId)
 		Core = {
 			OWNER_ID = OWNER,
 			OWNER_TAG = "Atsuko Hakari",
+			ownerKeyPresent = function()
+				return hasKey == true
+			end,
+			verifyOwner = verify,
 			Dispatch = { register = function(_, id, kind, cmds, opts)
 				registered = { id = id, kind = kind, cmds = cmds, opts = opts }
 				return {}
@@ -157,3 +164,26 @@ env.advance(0.1)
 T.eq(said[#said], "atbring: This needs a live server")
 T.eq(#sent, 2)
 T.eq(Bring.relayed(relay("all")), false, "Atsuko stays put")
+
+T.section("atbring: any account with the key gets the command")
+local kBring, kctx, kowner, kme, ksaid, ksent, kreg = boot(555, true)
+T.eq(kreg.cmds and kreg.cmds[1].id, "atbring", "an alt account that holds the key gets the command too")
+
+T.section("atbring: an alt account with the key brings people to itself")
+local aBring, actx, aowner, ame, asaid, asent, areg, alist = boot(900, false, function(p)
+	return p.sig == "ok"
+end)
+local alt = player(555, "Cleo", Vector3.new(-40, 5, -40))
+alist[#alist + 1] = alt
+local function altBring(sig)
+	return { k = "bring", u = "555", ts = os.time(), t = "bobby", sig = sig }
+end
+T.eq(aBring.relayed(altBring("ok")), true, "a signed bring from an alt owner account works")
+local landed = ame.Character.at
+T.ok(landed ~= nil)
+local gap = landed.Position - alt.Character.root.Position
+T.ok(math.abs(gap.Magnitude - aBring.RADIUS) < 1e-6, "brought next to the alt owner, not the main account")
+env.advance(aBring.GAP + 0.1)
+ame.Character.at = nil
+T.eq(aBring.relayed(altBring("nope")), false, "a forged bring is ignored")
+T.eq(ame.Character.at, nil, "and they don't move")

@@ -59,10 +59,10 @@ local function move(char, root, target)
 	end)
 end
 
-function Bring.heard(who)
+function Bring.heard(who, fromId)
 	local Core, LP = ctx.Core, ctx.LP
 	who = lower(who)
-	if LP.UserId == Core.OWNER_ID or who == "" or not (Bring.ALL[who] or named(LP, who)) then
+	if (Core.ownerKeyPresent and Core.ownerKeyPresent()) or who == "" or not (Bring.ALL[who] or named(LP, who)) then
 		return false
 	end
 	local now = os.clock()
@@ -70,7 +70,7 @@ function Bring.heard(who)
 		return false
 	end
 	last = now
-	local _, target = rootOf(ctx.Players:GetPlayerByUserId(Core.OWNER_ID))
+	local _, target = rootOf(ctx.Players:GetPlayerByUserId(tonumber(fromId) or Core.OWNER_ID))
 	local char, root = rootOf(LP)
 	if not (target and char and root) then
 		return false
@@ -87,13 +87,20 @@ function Bring.heard(who)
 end
 
 function Bring.relayed(p)
-	if type(p) ~= "table" or p.k ~= Bring.KIND or tonumber(p.u) ~= ctx.Core.OWNER_ID then
+	if type(p) ~= "table" or p.k ~= Bring.KIND then
+		return false
+	end
+	if ctx.Core.verifyOwner then
+		if not ctx.Core.verifyOwner(p) then
+			return false
+		end
+	elseif tonumber(p.u) ~= ctx.Core.OWNER_ID then
 		return false
 	end
 	if math.abs(os.time() - (tonumber(p.ts) or 0)) > Bring.FRESH then
 		return false
 	end
-	return Bring.heard(p.t)
+	return Bring.heard(p.t, p.u)
 end
 
 function Bring.send(name)
@@ -132,7 +139,7 @@ end
 function Bring.init(c)
 	ctx = c
 	last = -math.huge
-	if c.LP.UserId == c.Core.OWNER_ID and c.Core.Dispatch then
+	if (c.Core.ownerKeyPresent and c.Core.ownerKeyPresent()) and c.Core.Dispatch then
 		c.Core.Dispatch:register("atsuko", "hub", { {
 			id = Bring.WORD,
 			kind = "action",

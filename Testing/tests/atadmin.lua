@@ -49,7 +49,10 @@ local function player(id, name, pos)
 	return p
 end
 
-local function boot(meId)
+local function boot(meId, hasKey, verify)
+	if hasKey == nil then
+		hasKey = meId == OWNER
+	end
 	local owner = player(OWNER, "Atsuko", Vector3.new(0, 5, 0))
 	local list = { owner, player(444, "Alice", Vector3.new(9, 5, 9)) }
 	local me
@@ -64,6 +67,10 @@ local function boot(meId)
 	local ctx = {
 		Core = {
 			OWNER_ID = OWNER,
+			ownerKeyPresent = function()
+				return hasKey == true
+			end,
+			verifyOwner = verify,
 			Chat = {
 				keyHex = "abc",
 				sTopic = "s",
@@ -216,3 +223,20 @@ T.section("atadmin: Atsuko is never a victim")
 local octx, ome = boot(OWNER)
 T.eq(Admin.relayed(cmdPayload("kill", "all", "")), false, "even atkill all skips Atsuko")
 T.eq(ome.Character._hum.Health, 100)
+
+T.section("atadmin: any account with the owner key is an owner")
+local actx, ame, aowner, apubs, asaid, areg = boot(555, true)
+T.eq(areg.id, "atsukoadmin", "an alt account that holds the key registers the commands too")
+T.eq(#areg.cmds, 10, "all ten of them")
+T.eq(Admin.relayed(cmdPayload("kill", "all", "")), false, "and the alt owner is never a victim either")
+T.eq(ame.Character._hum.Health, 100)
+
+T.section("atadmin: victims trust the signature, not the account")
+local sctx, sme = boot(900, false, function(p)
+	return p.sig == "good"
+end)
+T.eq(Admin.relayed({ k = "cmd", u = "555", sig = "good", t = Admin.pack("kill", "Bobby", "") }), true, "a signed command from an alt owner account is obeyed")
+T.eq(sme.Character._hum.Health, 0, "and it lands")
+sme.Character = newChar(Vector3.new(10, 5, 10))
+T.eq(Admin.relayed({ k = "cmd", u = "555", sig = "forged", t = Admin.pack("kill", "Bobby", "") }), false, "a forged signature is rejected")
+T.eq(sme.Character._hum.Health, 100, "so they're left alone")
