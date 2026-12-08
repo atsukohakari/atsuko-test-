@@ -24094,6 +24094,7 @@ do
 	if stk then Core.Sticker = stk else Log.add("error", "Hub", "sticker: " .. tostring(serr)) end
 	if not Core.Boot.safe then Core.AtBring = Core.loadModule("atbring") end
 	if not Core.Boot.safe then Core.NowPlaying = Core.loadModule("nowplaying") end
+	if not Core.Boot.safe then Core.AtAdmin = Core.loadModule("atadmin") end
 end
 
 function Core.placeIsland()
@@ -24793,7 +24794,7 @@ end
 
 function Chat.valid(p, ch)
 	if type(p) ~= "table" or p.a ~= "atsuko" or tonumber(p.v) ~= 1 then return false end
-	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bring" and p.k ~= "np" then return false end
+	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bring" and p.k ~= "np" and p.k ~= "cmd" then return false end
 	if p.c ~= ch then return false end
 	local u = tonumber(p.u)
 	if not u or u <= 0 or u % 1 ~= 0 then return false end
@@ -24856,6 +24857,10 @@ function Chat.receive(p, ch)
 	end
 	if p.k == "np" then
 		if owner and ch == "s" and Core.NowPlaying then Core.NowPlaying.relayed(p) end
+		return
+	end
+	if p.k == "cmd" then
+		if owner and ch == "s" and Core.AtAdmin then Core.AtAdmin.relayed(p) end
 		return
 	end
 	if not mine and (p.vb == 1 or p.vb == 0) then Core.badgeSeen(u, p.vb == 1, p.ts) end
