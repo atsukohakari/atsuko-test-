@@ -37,6 +37,17 @@ local function boot(meId)
 				registered = { id = id, kind = kind, cmds = cmds, opts = opts }
 				return {}
 			end },
+			Chat = {
+				keyHex = "abc",
+				sTopic = "atsukohub-s-x",
+				payload = function(kind, ch, text)
+					return { k = kind, c = ch, t = text, u = tostring(meId) }
+				end,
+				publish = function(p)
+					sent[#sent + 1] = p
+					return true
+				end,
+			},
 		},
 		LP = me,
 		TextChatService = { MessageReceived = Signal.new() },
@@ -59,87 +70,90 @@ local function boot(meId)
 		end,
 	}
 	local Bring = loadmodule("Hub/modules/atbring.lua")
-	Bring.send = function(text)
-		sent[#sent + 1] = text
-		return true
-	end
 	Bring.init(ctx)
 	return Bring, ctx, owner, me, said, sent, registered, list
 end
 
-local function chat(ctx, id, text)
-	ctx.TextChatService.MessageReceived:Fire({ TextSource = { UserId = id }, Text = text })
+local function relay(who, extra)
+	local p = { k = "bring", u = tostring(OWNER), ts = os.time(), t = who }
+	for k, v in pairs(extra or {}) do
+		p[k] = v
+	end
+	return p
 end
 
-T.section("atbring: Bobby's hub only listens to Atsuko")
+T.section("atbring: Bobby's hub only listens to Atsuko's hidden message")
 local Bring, ctx, owner, me, said = boot(222)
-T.eq(Bring.parse(".atbring Bobby"), "bobby")
-T.eq(Bring.parse("  ;AtBring bob "), "bob", "any prefix and any case")
-T.eq(Bring.parse("atbring Bobby"), "bobby", "or none")
-T.eq(Bring.parse(".atbring"), nil, "it needs a player")
-T.eq(Bring.parse(".bring Bobby"), nil)
-chat(ctx, 333, ".atbring Bobby")
-T.eq(me.Character.at, nil, "someone else saying it does nothing")
-chat(ctx, OWNER, ".atbring Alice")
-T.eq(me.Character.at, nil, "Atsuko bringing someone else leaves Bobby alone")
+T.eq(Bring.relayed(relay("bobby", { u = "333" })), false, "someone else sending it does nothing")
+T.eq(Bring.relayed(relay("alice")), false, "Atsuko bringing someone else leaves Bobby alone")
+T.eq(Bring.relayed(relay("bobby", { ts = os.time() - 600 })), false, "an old one from earlier is ignored")
+T.eq(Bring.relayed(relay("bobby", { k = "msg" })), false)
+T.eq(me.Character.at, nil)
 
 T.section("atbring: Bobby gets brought to Atsuko")
-chat(ctx, OWNER, ".atbring bob")
+T.eq(Bring.relayed(relay("bob")), true, "a short name works")
 local at = me.Character.at
-T.ok(at ~= nil, "a short name works")
+T.ok(at ~= nil)
 local gap = at.Position - owner.Character.root.Position
 T.ok(math.abs(gap.Magnitude - Bring.RADIUS) < 1e-6, "right next to Atsuko")
 T.ok(math.abs(gap.Y) < 1e-6)
 local face = (owner.Character.root.Position - at.Position).Unit
 T.ok((at.LookVector - face).Magnitude < 1e-6, "facing Atsuko")
 T.eq(me.Character.root.AssemblyLinearVelocity.Magnitude, 0, "without flying off")
-T.eq(said[1], "Atsuko Hakari: Brought you here")
+T.eq(#said, 0, "nothing pops up for Bobby")
 me.Character.at = nil
-chat(ctx, OWNER, ".atbring bob")
-T.eq(me.Character.at, nil, "the same message heard twice brings them once")
+Bring.relayed(relay("bob"))
+T.eq(me.Character.at, nil, "the same message twice brings them once")
 env.advance(Bring.GAP + 0.1)
-chat(ctx, OWNER, "atbring BobbyDisplay")
+Bring.relayed(relay("BobbyDisplay"))
 T.ok(me.Character.at ~= nil, "the display name works too")
 env.advance(Bring.GAP + 0.1)
 me.Character.at = nil
-chat(ctx, OWNER, ".atbring all")
+Bring.relayed(relay("all"))
 T.ok(me.Character.at ~= nil, "atbring all brings everyone")
 
-T.section("atbring: the old chat and seats")
+T.section("atbring: seats")
 env.advance(Bring.GAP + 0.1)
 me.Character.at = nil
 me.Character.hum.SeatPart = {}
 me.Character.hum.Sit = true
-owner.Chatted:Fire(".atbring bobby")
+Bring.relayed(relay("bobby"))
 T.eq(me.Character.hum.Sit, false, "it gets them out of a seat first")
 T.eq(me.Character.at, nil)
 env.advance(Bring.UNSIT + 0.05)
 T.ok(me.Character.at ~= nil, "then brings them")
 env.advance(Bring.GAP + 0.1)
 me.Character = nil
-T.eq(Bring.heard(OWNER, ".atbring bobby"), false, "no character, nothing breaks")
+T.eq(Bring.relayed(relay("bobby")), false, "no character, nothing breaks")
 
-T.section("atbring: it's a command for Atsuko")
-local sent, reg, list
-Bring, ctx, owner, me, said, sent, reg, list = boot(OWNER)
+T.section("atbring: it's a hidden command for Atsuko")
+local sent, reg
+Bring, ctx, owner, me, said, sent, reg = boot(OWNER)
 T.eq(reg.cmds and reg.cmds[1].id, "atbring", "only Atsuko's hub has the command")
 T.eq(reg.cmds[1].usage, "atbring <player>")
 local run = reg.cmds[1].run
-T.eq(run("bob", { source = "bar" }), true)
-T.eq(sent[1], "atbring Bobby", "it tells Bobby's hub in chat with the full name")
-T.eq(said[1], "atbring: Bringing BobbyDisplay")
-T.eq(run("al", { source = "chat" }), true)
-T.eq(#sent, 1, "typed in chat without a chat hook it is already in the room")
-ctx.Core.chatHook = { active = true }
-run("al", { source = "chat" })
-T.eq(sent[2], "atbring Alice", "with the hook the hub says it for you")
-run("all", { source = "bar" })
-T.eq(sent[3], "atbring all")
+T.eq(run("bob"), true)
+env.advance(0.1)
+T.eq(sent[1] and sent[1].t, "Bobby", "it sends Bobby's full name")
+T.eq(sent[1].k, "bring", "through the hub's hidden relay, not the game chat")
+T.eq(sent[1].c, "s", "only to this server")
+T.eq(said[1], "atbring: Bringing BobbyDisplay", "and only Atsuko sees it")
+run("all")
+env.advance(0.1)
+T.eq(sent[2].t, "all")
 T.eq(said[#said], "atbring: Bringing everyone using the hub")
-T.eq(run("nobody", { source = "bar" }), false)
+T.eq(run("nobody"), false)
 T.eq(said[#said], "atbring: No player called nobody")
-T.eq(run(nil, { source = "bar" }), false, "it asks who")
-T.eq(#sent, 3)
-T.eq(run("atsuko", { source = "bar" }), false, "not yourself")
-chat(ctx, OWNER, ".atbring all")
-T.eq(owner.Character.at, nil, "Atsuko stays put")
+T.eq(run(nil), false, "it asks who")
+T.eq(run("atsuko"), false, "not yourself")
+T.eq(#sent, 2)
+ctx.Core.Chat.keyHex = nil
+run("bob")
+env.advance(0.1)
+T.eq(said[#said], "atbring: Your owner key isn't loaded", "it needs the owner key")
+ctx.Core.Chat.keyHex, ctx.Core.Chat.sTopic = "abc", nil
+run("bob")
+env.advance(0.1)
+T.eq(said[#said], "atbring: This needs a live server")
+T.eq(#sent, 2)
+T.eq(Bring.relayed(relay("all")), false, "Atsuko stays put")

@@ -24785,7 +24785,7 @@ end
 
 function Chat.valid(p, ch)
 	if type(p) ~= "table" or p.a ~= "atsuko" or tonumber(p.v) ~= 1 then return false end
-	if p.k ~= "msg" and p.k ~= "hi" then return false end
+	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bring" then return false end
 	if p.c ~= ch then return false end
 	local u = tonumber(p.u)
 	if not u or u <= 0 or u % 1 ~= 0 then return false end
@@ -24842,6 +24842,10 @@ function Chat.receive(p, ch)
 	local mine = u == LP.UserId
 	if not mine and Chat.flooding(u) then return end
 	local owner = Chat.isOwner(p)
+	if p.k == "bring" then
+		if owner and ch == "s" and Core.AtBring then Core.AtBring.relayed(p) end
+		return
+	end
 	if not mine and (p.vb == 1 or p.vb == 0) then Core.badgeSeen(u, p.vb == 1, p.ts) end
 	if ch == "s" and (p.k == "hi" or p.k == "msg") and not mine then
 		local was = Chat.online[u]

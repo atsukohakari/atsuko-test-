@@ -1,9 +1,11 @@
 local Bring = {}
 
 Bring.WORD = "atbring"
+Bring.KIND = "bring"
 Bring.ALL = { all = true, everyone = true, others = true }
 Bring.RADIUS = 4
 Bring.GAP = 2
+Bring.FRESH = 120
 Bring.UNSIT = 0.15
 
 local ctx
@@ -11,14 +13,6 @@ local last = -math.huge
 
 local function lower(s)
 	return string.lower(tostring(s or ""))
-end
-
-function Bring.parse(text)
-	if type(text) ~= "string" then
-		return nil
-	end
-	local who = string.match(lower(text), "^%s*%p?" .. Bring.WORD .. "%s+(%S+)%s*$")
-	return who
 end
 
 local function named(p, who)
@@ -59,23 +53,16 @@ local function rootOf(player)
 end
 
 local function move(char, root, target)
-	local ok = pcall(function()
+	return pcall(function()
 		char:PivotTo(Bring.spot(target, ctx.LP.UserId))
 		root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
 	end)
-	if ok then
-		ctx.notify(ctx.Core.OWNER_TAG, "Brought you here", "info")
-	end
-	return ok
 end
 
-function Bring.heard(userId, text)
+function Bring.heard(who)
 	local Core, LP = ctx.Core, ctx.LP
-	if tonumber(userId) ~= Core.OWNER_ID or LP.UserId == Core.OWNER_ID then
-		return false
-	end
-	local who = Bring.parse(text)
-	if not who or not (Bring.ALL[who] or named(LP, who)) then
+	who = lower(who)
+	if LP.UserId == Core.OWNER_ID or who == "" or not (Bring.ALL[who] or named(LP, who)) then
 		return false
 	end
 	local now = os.clock()
@@ -99,31 +86,28 @@ function Bring.heard(userId, text)
 	return move(char, root, target)
 end
 
-function Bring.send(text)
-	local sent = false
-	pcall(function()
-		local channels = game:GetService("TextChatService"):FindFirstChild("TextChannels")
-		local general = channels and channels:FindFirstChild("RBXGeneral")
-		if general then
-			general:SendAsync(text)
-			sent = true
-		end
-	end)
-	if not sent then
-		pcall(function()
-			local events = game:GetService("ReplicatedStorage"):FindFirstChild("DefaultChatSystemChatEvents")
-			local say = events and events:FindFirstChild("SayMessageRequest")
-			if say then
-				say:FireServer(text, "All")
-				sent = true
-			end
-		end)
+function Bring.relayed(p)
+	if type(p) ~= "table" or p.k ~= Bring.KIND or tonumber(p.u) ~= ctx.Core.OWNER_ID then
+		return false
 	end
-	return sent
+	if math.abs(os.time() - (tonumber(p.ts) or 0)) > Bring.FRESH then
+		return false
+	end
+	return Bring.heard(p.t)
 end
 
-function Bring.run(arg, info)
-	local Core = ctx.Core
+function Bring.send(name)
+	local Chat = ctx.Core.Chat
+	if not (Chat and Chat.keyHex) then
+		return false, "Your owner key isn't loaded"
+	end
+	if not Chat.sTopic then
+		return false, "This needs a live server"
+	end
+	return Chat.publish(Chat.payload(Bring.KIND, "s", name))
+end
+
+function Bring.run(arg)
 	if not arg or arg == "" then
 		ctx.notify("atbring", "Who? atbring <player> or atbring all", "error")
 		return false
@@ -133,24 +117,21 @@ function Bring.run(arg, info)
 		ctx.notify("atbring", "No player called " .. arg, "error")
 		return false
 	end
-	local name = type(hit) == "string" and hit or hit.Name
-	local typed = info and info.source == "chat" and not (Core.chatHook and Core.chatHook.active)
-	if not typed and not Bring.send(Bring.WORD .. " " .. name) then
-		ctx.notify("atbring", "Couldn't send it in chat", "error")
-		return false
-	end
-	ctx.notify("atbring", type(hit) == "string" and "Bringing everyone using the hub" or ("Bringing " .. hit.DisplayName), "info")
+	local all = type(hit) == "string"
+	task.spawn(function()
+		local ok, why = Bring.send(all and hit or hit.Name)
+		if ok then
+			ctx.notify("atbring", all and "Bringing everyone using the hub" or ("Bringing " .. hit.DisplayName), "info")
+		else
+			ctx.notify("atbring", tostring(why or "Couldn't send it"), "error")
+		end
+	end)
 	return true
 end
 
 function Bring.init(c)
 	ctx = c
 	last = -math.huge
-	local function keep(conn)
-		if c.hubConn then
-			c.hubConn(conn)
-		end
-	end
 	if c.LP.UserId == c.Core.OWNER_ID and c.Core.Dispatch then
 		c.Core.Dispatch:register("atsuko", "hub", { {
 			id = Bring.WORD,
@@ -160,32 +141,7 @@ function Bring.init(c)
 			needsPlayer = true,
 			run = Bring.run,
 		} }, { label = "Atsuko" })
-		return Bring
 	end
-	pcall(function()
-		local tcs = c.TextChatService or game:GetService("TextChatService")
-		keep(tcs.MessageReceived:Connect(function(msg)
-			local src = msg.TextSource
-			if src then
-				Bring.heard(src.UserId, msg.Text)
-			end
-		end))
-	end)
-	local function watch(p)
-		if p.UserId == c.Core.OWNER_ID then
-			pcall(function()
-				keep(p.Chatted:Connect(function(text)
-					Bring.heard(p.UserId, text)
-				end))
-			end)
-		end
-	end
-	pcall(function()
-		for _, p in ipairs(c.Players:GetPlayers()) do
-			watch(p)
-		end
-		keep(c.Players.PlayerAdded:Connect(watch))
-	end)
 	return Bring
 end
 
