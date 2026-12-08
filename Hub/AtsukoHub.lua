@@ -24039,7 +24039,14 @@ function Core.barInfo(song, playing, art)
 	return { song = song, playing = playing, art = art, clock = S.barClock and Util.shortTime(S.clock24) or "", scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
 end
 
+function Core.musicNow()
+	local ok, i = pcall(NP.info)
+	if not ok or type(i) ~= "table" or not i.has then return nil end
+	return { src = i.src, title = i.title, artist = i.artist, playing = i.playing == true, has = true }
+end
+
 function Core.refreshBar()
+	if Core.NowPlaying then Core.NowPlaying.onMusic() end
 	if not (Core.DynBar and Pill.frame.Visible) then return end
 	local song, playing, art = NP.barText()
 	Core.DynBar.update(Core.barInfo(song, playing, art))
@@ -24086,6 +24093,7 @@ do
 	local stk, serr = Core.loadModule("sticker", nil, setmetatable({ reg = reg, view = Settings.views[1], order = 39 }, { __index = Core.ctx }))
 	if stk then Core.Sticker = stk else Log.add("error", "Hub", "sticker: " .. tostring(serr)) end
 	if not Core.Boot.safe then Core.AtBring = Core.loadModule("atbring") end
+	if not Core.Boot.safe then Core.NowPlaying = Core.loadModule("nowplaying") end
 end
 
 function Core.placeIsland()
@@ -24785,7 +24793,7 @@ end
 
 function Chat.valid(p, ch)
 	if type(p) ~= "table" or p.a ~= "atsuko" or tonumber(p.v) ~= 1 then return false end
-	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bring" then return false end
+	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bring" and p.k ~= "np" then return false end
 	if p.c ~= ch then return false end
 	local u = tonumber(p.u)
 	if not u or u <= 0 or u % 1 ~= 0 then return false end
@@ -24844,6 +24852,10 @@ function Chat.receive(p, ch)
 	local owner = Chat.isOwner(p)
 	if p.k == "bring" then
 		if owner and ch == "s" and Core.AtBring then Core.AtBring.relayed(p) end
+		return
+	end
+	if p.k == "np" then
+		if owner and ch == "s" and Core.NowPlaying then Core.NowPlaying.relayed(p) end
 		return
 	end
 	if not mine and (p.vb == 1 or p.vb == 0) then Core.badgeSeen(u, p.vb == 1, p.ts) end
