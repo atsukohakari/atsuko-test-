@@ -13,13 +13,17 @@ Mod.HALO_Y = -2
 Mod.GUESS = 30
 Mod.QUIET = 25
 Mod.HOLD = 0.75
+Mod.DEMO = 2.4
 Mod.MOVE = 0.55
 Mod.ORDER = 1001
+Mod.UNIT = 10
+Mod.SPOT_FILE = "intro.json"
 Mod.TITLE = "Loading.. Please wait!"
 Mod.DONE = "Loaded!"
 
 local ctx
 local st = { alive = false }
+local ids = {}
 
 local function tween(o, t, goal, style, dir)
 	if not o then
@@ -209,11 +213,92 @@ local function haloAsset(file)
 	return nil
 end
 
+function Mod.haloImage(file)
+	if ids[file] then
+		return ids[file]
+	end
+	local id = haloAsset(file)
+	ids[file] = id
+	return id
+end
+
+function Mod.keyOf(file)
+	return (string.gsub(tostring(file), "%.png$", ""))
+end
+
+function Mod.spotFile()
+	return localDir() .. "/" .. Mod.SPOT_FILE
+end
+
+function Mod.defaultSpot()
+	return { v = { 0, 0, 0, 0, 0, 0 }, size = Mod.HALO }
+end
+
+function Mod.cleanSpot(raw)
+	local out = Mod.defaultSpot()
+	if type(raw) ~= "table" then
+		return out
+	end
+	if type(raw.v) == "table" then
+		for k = 1, 6 do
+			local n = tonumber(raw.v[k])
+			if n and n == n and math.abs(n) < 1e4 then
+				out.v[k] = n
+			end
+		end
+	end
+	local size = tonumber(raw.size)
+	if size and size >= 8 and size <= 200 then
+		out.size = size
+	end
+	return out
+end
+
+function Mod.readSpots()
+	local data
+	if ctx.HAS_FS and ctx.FS and ctx.jsonDecode then
+		local ok, text = pcall(ctx.FS.read, Mod.spotFile())
+		if ok and type(text) == "string" then
+			local ok2, d = pcall(ctx.jsonDecode, text)
+			data = ok2 and d or nil
+		end
+	end
+	local out = {}
+	for _, file in ipairs(Mod.HALOS) do
+		local key = Mod.keyOf(file)
+		out[key] = Mod.cleanSpot(type(data) == "table" and data[key] or nil)
+	end
+	return out
+end
+
+function Mod.writeSpots(spots)
+	if not (ctx.HAS_FS and ctx.FS and ctx.jsonEncode) then
+		return false, "Your executor can't save files"
+	end
+	local ok, text = pcall(ctx.jsonEncode, spots)
+	if not ok or type(text) ~= "string" then
+		return false, "Couldn't save it"
+	end
+	local ok2, err = pcall(ctx.FS.write, Mod.spotFile(), text)
+	if not ok2 then
+		return false, tostring(err)
+	end
+	return true
+end
+
+function Mod.placeHalo(halo, spot, t)
+	spot = spot or Mod.defaultSpot()
+	local v = spot.v
+	halo.Size = UDim2.fromOffset(spot.size, spot.size)
+	halo.Position = UDim2.fromOffset(Mod.HALO_X + v[1] * Mod.UNIT, Mod.HALO_Y - v[2] * Mod.UNIT + math.sin((t or 0) * 2.4) * 2)
+	halo.Rotation = v[6]
+end
+
 function Mod.showHalo()
 	if not st.alive or st.done or not st.halo then
 		return
 	end
-	local id = haloAsset(st.haloFile)
+	local id = Mod.haloImage(st.haloFile)
 	if not id or not st.alive or st.done then
 		return
 	end
@@ -234,7 +319,7 @@ function Mod.step(dt)
 		st.gradient.Rotation = (st.gradient.Rotation + dt * 360) % 360
 	end
 	if st.halo then
-		st.halo.Position = UDim2.fromOffset(Mod.HALO_X, Mod.HALO_Y + math.sin(st.t * 2.4) * 2)
+		Mod.placeHalo(st.halo, st.spot, st.t)
 	end
 	if st.done then
 		return
@@ -249,31 +334,19 @@ function Mod.step(dt)
 	end
 end
 
-local function build()
+function Mod.draw(parent)
 	local UI = ctx.UI
 	local FONT = ctx.FONT_B or Enum.Font.GothamBold
-	local gui = UI.new("ScreenGui", {
-		Name = "AtsukoLoading",
-		ResetOnSpawn = false,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = Mod.ORDER,
-		IgnoreGuiInset = true,
-	})
-	pcall(function()
-		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-	end)
-	st.gui = gui
-	st.root = UI.new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, gui)
-	st.uiScale = UI.new("UIScale", {}, st.root)
+	local p = {}
 	local isl = UI.new("Frame", {
 		Name = "Island",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(Mod.SMALL_W, Mod.SMALL_H),
-	}, st.root)
-	st.island = isl
-	st.pop = UI.new("UIScale", { Name = "Pop", Scale = 0.5 }, isl)
+	}, parent)
+	p.island = isl
+	p.pop = UI.new("UIScale", { Name = "Pop", Scale = 0.5 }, isl)
 	local card = UI.new("Frame", {
 		Name = "Card",
 		BackgroundColor3 = Color3.new(0, 0, 0),
@@ -282,18 +355,18 @@ local function build()
 		Size = UDim2.fromScale(1, 1),
 		ClipsDescendants = true,
 	}, isl)
-	st.card = card
-	st.corner = UI.new("UICorner", { CornerRadius = UDim.new(0, Mod.SMALL_H / 2) }, card)
+	p.card = card
+	p.corner = UI.new("UICorner", { CornerRadius = UDim.new(0, Mod.SMALL_H / 2) }, card)
 	local body = UI.new("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.fromOffset(Mod.W, Mod.H) }, card)
-	st.body = body
+	p.body = body
 	local ring = UI.new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 15), Size = UDim2.fromOffset(28, 28) }, body)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, ring)
-	st.track = UI.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 1 }, ring)
+	p.track = UI.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 1 }, ring)
 	local arcHolder = UI.new("Frame", { Name = "Arc", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, ring)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, arcHolder)
-	st.arc = UI.new("UIStroke", { Color = accent(), Thickness = 3, Transparency = 1 }, arcHolder)
+	p.arc = UI.new("UIStroke", { Color = accent(), Thickness = 3, Transparency = 1 }, arcHolder)
 	pcall(function()
-		st.gradient = UI.new("UIGradient", {
+		p.gradient = UI.new("UIGradient", {
 			Rotation = 0,
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 0),
@@ -301,16 +374,16 @@ local function build()
 				NumberSequenceKeypoint.new(0.55, 1),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
-		}, st.arc)
+		}, p.arc)
 	end)
-	st.ring = ring
+	p.ring = ring
 	if UI.icon then
-		st.check = UI.icon("check", 14, Color3.new(1, 1, 1), ring, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 1 })
+		p.check = UI.icon("check", 14, Color3.new(1, 1, 1), ring, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 1 })
 		pcall(function()
-			st.checkPop = UI.new("UIScale", { Scale = 0.3 }, st.check)
+			p.checkPop = UI.new("UIScale", { Scale = 0.3 }, p.check)
 		end)
 	end
-	st.title = UI.new("TextLabel", {
+	p.title = UI.new("TextLabel", {
 		Name = "Title",
 		BackgroundTransparency = 1,
 		Font = FONT,
@@ -323,7 +396,7 @@ local function build()
 		Position = UDim2.fromOffset(58, 13),
 		Size = UDim2.fromOffset(Mod.W - 58 - 18, 18),
 	}, body)
-	st.sub = UI.new("TextLabel", {
+	p.sub = UI.new("TextLabel", {
 		Name = "Sub",
 		BackgroundTransparency = 1,
 		Font = FONT,
@@ -336,7 +409,7 @@ local function build()
 		Position = UDim2.fromOffset(58, 32),
 		Size = UDim2.fromOffset(Mod.W - 58 - 18 - 44, 14),
 	}, body)
-	st.pct = UI.new("TextLabel", {
+	p.pct = UI.new("TextLabel", {
 		Name = "Percent",
 		BackgroundTransparency = 1,
 		Font = FONT,
@@ -358,10 +431,10 @@ local function build()
 		Size = UDim2.fromOffset(Mod.W - 36, 5),
 	}, body)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bar)
-	st.bar = bar
-	st.fill = UI.new("Frame", { Name = "Fill", BackgroundColor3 = accent(), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bar)
-	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, st.fill)
-	st.halo = UI.new("ImageLabel", {
+	p.bar = bar
+	p.fill = UI.new("Frame", { Name = "Fill", BackgroundColor3 = accent(), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bar)
+	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, p.fill)
+	p.halo = UI.new("ImageLabel", {
 		Name = "Halo",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -371,7 +444,49 @@ local function build()
 		Visible = false,
 		ZIndex = 3,
 	}, isl)
-	st.haloPop = UI.new("UIScale", { Scale = 0.4 }, st.halo)
+	p.haloPop = UI.new("UIScale", { Scale = 0.4 }, p.halo)
+	return p
+end
+
+local function build()
+	local UI = ctx.UI
+	local gui = UI.new("ScreenGui", {
+		Name = "AtsukoLoading",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = Mod.ORDER,
+		IgnoreGuiInset = true,
+	})
+	pcall(function()
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	end)
+	st.gui = gui
+	st.root = UI.new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, gui)
+	st.uiScale = UI.new("UIScale", {}, st.root)
+	for k, v in pairs(Mod.draw(st.root)) do
+		st[k] = v
+	end
+end
+
+function Mod.still(p, pct, item)
+	p.pop.Scale = 1
+	p.island.Size = UDim2.fromOffset(Mod.W, Mod.H)
+	p.card.BackgroundTransparency = 0
+	p.corner.CornerRadius = UDim.new(0, Mod.ROUND)
+	for _, o in ipairs({ p.title, p.sub, p.pct }) do
+		o.TextTransparency = 0
+	end
+	p.bar.BackgroundTransparency = 0
+	p.fill.BackgroundTransparency = 0
+	p.fill.Size = UDim2.fromScale(pct, 1)
+	p.pct.Text = math.floor(pct * 100 + 0.5) .. "%"
+	p.sub.Text = "Downloading " .. tostring(item)
+	p.track.Transparency = 0.85
+	p.arc.Transparency = 0
+	p.halo.Visible = true
+	p.halo.ImageTransparency = 0
+	p.haloPop.Scale = 1
+	return p
 end
 
 local function content(t, on)
@@ -476,7 +591,7 @@ function Mod.finish(cb)
 	end
 	st.done = true
 	unwrapNet()
-	if ctx.HAS_FS and ctx.FS and st.n >= 5 then
+	if not st.demo and ctx.HAS_FS and ctx.FS and st.n >= 5 then
 		pcall(ctx.FS.write, countFile(), tostring(st.n))
 	end
 	st.shown = 1
@@ -507,10 +622,10 @@ function Mod.parts()
 end
 
 function Mod.state()
-	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloFile, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
+	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloFile, spot = st.spot, demo = st.demo == true, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
 end
 
-function Mod.init(c)
+local function start(c, demo)
 	if st.alive then
 		Mod.destroy()
 	end
@@ -529,17 +644,21 @@ function Mod.init(c)
 		idle = 0,
 		t = 0,
 		haloFile = Mod.pickHalo(),
+		demo = demo == true,
 	}
+	st.spot = Mod.readSpots()[Mod.keyOf(st.haloFile)]
 	build()
 	fit()
 	local HUB = c.HUB
-	if HUB and HUB.gui then
+	if not demo and HUB and HUB.gui then
 		local ok = pcall(function()
 			HUB.gui.Enabled = false
 		end)
 		st.hid = ok
 	end
-	wrapNet()
+	if not demo then
+		wrapNet()
+	end
 	place(st.gui)
 	local RS = c.RunService
 	if not RS then
@@ -551,7 +670,41 @@ function Mod.init(c)
 		st.conns[#st.conns + 1] = RS.Heartbeat:Connect(Mod.step)
 	end
 	open()
+end
+
+function Mod.init(c)
+	start(c, false)
 	return Mod
+end
+
+function Mod.demo(cb, names, file, spot)
+	if not ctx or st.alive then
+		return false
+	end
+	names = type(names) == "table" and names or {}
+	start(ctx, true)
+	if file and table.find(Mod.HALOS, file) then
+		st.haloFile = file
+		st.spot = Mod.readSpots()[Mod.keyOf(file)]
+	end
+	if type(spot) == "table" then
+		st.spot = Mod.cleanSpot(spot)
+	end
+	st.total = math.max(#names, 1)
+	local gap = Mod.DEMO / math.max(#names, 1)
+	task.spawn(function()
+		task.wait(0.9)
+		for _, name in ipairs(names) do
+			if not st.alive or st.done then
+				return
+			end
+			Mod.saw(name)
+			task.wait(gap)
+		end
+		task.wait(0.3)
+		Mod.finish(cb)
+	end)
+	return true
 end
 
 function Mod.destroy()

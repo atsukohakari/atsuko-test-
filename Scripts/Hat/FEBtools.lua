@@ -150,21 +150,21 @@ function Hat.tag()
 	end
 end
 
-function Hat.height()
+function Hat.reach()
 	local rec = U.firstOf("btools")
 	local ok, size = pcall(function()
 		return rawget(rec.e, "p").Size
 	end)
 	if ok and typeof(size) == "Vector3" then
-		return size.Y
+		return math.max(size.X, size.Y, size.Z)
 	end
 	return 1
 end
 
 function Hat.place(dt)
 	Hat.ang = (Hat.ang + (tonumber(dt) or 0) * Hat.speed) % TAU
-	local up = 0.5 + math.clamp(Hat.height() / 2, 0.3, 2)
-	Hat.over.Offset = CF(0, up, 0) * ANG(0, Hat.ang, 0)
+	local up = 0.5 + math.clamp(Hat.reach() / 2, 0.3, 2)
+	Hat.over.Offset = CF(0, up, 0) * ANG(Hat.ang, 0, Hat.ang)
 end
 
 function Hat.options()

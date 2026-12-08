@@ -10560,7 +10560,7 @@ Core.provide({
 	reanimated = function() return Core.reanimated ~= nil and Core.reanimated() == true end,
 	reanimHats = function() return Core.reanimHats ~= nil and Core.reanimHats() or {} end,
 })
-Core.Loading = Core.loadModule("loading")
+if LP.UserId == Core.OWNER_ID then Core.Loading = Core.loadModule("loading") end
 function Core.alignment()
 	local mod = Core.loadModule("alignment")
 	return mod and mod.service or nil
@@ -24099,6 +24099,7 @@ do
 	end
 	local stk, serr = Core.loadModule("sticker", nil, setmetatable({ reg = reg, view = Settings.views[1], order = 39 }, { __index = Core.ctx }))
 	if stk then Core.Sticker = stk else Log.add("error", "Hub", "sticker: " .. tostring(serr)) end
+if LP.UserId == Core.OWNER_ID and Core.Loading then Core.Intro = Core.loadModule("intro", nil, setmetatable({ page = Settings }, { __index = Core.ctx })) end
 end
 
 function Core.placeIsland()
@@ -26481,8 +26482,12 @@ local function hello()
 		notify("Atsuko Hub", "You're back, the hub came with you", "ok")
 	elseif Core.running > 0 then
 		notify("Atsuko Hub", Core.running .. (Core.running == 1 and " script is" or " scripts are") .. " still running", "ok")
-	else
+	elseif Core.Loading then
 		notify("Welcome " .. LP.DisplayName, "Thank you for using my script! <3", "ok")
+	else
+		local ex = Home.executor ~= "unknown" and (" on " .. Home.executor) or ""
+		local key = (S.toggleKey ~= "" and UserInputService.KeyboardEnabled) and ("  ·  " .. Core.keyShort(S.toggleKey) .. " opens and closes it") or ""
+		notify("Atsuko Hub", Core.VTAG .. HUB_VERSION .. " loaded" .. ex .. (Origin.root and "  ·  from your folder" or "") .. key, "ok")
 	end
 end
 if Core.Loading then Core.Loading.finish(hello) else hello() end

@@ -513,13 +513,16 @@ do
 	local rec = U.firstOf("btools")
 	T.ok(rec ~= nil and rec.e == w.f3x[1], "the F3X hat is found")
 	local rel = U.world.Head:Inverse() * rec.cf
-	T.ok((rel.Position - Vector3.new(0, 1, 0)).Magnitude < 1e-4, "it sits on top of the head")
+	T.ok((rel.Position - Vector3.new(0, 1.3, 0)).Magnitude < 1e-4, "it sits on top of the head, high enough to tumble")
 	T.eq(w.gun[2].Part1, w.api.V.Head, "other hats are left alone")
 	local look = rel.LookVector
 	frames(w, "idle", 3)
 	local rel2 = U.world.Head:Inverse() * U.firstOf("btools").cf
 	T.ok((rel2.LookVector - look).Magnitude > 1e-3, "it spins")
-	T.ok(math.abs(rel2.LookVector.Y) < 1e-6 and math.abs(rel2.UpVector.Y - 1) < 1e-6, "around the up axis, like a vortex")
+	T.ok((rel2.Position - Vector3.new(0, 1.3, 0)).Magnitude < 1e-4, "in place")
+	T.ok(math.abs(rel2.UpVector.Y - 1) > 1e-3, "it tips over instead of turning flat")
+	local rx, ry, rz = rel2:ToEulerAnglesXYZ()
+	T.ok(math.abs(ry) < 1e-4 and math.abs(math.abs(rx) - math.abs(rz)) < 1e-4, "on the X and Z axes")
 	local opt = AL and AL.optList and AL.optList[1]
 	T.eq(opt and opt[3], "choice", "the alignment window has a spin speed")
 	T.eq(opt and #opt[4], 5)

@@ -28,7 +28,11 @@ local function check(label, env, allowed)
 end
 
 T.section("boot: a desktop executor with every function")
-check("desktop", boot({}))
+local desk = boot({})
+check("desktop", desk)
+T.eq(desk.core.Loading, nil, "the loading screen is only for Atsuko for now")
+T.eq(desk.core.Intro, nil, "and so is the Intro tab")
+T.eq(desk.hub.Pages.settings.tabs[6], nil)
 
 T.section("boot: a phone")
 check("phone", boot({ touch = true, viewW = 800, viewH = 360 }))
