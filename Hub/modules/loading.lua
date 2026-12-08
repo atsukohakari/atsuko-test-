@@ -286,12 +286,28 @@ function Mod.writeSpots(spots)
 	return true
 end
 
+function Mod.shape(v)
+	local x, y, z = math.rad(v[4]), math.rad(v[5]), math.rad(v[6])
+	local cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
+	local ux, uy = cy * cz, cx * sz + sx * sy * cz
+	local wx, wy = -cy * sz, cx * cz - sx * sy * sz
+	local rx, ry = ux, -uy
+	local dx, dy = -wx, wy
+	local w = math.sqrt(rx * rx + ry * ry)
+	local h = w > 1e-4 and math.abs(rx * dy - ry * dx) / w or math.sqrt(dx * dx + dy * dy)
+	local turn = w > 1e-4 and math.deg(math.atan2(ry, rx)) or 0
+	local depth = math.clamp(1 + v[3] * 0.1, 0.1, 5)
+	return w * depth, h * depth, math.floor(turn * 100 + 0.5) / 100
+end
+
 function Mod.placeHalo(halo, spot, t)
 	spot = spot or Mod.defaultSpot()
 	local v = spot.v
-	halo.Size = UDim2.fromOffset(spot.size, spot.size)
+	local w, h, turn = Mod.shape(v)
+	halo.Size = UDim2.fromOffset(spot.size * w, spot.size * h)
 	halo.Position = UDim2.fromOffset(Mod.HALO_X + v[1] * Mod.UNIT, Mod.HALO_Y - v[2] * Mod.UNIT + math.sin((t or 0) * 2.4) * 2)
-	halo.Rotation = v[6]
+	halo.Rotation = turn
+	halo.ZIndex = v[3] < 0 and 0 or 3
 end
 
 function Mod.showHalo()

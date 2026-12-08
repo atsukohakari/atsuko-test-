@@ -56,6 +56,8 @@ local Hat = {
 	WORDS = { "f3x", "btool" },
 	speed = 6,
 	ang = 0,
+	LAY = ANG(math.pi / 2, 0, 0),
+	GAP = 0.25,
 	want = nil,
 	alive = true,
 }
@@ -150,21 +152,33 @@ function Hat.tag()
 	end
 end
 
-function Hat.reach()
+function Hat.thick()
 	local rec = U.firstOf("btools")
 	local ok, size = pcall(function()
 		return rawget(rec.e, "p").Size
 	end)
 	if ok and typeof(size) == "Vector3" then
-		return math.max(size.X, size.Y, size.Z)
+		return math.min(size.X, size.Y, size.Z)
 	end
-	return 1
+	return 0.4
+end
+
+function Hat.align()
+	local K = U.K
+	local ok, c = pcall(function()
+		return K.offset("btools")
+	end)
+	if ok and typeof(c) == "CFrame" then
+		return c
+	end
+	return CFI
 end
 
 function Hat.place(dt)
 	Hat.ang = (Hat.ang + (tonumber(dt) or 0) * Hat.speed) % TAU
-	local up = 0.5 + math.clamp(Hat.reach() / 2, 0.3, 2)
-	Hat.over.Offset = CF(0, up, 0) * ANG(Hat.ang, 0, Hat.ang)
+	local up = 0.5 + math.clamp(Hat.thick() / 2, 0.05, 1) + Hat.GAP
+	local al = Hat.align()
+	Hat.over.Offset = CF(0, up, 0) * al * ANG(0, Hat.ang, 0) * Hat.LAY * al:Inverse()
 end
 
 function Hat.options()

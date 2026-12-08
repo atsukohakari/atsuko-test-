@@ -4,7 +4,6 @@ Mod.TAB = "Intro"
 Mod.TABS = { "Pink", "Cyan" }
 Mod.FILES = { "pink.png", "cyan.png" }
 Mod.SIZES = { 26, 30, 34, 38, 42, 46, 52 }
-Mod.ROWS = { 1, 2, 6 }
 Mod.PREVIEW_H = 160
 Mod.WELCOME = "Thank you for using my script! <3"
 
@@ -46,7 +45,7 @@ function Mod.text()
 	for i = 1, #Mod.FILES do
 		local sp = spotOf(i)
 		local v = sp.v
-		out[#out + 1] = string.format("%s halo: move %s, %s / turn %s / size %s", Mod.TABS[i], fmt(v[1]), fmt(v[2]), fmt(v[6], true), tostring(sp.size))
+		out[#out + 1] = string.format("%s halo: move %s, %s, %s / turn %s, %s, %s / size %s", Mod.TABS[i], fmt(v[1]), fmt(v[2]), fmt(v[3]), fmt(v[4], true), fmt(v[5], true), fmt(v[6], true), tostring(sp.size))
 	end
 	return table.concat(out, "\n")
 end
@@ -97,9 +96,6 @@ local function makeApi()
 			st.cur = s
 			Mod.paint()
 		end
-	end
-	function a.rows()
-		return Mod.ROWS
 	end
 	function a.get(s)
 		local sp = spotOf(s)
