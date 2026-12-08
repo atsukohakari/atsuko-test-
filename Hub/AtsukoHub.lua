@@ -11147,9 +11147,8 @@ do
 	end)
 end
 
-Core.Spin = { ASSET = "105175908832169", FILE = LOCAL_DIR .. "/cache/spin.json", SAVE = LOCAL_DIR .. "/star.json", ang = 0, cfg = { on = true, speed = 4, dir = 1, axis = "z", p = { 0, 0, 0, 0, 0, 0 } }, parts = setmetatable({}, { __mode = "k" }) }
-do
-	local Spin = Core.Spin
+function Core.makeSpin(spec)
+	local Spin = { ASSET = spec.asset, FILE = spec.file, SAVE = spec.save, MOD = spec.mod, ang = 0, cfg = { on = true, speed = 4, dir = 1, axis = spec.axis or "z", p = { 0, 0, 0, 0, 0, 0 } }, parts = setmetatable({}, { __mode = "k" }) }
 	local function digits(id)
 		return string.match(tostring(id or ""), "(%d+)%D*$")
 	end
@@ -11256,11 +11255,21 @@ do
 			task.spawn(Spin.resolve)
 			return
 		end
-		if Spin.mod == nil then Spin.mod = Core.loadModule("star") or false end
+		if Spin.mod == nil then Spin.mod = Core.loadModule(Spin.MOD) or false end
 		pcall(Spin.welded)
 	end
-	GENV.AtsukoSpin = Spin.apply
+	return Spin
 end
+Core.Spin = Core.makeSpin({ asset = "105175908832169", file = LOCAL_DIR .. "/cache/spin.json", save = LOCAL_DIR .. "/star.json", mod = "star", axis = "z" })
+Core.Halo = Core.makeSpin({ asset = "134132186717876", file = LOCAL_DIR .. "/cache/halo.json", save = LOCAL_DIR .. "/halo.json", mod = "halo", axis = "y" })
+Core.spinners = { Core.Spin, Core.Halo }
+Core.spinDispatch = function(part, cf)
+	for _, S in ipairs(Core.spinners) do
+		local out = S.apply(part, cf)
+		if out ~= nil then return out end
+	end
+end
+GENV.AtsukoSpin = Core.spinDispatch
 
 function Core.emotesAvailable()
 	local R = Core.Reanim
@@ -11683,7 +11692,7 @@ function Core.paintAlignBtn(pg, force)
 	end
 	if not show then return end
 	local R = Core.Reanim
-	local al = ((R.current() ~= nil or Core.Spin.align(nil) ~= nil) and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
+	local al = ((R.current() ~= nil or Core.Spin.align(nil) ~= nil or Core.Halo.align(nil) ~= nil) and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
 	local col = al and (Win.isOpen("align") and accentColor() or T.text) or T.dim
 	if force or ab.col ~= col then
 		ab.col = col
@@ -12045,7 +12054,7 @@ function Scripts.paintReanim()
 	local cur = R.current()
 	local sel = R.entry(S.reanimSel)
 	Scripts.rTitle.Text = "Running: " .. (cur and R.name(cur) or "NONE")
-	local al = ((cur ~= nil or Core.Spin.align(nil) ~= nil) and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
+	local al = ((cur ~= nil or Core.Spin.align(nil) ~= nil or Core.Halo.align(nil) ~= nil) and not R.busy and Core.Align ~= nil) and Core.Align.api() or nil
 	local canAlign = al ~= nil
 	Core.paintAlignBtn()
 	local b, t, st = Scripts.rBtn, Scripts.rText, Scripts.rStroke
@@ -12161,7 +12170,7 @@ do
 	A.MOVE = { 0.01, 0.05, 0.1, 0.25, 0.5, 1 }
 	A.TURN = { 1, 5, 15, 45, 90 }
 	A.LABEL = { "Move X", "Move Y", "Move Z", "Turn X", "Turn Y", "Turn Z" }
-	local function star(x) if Core.Spin then return Core.Spin.align(x) end return x end
+	local function star(x) if Core.Spin then x = Core.Spin.align(x) end if Core.Halo then x = Core.Halo.align(x) end return x end
 
 	function A.api()
 		local a = GENV.AtsukoAlign
@@ -24456,6 +24465,7 @@ function Core.frame(dt)
 		NP.slowTick()
 		Player.watch()
 		Core.Spin.tick()
+		Core.Halo.tick()
 		if Player.sleepAt and os.clock() >= Player.sleepAt then
 			Player.sleepAt, Player.sleepMins = nil, 0
 			Player.pause()
@@ -26141,7 +26151,8 @@ function HUB.Destroy()
 	if GENV.AtsukoNotify == Core.API.Notify then GENV.AtsukoNotify = nil end
 	if Core.emoteWeaponsApi and GENV.AtsukoEmoteWeapons == Core.emoteWeaponsApi then GENV.AtsukoEmoteWeapons = nil end
 	pcall(Core.Spin.release)
-	if GENV.AtsukoSpin == Core.Spin.apply then GENV.AtsukoSpin = nil end
+	pcall(Core.Halo.release)
+	if GENV.AtsukoSpin == Core.spinDispatch then GENV.AtsukoSpin = nil end
 end
 
 Core.Boot.mark("gui")

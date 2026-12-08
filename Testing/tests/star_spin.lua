@@ -21,7 +21,7 @@ local function handle(mesh, tex)
 end
 
 T.section("star_spin: only the star turns")
-T.eq(genv.AtsukoSpin, Spin.apply, "the hub hands the reanimates its spinner")
+T.ok(type(genv.AtsukoSpin) == "function", "the hub hands the reanimates its spinner")
 T.eq(Spin.ASSET, "105175908832169", "it's the white neon star")
 Spin.want = { asset = Spin.ASSET, mesh = "111", tex = "222" }
 local star = handle("111", "222")

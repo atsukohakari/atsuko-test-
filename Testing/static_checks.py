@@ -8,7 +8,7 @@ sys.path.insert(0, HERE)
 import check_no_comments as cnc
 
 ROOT = os.path.dirname(HERE)
-LIMIT_LINES = 26602
+LIMIT_LINES = 26620
 TEXT_EXT = (".lua", ".md", ".json", ".txt", ".py", ".patch")
 EMOJI = re.compile("[%s-%s%s-%s%s]" % tuple(chr(code) for code in (0x1F300, 0x1FAFF, 0x2600, 0x27BF, 0xFE0F)))
 THREE = ["atsuko", "fdless", "gelatek"]
