@@ -55,9 +55,11 @@ local Hat = {
 	SPEEDS = { { 0, "Stop" }, { 2, "Slow" }, { 6, "Normal" }, { 12, "Fast" }, { 24, "Vortex" } },
 	WORDS = { "f3x", "btool" },
 	speed = 6,
-	ang = 0,
+	ax = 0,
+	ay = 0,
+	YRATE = 0.6,
 	LAY = ANG(math.pi / 2, 0, 0),
-	GAP = 0.25,
+	GAP = 0.15,
 	want = nil,
 	alive = true,
 }
@@ -152,15 +154,19 @@ function Hat.tag()
 	end
 end
 
-function Hat.thick()
+function Hat.reach()
 	local rec = U.firstOf("btools")
 	local ok, size = pcall(function()
 		return rawget(rec.e, "p").Size
 	end)
 	if ok and typeof(size) == "Vector3" then
-		return math.min(size.X, size.Y, size.Z)
+		return math.clamp(size.Magnitude / 2, 0.1, 3)
 	end
-	return 0.4
+	return 0.8
+end
+
+function Hat.turn()
+	return ANG(0, Hat.ay, 0) * ANG(Hat.ax, 0, 0) * Hat.LAY
 end
 
 function Hat.align()
@@ -175,10 +181,12 @@ function Hat.align()
 end
 
 function Hat.place(dt)
-	Hat.ang = (Hat.ang + (tonumber(dt) or 0) * Hat.speed) % TAU
-	local up = 0.5 + math.clamp(Hat.thick() / 2, 0.05, 1) + Hat.GAP
+	local step = (tonumber(dt) or 0) * Hat.speed
+	Hat.ax = (Hat.ax + step) % TAU
+	Hat.ay = (Hat.ay + step * Hat.YRATE) % TAU
+	local up = 0.5 + Hat.reach() + Hat.GAP
 	local al = Hat.align()
-	Hat.over.Offset = CF(0, up, 0) * al * ANG(0, Hat.ang, 0) * Hat.LAY * al:Inverse()
+	Hat.over.Offset = CF(0, up, 0) * al * Hat.turn() * al:Inverse()
 end
 
 function Hat.options()

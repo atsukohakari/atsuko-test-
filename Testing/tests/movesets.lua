@@ -512,28 +512,36 @@ do
 	T.ok(playing("180426354") ~= nil, "and walks like R6")
 	local rec = U.firstOf("btools")
 	T.ok(rec ~= nil and rec.e == w.f3x[1], "the F3X hat is found")
-	local rel = U.world.Head:Inverse() * rec.cf
-	T.ok((rel.Position - Vector3.new(0, 1.15, 0)).Magnitude < 1e-4, "it sits just above the head")
+	local function relNow()
+		return U.world.Head:Inverse() * U.firstOf("btools").cf
+	end
+	local function near(a, b)
+		return (a.Position - b.Position).Magnitude < 1e-3 and (a.LookVector - b.LookVector).Magnitude < 1e-3 and (a.RightVector - b.RightVector).Magnitude < 1e-3
+	end
+	local up = 0.5 + Vector3.new(0.8, 1, 1.6).Magnitude / 2 + 0.15
+	local rel = relNow()
+	T.ok((rel.Position - Vector3.new(0, up, 0)).Magnitude < 1e-4, "it floats high enough that its corners never touch the head")
 	T.eq(w.gun[2].Part1, w.api.V.Head, "other hats are left alone")
-	T.ok((rel.LookVector - Vector3.new(0, 1, 0)).Magnitude < 1e-4, "it lies flat, face up")
-	local side = rel.RightVector
+	T.ok(near(rel, CFrame.new(0, up, 0) * U.Hat.turn()), "it is turned on both axes")
+	local x0, y0 = U.Hat.ax, U.Hat.ay
 	frames(w, "idle", 3)
-	local rel2 = U.world.Head:Inverse() * U.firstOf("btools").cf
-	T.ok((rel2.RightVector - side).Magnitude > 1e-3, "it spins")
-	T.ok((rel2.LookVector - Vector3.new(0, 1, 0)).Magnitude < 1e-4, "flat like a plate")
-	T.ok((rel2.Position - Vector3.new(0, 1.15, 0)).Magnitude < 1e-4, "in place")
+	local rel2 = relNow()
+	local dx, dy = (U.Hat.ax - x0) % (math.pi * 2), (U.Hat.ay - y0) % (math.pi * 2)
+	T.ok(dx > 1e-3 and dy > 1e-3, "it tumbles on X and Y at once")
+	T.ok(math.abs(dy - dx * U.Hat.YRATE) < 1e-6, "Y turns slower than X like a tumbling cube")
+	T.ok((rel2.LookVector - rel.LookVector).Magnitude > 1e-3, "so the face it shows keeps changing")
+	T.ok((rel2.Position - rel.Position).Magnitude < 1e-4, "in place")
 	AL.set(1, 1, 1)
 	AL.set(1, 4, 30)
 	frames(w, "idle", 1)
-	local tilt = (U.world.Head:Inverse() * U.firstOf("btools").cf)
-	local want = Vector3.new(0, math.cos(math.rad(30)), math.sin(math.rad(30)))
-	T.ok((tilt.LookVector - want).Magnitude < 1e-3, "Turn X tilts the plate it spins in")
-	T.ok((tilt.Position - Vector3.new(1, 1.15, 0)).Magnitude < 1e-3, "Move X moves it over")
+	local al = CFrame.new(1, 0, 0) * CFrame.Angles(math.rad(30), 0, 0)
+	local tilt = relNow()
+	T.ok(near(tilt, CFrame.new(0, up, 0) * al * U.Hat.turn()), "Turn X tilts the way it tumbles")
+	T.ok((tilt.Position - Vector3.new(1, up, 0)).Magnitude < 1e-3, "Move X moves it over")
 	frames(w, "idle", 3)
-	local tilt2 = (U.world.Head:Inverse() * U.firstOf("btools").cf)
-	T.ok((tilt2.LookVector - want).Magnitude < 1e-3, "and it keeps that angle while it spins")
-	T.ok((tilt2.Position - Vector3.new(1, 1.15, 0)).Magnitude < 1e-3, "without circling around")
-	T.ok((tilt2.RightVector - tilt.RightVector).Magnitude > 1e-3)
+	local tilt2 = relNow()
+	T.ok((tilt2.Position - Vector3.new(1, up, 0)).Magnitude < 1e-3, "without circling around")
+	T.ok((tilt2.LookVector - tilt.LookVector).Magnitude > 1e-3)
 	AL.reset(1)
 	local opt = AL and AL.optList and AL.optList[1]
 	T.eq(opt and opt[3], "choice", "the alignment window has a spin speed")
