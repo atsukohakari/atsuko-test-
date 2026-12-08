@@ -323,12 +323,18 @@ T.eq(blade and blade.kind, "hat", "on the Hat tab")
 T.eq(blade and blade.category, "Hat")
 T.eq(#Repo.entries, LISTED, "every script the manifest lists is there once")
 T.eq(Repo.byPath["Scripts/_unlisted/TheSniper.lua"], nil, "an unlisted script stays hidden")
-T.eq(Repo.byPath["Scripts/Hat/FEBtools.lua"], nil, "FE Btools is hidden from everyone else")
+T.ok(Repo.byPath["Scripts/Hat/FEBtools.lua"] ~= nil, "FE Btools is public, everyone sees it")
+local OWNED = "Scripts/Hat/OwnerOnly.lua"
+Repo.manifest[OWNED] = { name = "Owner Only", kind = "hat", owner = true }
+Repo.set(Repo.withManifest(listOf({ REAL })))
+T.eq(Repo.byPath[OWNED], nil, "a script the manifest marks owner is hidden from everyone else")
+T.eq(#Repo.entries, LISTED)
 LP.UserId = Core.OWNER_ID
 Repo.set(Repo.withManifest(listOf({ REAL })))
-T.ok(Repo.byPath["Scripts/Hat/FEBtools.lua"] ~= nil, "but shows for Atsuko")
+T.ok(Repo.byPath[OWNED] ~= nil, "but shows for Atsuko")
 T.eq(#Repo.entries, LISTED + 1)
 LP.UserId = 1
+Repo.manifest[OWNED] = nil
 Repo.set(Repo.withManifest(listOf({ REAL })))
 local seen = {}
 local twice = 0

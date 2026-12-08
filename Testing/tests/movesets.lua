@@ -494,15 +494,15 @@ do
 	noWarns("R6 stopping")
 end
 
-T.section("movesets: FE Btools spins the F3X hat on Atsuko's head")
+T.section("movesets: FE Btools spins the F3X hat on your head")
 do
 	local lp = game:GetService("Players").LocalPlayer
-	lp._p.UserId = 10959525032
+	lp._p.UserId = 1
 	local w = start("Scripts/Hat/FEBtools.lua", function(w, api)
 		w.f3x = { api.hat("Holdable F3X Tool", "901", "902", Vector3.new(0.8, 1, 1.6)) }
 	end)
 	local U = genv.AtsukoFEBtools
-	T.ok(U ~= nil, "it runs for Atsuko")
+	T.ok(U ~= nil, "it runs for anyone, not only Atsuko")
 	frames(w, "idle", 10)
 	noWarns("FE Btools")
 	local AL = genv.AtsukoAlign
@@ -578,11 +578,6 @@ do
 	T.eq(AL.opts and genv.AtsukoAlign.opts().spin, 12, "with the saved speed")
 	stopAll(w)
 	files["FEBtoolsHat.json"] = nil
-	lp._p.UserId = 1
-	w = start("Scripts/Hat/FEBtools.lua")
-	T.eq(genv.AtsukoFEBtools, nil, "it won't run for anyone else")
-	T.ok(string.find(tostring(warns[1]), "private", 1, true) ~= nil)
-	warns = {}
 end
 
 T.section("movesets: Linked Sword is Uhhhhhh's own")
