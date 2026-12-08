@@ -215,16 +215,6 @@ function Mod.init(ctx)
 		return 16
 	end
 
-	local function textW(text)
-		local ok, v = pcall(function()
-			return TextService:GetTextSize(text, 14, FONT_B, Vector2.new(2000, 100)).X
-		end)
-		if ok and type(v) == "number" and v > 0 then
-			return math.ceil(v)
-		end
-		return math.ceil(#tostring(text) * 14 * 0.55)
-	end
-
 	local function stage(name, t)
 		local full = name ~= "summary"
 		local mid = Mod.SUM_H / 2
@@ -232,6 +222,9 @@ function Mod.init(ctx)
 		UI.tween(pop, t, { Scale = full and 1 or Mod.SUM_ICON / Mod.ICON }, Enum.EasingStyle.Quint)
 		UI.tween(title, t, { Position = full and UDim2.fromOffset(TX, 15) or UDim2.fromOffset(Mod.SUM_H + 6, (Mod.SUM_H - 18) / 2) }, Enum.EasingStyle.Quint)
 		UI.tween(body, full and 0 or math.min(t, 0.12), { TextTransparency = full and body.TextTransparency or 1 })
+		if not full then
+			UI.tween(title, math.min(t, 0.12), { TextTransparency = 1 })
+		end
 		stamp.Visible = full
 		if not full then
 			count.Visible = false
@@ -408,7 +401,8 @@ function Mod.init(ctx)
 		end
 		clearButtons()
 		body.TextTruncate = Enum.TextTruncate.AtEnd
-		local w = math.min(width(), Mod.SUM_H + 6 + textW(title.Text) + 20)
+		local pw = select(6, anchor(width()))
+		local w = math.max(Mod.SUM_H, tonumber(pw) or Mod.SUM_H)
 		local cx, edge = anchor(w)
 		stage("summary", Mod.FOLD)
 		local tw = UI.tween(f, Mod.FOLD, { Position = UDim2.fromOffset(cx, edge), Size = UDim2.fromOffset(w, Mod.SUM_H) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)

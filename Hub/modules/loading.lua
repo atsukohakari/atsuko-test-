@@ -16,6 +16,10 @@ Mod.FILL = 0.84
 Mod.ROOM = 2
 Mod.FOV = 20
 Mod.SPIN = { size = 22, tilt = -65, speed = 120 }
+Mod.DEFAULT = { -2.25, -1.25, 1.25, 45, 30, 0 }
+Mod.SAMPLES = { { -0.25, -0.25 }, { 0.25, 0.25 }, { 0.25, -0.25 }, { -0.25, 0.25 } }
+Mod.LAYER = 0.4
+Mod.BOB = 2
 Mod.W = 272
 Mod.H = 78
 Mod.SMALL_W = 150
@@ -200,7 +204,8 @@ function Mod.spotFile()
 end
 
 function Mod.defaultSpot()
-	return { v = { 0, 0, 0, 0, 0, 0 }, size = Mod.HALO }
+	local d = Mod.DEFAULT
+	return { v = { d[1], d[2], d[3], d[4], d[5], d[6] }, size = Mod.HALO }
 end
 
 function Mod.cleanSpot(raw)
@@ -285,43 +290,60 @@ function Mod.turnOf(v)
 	return CFrame.Angles(math.rad(v[4]), math.rad(v[5]), math.rad(v[6]))
 end
 
+local function setZ(halo, z)
+	halo.ZIndex = z
+	local rig = rigs[halo]
+	for _, l in ipairs(rig and rig.layers or {}) do
+		l.vp.ZIndex = z
+	end
+end
+
 function Mod.makeHalo(parent)
 	local UI = ctx.UI
-	local vp = UI.new("ViewportFrame", {
+	local box = UI.new("Frame", {
 		Name = "Halo",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(Mod.HALO_X, Mod.HALO_Y - Mod.HALO / 2),
 		Size = UDim2.fromOffset(Mod.HALO * Mod.ROOM, Mod.HALO * Mod.ROOM),
-		ImageTransparency = 1,
-		ImageColor3 = Mod.TINT.halo,
-		Ambient = Color3.fromRGB(190, 190, 190),
-		LightColor = Color3.fromRGB(110, 110, 110),
-		LightDirection = Vector3.new(-0.4, -0.6, -1),
 		Visible = false,
 		ZIndex = 3,
 	}, parent)
-	local cam = UI.new("Camera", { FieldOfView = Mod.FOV, CFrame = CFrame.new(0, 0, Mod.camDist()) }, vp)
-	vp.CurrentCamera = cam
-	local rig = { cam = cam }
-	for _, s in ipairs(Mod.SHAPE) do
-		for _, b in ipairs(Mod.bars(s)) do
-			local at = CFrame.new(b[1], b[2], b[3])
-			local part = UI.new("Part", {
-				Name = "Bar",
-				Anchored = true,
-				CanCollide = false,
-				CastShadow = false,
-				Material = Enum.Material.SmoothPlastic,
-				Color = Color3.new(1, 1, 1),
-				Size = Vector3.new(b[4], b[5], Mod.THICK),
-				CFrame = at,
-			}, vp)
-			rig[#rig + 1] = { part = part, at = at }
+	local rig = { layers = {}, parts = {} }
+	for i, j in ipairs(Mod.SAMPLES) do
+		local vp = UI.new("ViewportFrame", {
+			Name = "Layer" .. i,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ImageTransparency = 1,
+			ImageColor3 = Mod.TINT.halo,
+			Ambient = Color3.fromRGB(235, 235, 235),
+			LightColor = Color3.new(1, 1, 1),
+			LightDirection = Vector3.new(0, 0, -1),
+			ZIndex = 3,
+		}, box)
+		local cam = UI.new("Camera", { FieldOfView = Mod.FOV, CFrame = CFrame.new(0, 0, Mod.camDist()) }, vp)
+		vp.CurrentCamera = cam
+		rig.layers[i] = { vp = vp, cam = cam, jx = j[1], jy = j[2] }
+		for _, s in ipairs(Mod.SHAPE) do
+			for _, b in ipairs(Mod.bars(s)) do
+				local at = CFrame.new(b[1], b[2], b[3])
+				local part = UI.new("Part", {
+					Name = "Bar",
+					Anchored = true,
+					CanCollide = false,
+					CastShadow = false,
+					Material = Enum.Material.SmoothPlastic,
+					Color = Color3.new(1, 1, 1),
+					Size = Vector3.new(b[4], b[5], Mod.THICK),
+					CFrame = at,
+				}, vp)
+				rig.parts[#rig.parts + 1] = { part = part, at = at }
+			end
 		end
 	end
-	rigs[vp] = rig
-	return vp
+	rigs[box] = rig
+	return box
 end
 
 function Mod.rigOf(halo)
@@ -329,16 +351,56 @@ function Mod.rigOf(halo)
 end
 
 function Mod.tint(halo, name)
-	halo.ImageColor3 = Mod.TINT[name] or Mod.TINT.halo
+	local rig = rigs[halo]
+	for _, l in ipairs(rig and rig.layers or {}) do
+		l.vp.ImageColor3 = Mod.TINT[name] or Mod.TINT.halo
+	end
+end
+
+function Mod.fade(halo, t, on)
+	local rig = rigs[halo]
+	local goal = on and Mod.LAYER or 1
+	for _, l in ipairs(rig and rig.layers or {}) do
+		if t and t > 0 then
+			tween(l.vp, t, { ImageTransparency = goal })
+		else
+			l.vp.ImageTransparency = goal
+		end
+	end
 end
 
 function Mod.turnRig(halo, turn)
 	local rig = rigs[halo]
+	for _, r in ipairs(rig and rig.parts or {}) do
+		r.part.CFrame = turn * r.at
+	end
+end
+
+function Mod.aim(halo, bob)
+	local rig = rigs[halo]
 	if not rig then
 		return
 	end
-	for _, r in ipairs(rig) do
-		r.part.CFrame = turn * r.at
+	local px = 0
+	pcall(function()
+		px = halo.AbsoluteSize.Y
+	end)
+	if type(px) ~= "number" or px <= 0 then
+		px = halo.Size.Y.Offset
+	end
+	if px <= 0 then
+		return
+	end
+	bob = bob or 0
+	local key = math.floor(px * 100 + 0.5) .. ":" .. math.floor(bob * 1000 + 0.5)
+	if rig.aim == key then
+		return
+	end
+	rig.aim = key
+	local d = Mod.camDist()
+	local spp = 2 * d * math.tan(math.rad(Mod.FOV) / 2) / px
+	for _, l in ipairs(rig.layers) do
+		l.cam.CFrame = CFrame.new(l.jx * spp, (l.jy + bob) * spp, d)
 	end
 end
 
@@ -347,14 +409,15 @@ function Mod.placeHalo(halo, spot, t)
 	local v = spot.v
 	local size = spot.size * math.clamp(1 + v[3] * 0.1, 0.1, 5)
 	halo.Size = UDim2.fromOffset(size * Mod.ROOM, size * Mod.ROOM)
-	halo.Position = UDim2.fromOffset(Mod.HALO_X + v[1] * Mod.UNIT, Mod.HALO_Y - v[2] * Mod.UNIT - size / 2 + math.sin((t or 0) * 2.4) * 2)
-	halo.ZIndex = v[3] < 0 and 0 or 3
+	halo.Position = UDim2.fromOffset(Mod.HALO_X + v[1] * Mod.UNIT, Mod.HALO_Y - v[2] * Mod.UNIT - size / 2)
+	setZ(halo, v[3] < 0 and 0 or 3)
 	local rig = rigs[halo]
 	local key = v[4] .. "," .. v[5] .. "," .. v[6]
 	if rig and rig.key ~= key then
 		rig.key = key
 		Mod.turnRig(halo, Mod.turnOf(v))
 	end
+	Mod.aim(halo, math.sin((t or 0) * 2.4) * Mod.BOB)
 end
 
 function Mod.showHalo()
@@ -364,7 +427,7 @@ function Mod.showHalo()
 	Mod.tint(st.halo, st.haloName)
 	st.halo.Visible = true
 	st.haloPop.Scale = 0.4
-	tween(st.halo, 0.35, { ImageTransparency = 0 })
+	Mod.fade(st.halo, 0.35, true)
 	tween(st.haloPop, 0.5, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 end
 
@@ -534,7 +597,7 @@ function Mod.still(p, pct, item)
 	p.track.Transparency = 0.85
 	p.arc.Transparency = 0
 	p.halo.Visible = true
-	p.halo.ImageTransparency = 0
+	Mod.fade(p.halo, 0, true)
 	p.haloPop.Scale = 1
 	return p
 end
@@ -614,7 +677,7 @@ local function morph(cb)
 		tween(st.check, 0.15, { ImageTransparency = 1 })
 	end
 	if st.halo then
-		tween(st.halo, 0.25, { ImageTransparency = 1 })
+		Mod.fade(st.halo, 0.25, false)
 		tween(st.haloPop, 0.3, { Scale = 0.4 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	end
 	local goal = { BackgroundTransparency = 0 }
@@ -813,8 +876,8 @@ function Mod.musicStep(dt)
 		mus.halo = Mod.makeHalo(art)
 		mus.halo.Position = UDim2.fromScale(0.5, 0)
 		mus.halo.Size = UDim2.fromOffset(size, size)
-		mus.halo.ImageTransparency = 0
-		mus.halo.ZIndex = (tonumber(art.ZIndex) or 1) + 1
+		Mod.fade(mus.halo, 0, true)
+		setZ(mus.halo, (tonumber(art.ZIndex) or 1) + 1)
 		Mod.tint(mus.halo, Mod.HALOS[1])
 	end
 	mus.halo.Visible = true
@@ -822,6 +885,7 @@ function Mod.musicStep(dt)
 	mus.speed = mus.speed + (want - mus.speed) * math.min(1, dt * 3)
 	mus.angle = (mus.angle + mus.speed * dt) % 360
 	Mod.turnRig(mus.halo, CFrame.Angles(math.rad(Mod.SPIN.tilt), 0, 0) * CFrame.Angles(0, 0, math.rad(mus.angle)))
+	Mod.aim(mus.halo, 0)
 end
 
 function Mod.stopMusic()

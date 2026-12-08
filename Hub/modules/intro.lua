@@ -110,10 +110,11 @@ local function makeApi()
 		Mod.paint()
 	end
 	function a.reset(s)
-		a.put(s, { 0, 0, 0, 0, 0, 0 })
+		local d = Ld().defaultSpot()
+		a.put(s, d.v)
 		local sp = spotOf(s)
 		if sp then
-			sp.size = Ld().HALO
+			sp.size = d.size
 		end
 	end
 	function a.save()
