@@ -12,7 +12,7 @@ Bar.BAR_W = 3
 Bar.BAR_GAP = 2
 Bar.ART = 26
 Bar.BADGE = 26
-Bar.SPIN = 40
+Bar.ART_ROUND = 7
 Bar.HUE = 0.05
 Bar.COLORS = { BLACK = { 0, 0, 0 }, WHITE = { 245, 245, 247 }, GRAY = { 142, 142, 147 }, GREEN = { 48, 209, 88 }, RED = { 255, 69, 58 }, KEY = { 38, 38, 40 } }
 
@@ -158,9 +158,9 @@ local function iconIn(parent, name, size, color, offX)
 	return ok and ic or nil
 end
 
-local function disc(parent, name, size, z)
+local function thumb(parent, name, size, z)
 	local a = new("ImageLabel", { Name = name, BorderSizePixel = 0, Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0, 0.5), ScaleType = Enum.ScaleType.Crop, BackgroundColor3 = Bar.KEY, Image = "", ZIndex = z, Visible = false }, parent)
-	corner(a, size // 2)
+	corner(a, Bar.ART_ROUND)
 	return a
 end
 
@@ -204,10 +204,8 @@ local function build()
 	corner(P.stop, 13)
 	P.square = new("Frame", { Name = "Square", BorderSizePixel = 0, Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Bar.RED, ZIndex = z + 3 }, P.stop)
 	corner(P.square, 2)
-	P.art = disc(f, "BarArt", Bar.ART, z + 1)
+	P.art = thumb(f, "BarArt", Bar.ART, z + 1)
 	P.artNote = iconIn(P.art, "music", 12, Bar.GRAY)
-	P.hole = new("Frame", { Name = "Hole", BorderSizePixel = 0, Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Bar.BLACK, BackgroundTransparency = 0.2, ZIndex = z + 2 }, P.art)
-	corner(P.hole, 3)
 	local logo = ctx.Pill.logo
 	if logo then
 		logo.Visible = false
@@ -284,7 +282,6 @@ local function music(info)
 	P.art.Image = art
 	P.art.Position = UDim2.new(0, x, 0.5, 0)
 	if P.artNote then P.artNote.Visible = art == "" end
-	P.hole.Visible = art ~= ""
 	x += Bar.ART + 10
 	local title = tostring(info.song or "")
 	local room = Bar.MAX_W - x - Bar.GAP - Bar.waveWidth() - 14
@@ -427,10 +424,6 @@ function Bar.beat(dt, level)
 	local info = bar.info
 	local playing = info and info.playing
 	local live = (bar.mode == "music" and playing) or (bar.mode == "aiko" and info and info.aiko and info.aiko.state == "speaking")
-	if playing then
-		local turn = (dt or 0) * Bar.SPIN
-		if P.art.Visible and P.art.Image ~= "" then P.art.Rotation = (P.art.Rotation + turn) % 360 end
-	end
 	if P.halo and P.halo.Visible then
 		local pulse = 0.5 + 0.5 * math.sin(bar.beat * 4)
 		P.halo.Size = UDim2.fromOffset(12 + math.floor(pulse * 8 + 0.5), 12 + math.floor(pulse * 8 + 0.5))
