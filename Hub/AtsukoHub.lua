@@ -24085,6 +24085,7 @@ do
 	end
 	local stk, serr = Core.loadModule("sticker", nil, setmetatable({ reg = reg, view = Settings.views[1], order = 39 }, { __index = Core.ctx }))
 	if stk then Core.Sticker = stk else Log.add("error", "Hub", "sticker: " .. tostring(serr)) end
+	if not Core.Boot.safe then Core.AtBring = Core.loadModule("atbring") end
 end
 
 function Core.placeIsland()
