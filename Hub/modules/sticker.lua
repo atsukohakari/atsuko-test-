@@ -12,9 +12,6 @@ Mod.ROUND = 28
 Mod.GROW = 0.45
 Mod.SHRINK = 0.3
 Mod.POP = 0.3
-Mod.FOLLOW = 12
-Mod.FLOAT = 3
-Mod.FLOAT_SPEED = 1.6
 Mod.Z = 4000
 Mod.Z_OPEN = 4002
 Mod.Z_CATCH = 3985
@@ -259,7 +256,6 @@ local function snapClosed()
 	local b = st.bubble
 	b.AnchorPoint = ap
 	b.Position = pos
-	st.bx, st.by = pos.X.Offset, pos.Y.Offset
 	b.Size = size
 	setCorners(math.floor(d / 2))
 	st.holder.Size = UDim2.new(1, -Mod.CLOSED_PAD * 2, 1, -Mod.CLOSED_PAD * 2)
@@ -336,8 +332,19 @@ local function setShown(on)
 		snapClosed()
 		b.Visible = true
 		if S.animations then
-			pop.Scale = 0
+			local pos, _, _, d = closedPlace()
+			local _, _, _, left = Mod.rect()
+			local inward = left and (d + Mod.GAP) or -(d + Mod.GAP)
+			b.Position = UDim2.fromOffset(pos.X.Offset + inward, pos.Y.Offset)
+			pop.Scale = 0.5
+			st.moving = true
+			local tw = tween(b, Mod.GROW, { Position = pos }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 			tween(pop, Mod.POP, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			ctx.UI.done(tw, function()
+				if st.alive and st.tk == my and st.shown and not st.open then
+					snapClosed()
+				end
+			end)
 		else
 			pop.Scale = 1
 		end
@@ -398,25 +405,13 @@ function Mod.step(dt)
 	end
 	if not st.open and not st.moving then
 		local pos, size, ap = closedPlace()
-		local _, _, _, left, low = Mod.rect()
 		local b = st.bubble
-		local still = ctx.S and ctx.S.animations == false
-		b.AnchorPoint = ap
-		if still or st.left ~= left or st.low ~= low then
-			st.bx, st.by = pos.X.Offset, pos.Y.Offset
-		else
-			local a = math.min(1, (tonumber(dt) or 0) * Mod.FOLLOW)
-			st.bx = (st.bx or pos.X.Offset) + (pos.X.Offset - (st.bx or pos.X.Offset)) * a
-			st.by = (st.by or pos.Y.Offset) + (pos.Y.Offset - (st.by or pos.Y.Offset)) * a
+		if b.AnchorPoint ~= ap then
+			b.AnchorPoint = ap
 		end
-		st.left, st.low = left, low
-		local fx, fy = 0, 0
-		if not still then
-			st.ft = (st.ft or 0) + (tonumber(dt) or 0)
-			fy = math.sin(st.ft * Mod.FLOAT_SPEED) * Mod.FLOAT
-			fx = math.cos(st.ft * Mod.FLOAT_SPEED * 0.7) * (Mod.FLOAT * 0.5)
+		if b.Position ~= pos then
+			b.Position = pos
 		end
-		b.Position = UDim2.fromOffset(st.bx + fx, st.by + fy)
 		if b.Size ~= size then
 			b.Size = size
 			setCorners(math.floor(size.X.Offset / 2))

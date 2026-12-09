@@ -125,23 +125,18 @@ St.step(0.016)
 T.eq(b.Position.X.Offset, 1280 - 12 - 150 - St.GAP, "next to it, inside the screen")
 T.eq(b.AnchorPoint.X, 1, "and opens toward the middle")
 
-T.section("sticker: it floats and glides on the outside")
+T.section("sticker: it slides out from the main island when it appears")
 do
-	local fenv, fSt, fctx = boot({ S = { animations = true } })
+	local fenv, fSt = boot({ S = { animations = true } })
 	local fb = fSt.parts().bubble
-	local fbase = 640 + 75 + fSt.GAP
-	fSt.step(0.016)
-	local p1 = fb.Position
-	fSt.step(0.25)
-	local p2 = fb.Position
-	T.ok(p1.X.Offset ~= p2.X.Offset or p1.Y.Offset ~= p2.Y.Offset, "it keeps gently moving on its own")
-	T.ok(math.abs(p1.X.Offset - fbase) <= fSt.FLOAT + 0.5, "while staying right beside the island")
-	fctx.Pill.frame.Position = UDim2.new(0, 200, 0, 6)
-	fSt.step(0.016)
-	local mid = fb.Position.X.Offset
-	fSt.step(5)
-	local done = fb.Position.X.Offset
-	T.ok(math.abs(done - mid) > 20, "and glides over when the island moves instead of snapping")
+	local finalX = 640 + 75 + fSt.GAP
+	local startX = fb.Position.X.Offset
+	T.ok(startX < finalX - 10, "it starts tucked in by the island")
+	fenv.advance(0.6)
+	T.eq(math.floor(fb.Position.X.Offset + 0.5), finalX, "and settles into its spot beside it")
+	local held = fb.Position.X.Offset
+	fSt.step(0.2)
+	T.eq(fb.Position.X.Offset, held, "then holds still, no floating")
 end
 
 T.section("sticker: other stickers and their shapes")
