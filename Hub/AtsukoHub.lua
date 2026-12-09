@@ -711,6 +711,7 @@ local DEFAULTS = {
 	font = "Gotham",
 	openOnLoad = true,
 	loadScreen = true,
+	autoUpdate = true,
 	homeDensity = "comfortable",
 	homeCollapsed = {},
 	chatOn = true,
@@ -8248,7 +8249,12 @@ do
 				Ver.latest = v
 				if Ver.told ~= v then
 					Ver.told = v
-					notify("Update ready", Core.VTAG .. v .. " is out, open Home to update", "ok", 5)
+					if S.autoUpdate ~= false and X.loadstring then
+						notify("Updating", Core.VTAG .. v .. " is out, getting it for you now", "ok", 4)
+						Ver.update()
+					else
+						notify("Update ready", Core.VTAG .. v .. " is out, open Home to update", "ok", 5)
+					end
 				end
 				Bus.fire("update", v)
 			else
@@ -15802,7 +15808,7 @@ do
 		local arg = rest ~= "" and rest or nil
 		if def.kind == "toggle" then
 			local la = arg and string.lower(arg)
-			if off or la == "off" then return Cmd.set(def.id, false) end
+			if off or la == "off" or la == "normal" or la == "reset" or la == "server" or la == "default" then return Cmd.set(def.id, false) end
 			if la == "toggle" then return Cmd.toggle(def.id) end
 			if la == "on" then arg = nil end
 			return Cmd.set(def.id, true, arg)
@@ -16430,8 +16436,8 @@ do
 	end)
 	Cmd.add({
 		id = "time", name = "Time of day", icon = "sunrise", cat = "Visual", kind = "toggle",
-		usage = "time [0-24]", aliases = { "clocktime" }, offNames = { "untime" },
-		desc = "Pick the time of day just for you. 14 is midday, 0 is midnight.",
+		usage = "time [0-24 | normal]", aliases = { "clocktime" }, offNames = { "untime" },
+		desc = "Pick the time of day just for you. 14 is midday, 0 is midnight. Type time normal to give it back to the game.",
 		label = function() return "On  ·  " .. Cmd.val("time", "value", 14) .. ":00" end,
 		start = function(arg)
 			local v = tonumber(arg)
@@ -21073,6 +21079,10 @@ do
 	Settings.verInfo = Ctl.info(v, 2, "Version", Core.VTAG .. HUB_VERSION .. (Origin.root and ("  ·  from " .. Origin.root) or ""))
 	Ctl.action(v, 3, "What's new", "sparkles", false, function() Ver.showNews() end)
 	Ctl.action(v, 4, "Check for updates", "download", false, function() Ver.check(true) end)
+	Ctl.toggle(v, 4, "Update automatically", "Gets new versions by itself, no reloading", function() return S.autoUpdate end, function(x)
+		S.autoUpdate = x
+		saveSettings()
+	end)
 	Ctl.action(v, 5, "Copy the hub loadstring", "copy", false, function()
 		copyText(Origin.loader(), "Hub loadstring")
 	end)

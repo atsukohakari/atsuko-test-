@@ -21,6 +21,7 @@ Mod.DEFAULT = { -2.25, -1.25, 1.25, 45, 30, 0 }
 Mod.SAMPLES = { { -0.25, -0.25 }, { 0.25, 0.25 }, { 0.25, -0.25 }, { -0.25, 0.25 } }
 Mod.LAYER = 0.4
 Mod.BOB = 2
+Mod.BLUR = 18
 Mod.W = 272
 Mod.H = 78
 Mod.SMALL_W = 150
@@ -61,6 +62,44 @@ end
 local function localDir()
 	local Core = ctx.Core
 	return (Core and Core.LOCAL_DIR) or "Atsuko Hub"
+end
+
+local function setBlur(on)
+	local okL, Lighting = pcall(function()
+		return game:GetService("Lighting")
+	end)
+	if not okL or not Lighting then
+		return
+	end
+	if on then
+		if st.blur and st.blur.Parent then
+			return
+		end
+		pcall(function()
+			local old = Lighting:FindFirstChild("AtsukoLoadingBlur")
+			if old then
+				old:Destroy()
+			end
+		end)
+		local ok, fx = pcall(function()
+			return ctx.UI.new("BlurEffect", { Name = "AtsukoLoadingBlur", Size = 0 }, Lighting)
+		end)
+		if ok and fx then
+			st.blur = fx
+			tween(fx, 0.35, { Size = Mod.BLUR }, Enum.EasingStyle.Quad)
+		end
+	else
+		local fx = st.blur
+		st.blur = nil
+		if fx and fx.Parent then
+			local tw = tween(fx, 0.3, { Size = 0 }, Enum.EasingStyle.Quad)
+			after(tw, function()
+				pcall(function()
+					fx:Destroy()
+				end)
+			end)
+		end
+	end
 end
 
 local function countFile()
@@ -693,6 +732,7 @@ local function morph(cb)
 		return
 	end
 	fit()
+	setBlur(false)
 	local cx, cy, w, h, shown, pf = Mod.target()
 	content(0.15, false)
 	if st.check then
@@ -803,6 +843,7 @@ local function start(c)
 	end
 	wrapNet()
 	place(st.gui)
+	setBlur(true)
 	local RS = runService()
 	if RS and RS.Heartbeat then
 		st.conns[#st.conns + 1] = RS.Heartbeat:Connect(Mod.step)
@@ -821,6 +862,7 @@ function Mod.destroy()
 	end
 	st.alive = false
 	unwrapNet()
+	setBlur(false)
 	local HUB = ctx and ctx.HUB
 	if st.hid and HUB and HUB.gui then
 		pcall(function()

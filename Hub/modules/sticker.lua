@@ -7,6 +7,7 @@ Mod.BOX_W = 240
 Mod.BOX_H = 220
 Mod.MIN = 96
 Mod.PAD = 6
+Mod.CLOSED_PAD = 4
 Mod.ROUND = 28
 Mod.GROW = 0.45
 Mod.SHRINK = 0.3
@@ -257,8 +258,8 @@ local function snapClosed()
 	b.Position = pos
 	b.Size = size
 	setCorners(math.floor(d / 2))
-	st.holder.Size = UDim2.fromScale(1, 1)
-	mediaCorners(math.floor(d / 2))
+	st.holder.Size = UDim2.new(1, -Mod.CLOSED_PAD * 2, 1, -Mod.CLOSED_PAD * 2)
+	mediaCorners(math.max(0, math.floor(d / 2) - Mod.CLOSED_PAD))
 	b.ZIndex = Mod.Z
 	st.moving = false
 end
@@ -281,8 +282,8 @@ function Mod.close(instant)
 	st.bubble.AnchorPoint = ap
 	local tw = tween(st.bubble, Mod.SHRINK, { Position = pos, Size = size }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 	tween(st.corner, Mod.SHRINK, { CornerRadius = UDim.new(0, math.floor(d / 2)) })
-	tween(st.holder, Mod.SHRINK, { Size = UDim2.fromScale(1, 1) })
-	mediaCorners(math.floor(d / 2), Mod.SHRINK)
+	tween(st.holder, Mod.SHRINK, { Size = UDim2.new(1, -Mod.CLOSED_PAD * 2, 1, -Mod.CLOSED_PAD * 2) })
+	mediaCorners(math.max(0, math.floor(d / 2) - Mod.CLOSED_PAD), Mod.SHRINK)
 	ctx.UI.done(tw, function()
 		if st.alive and st.tk == my and not st.open then
 			snapClosed()
@@ -403,7 +404,7 @@ function Mod.step(dt)
 		if b.Size ~= size then
 			b.Size = size
 			setCorners(math.floor(size.X.Offset / 2))
-			mediaCorners(math.floor(size.X.Offset / 2))
+			mediaCorners(math.max(0, math.floor(size.X.Offset / 2) - Mod.CLOSED_PAD))
 		end
 	end
 	local a = st.anim
@@ -709,6 +710,7 @@ function Mod.init(c)
 	})
 	st.bubble = b
 	st.corner = UI.new("UICorner", { CornerRadius = UDim.new(0, 15) }, b)
+	st.stroke = UI.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5, Transparency = 0.6 }, b)
 	st.pop = UI.new("UIScale", { Name = "Pop", Scale = 1 }, b)
 	st.holder = UI.new("Frame", {
 		Name = "Media",

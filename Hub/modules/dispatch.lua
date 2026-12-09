@@ -217,7 +217,7 @@ local function execute(self, owner, def, off, rest, source)
 	local ctx = { owner = owner.id, source = source, off = off == true, state = nil }
 	if def.kind == "toggle" then
 		local la = arg and lower(arg)
-		if off or la == "off" then
+		if off or la == "off" or la == "normal" or la == "reset" or la == "server" or la == "default" then
 			ctx.state = false
 			ctx.off = true
 			arg = nil
