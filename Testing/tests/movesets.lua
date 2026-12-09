@@ -590,6 +590,53 @@ do
 	warns = {}
 end
 
+T.section("movesets: Hina pose data is well formed")
+do
+	local fn = loadstring(readsource("Reanimation/data/hina_poses.lua"), "=HinaPoses")
+	T.ok(fn ~= nil, "the pose data compiles")
+	local data = fn and select(2, pcall(fn)) or nil
+	T.ok(type(data) == "table" and type(data.clips) == "table", "it has clips")
+	for _, state in ipairs({ "idle", "idle2", "walk", "run", "stand" }) do
+		local clip = data.clips[state]
+		T.ok(type(clip) == "table" and (clip.frames or 0) > 1, state .. " has frames")
+		for _, joint in ipairs({ "Neck", "RightShoulder", "LeftShoulder", "RightHip", "LeftHip" }) do
+			local arr = clip and clip[joint]
+			T.eq(type(arr) == "table" and #arr, clip and clip.frames * 4, state .. " " .. joint .. " is four numbers a frame")
+		end
+	end
+end
+
+T.section("movesets: Hina plays her poses through the reanimate")
+do
+	local captured, root = nil, CFrame.new(0, 5, 0)
+	genv.LumenReanim = {
+		setPose = function(fn)
+			captured = fn
+		end,
+		getPose = function()
+			return captured
+		end,
+		rootCF = function()
+			return root
+		end,
+	}
+	local w = start("Scripts/Hat/HinaMoves.lua")
+	T.ok(genv.AtsukoHinaMoves ~= nil, "Hina loads")
+	T.ok(type(captured) == "function", "it hands the rig a poser")
+	local p = captured(1 / 30)
+	T.ok(type(p) == "table" and #p == 6, "the poser fills all six R6 joints")
+	T.ok(typeof(p[1]) == "CFrame" and typeof(p[4]) == "CFrame", "each joint is a CFrame")
+	root = CFrame.new(0, 5, 0)
+	captured(0.1)
+	root = CFrame.new(0, 5, 30)
+	local moved = captured(0.1)
+	T.ok(type(moved) == "table" and #moved == 6, "it keeps posing while you move")
+	stopAll(w)
+	T.eq(genv.LumenReanim.getPose(), nil, "it restores the previous poser on stop")
+	genv.LumenReanim = nil
+	noWarns("Hina")
+end
+
 T.section("movesets: Linked Sword is Uhhhhhh's own")
 do
 	local w = start("Scripts/Hat/LinkedSword.lua")

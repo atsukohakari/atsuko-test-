@@ -325,18 +325,17 @@ T.eq(blade and blade.category, "Hat")
 T.eq(#Repo.entries, LISTED, "every script the manifest lists is there once")
 T.eq(Repo.byPath["Scripts/_unlisted/TheSniper.lua"], nil, "an unlisted script stays hidden")
 T.ok(Repo.byPath["Scripts/Hat/FEBtools.lua"] ~= nil, "FE Btools shows for everyone now")
-local function withSecret(list)
-	local secret = Core.makeEntry("Scripts/Hat/SecretThing.lua", 100)
-	secret.owner = true
-	list[#list + 1] = secret
-	return list
+T.eq(Repo.byPath["Scripts/Hat/HinaMoves.lua"], nil, "an owner-only script is hidden without the owner key")
+local OWNED = 0
+for path, item in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
+	if Repo.isScript(path) and item.owner then
+		OWNED += 1
+	end
 end
-Repo.set(withSecret(Repo.withManifest(listOf({ REAL }))))
-T.eq(Repo.byPath["Scripts/Hat/SecretThing.lua"], nil, "an owner-only script is hidden without the owner key")
 LP.UserId = Core.OWNER_ID
-Repo.set(withSecret(Repo.withManifest(listOf({ REAL }))))
-T.ok(Repo.byPath["Scripts/Hat/SecretThing.lua"] ~= nil, "and shows once the owner key is in the workspace")
-T.eq(#Repo.entries, LISTED + 1, "the owner key adds the one owner-only script")
+Repo.set(Repo.withManifest(listOf({ REAL })))
+T.ok(Repo.byPath["Scripts/Hat/HinaMoves.lua"] ~= nil, "and shows once the owner key is in the workspace")
+T.eq(#Repo.entries, LISTED + OWNED, "the owner key adds the owner-only scripts")
 LP.UserId = 1
 Repo.set(Repo.withManifest(listOf({ REAL })))
 local seen = {}

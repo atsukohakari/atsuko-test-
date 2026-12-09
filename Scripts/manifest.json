@@ -297,6 +297,18 @@
       "credit": [
         "Atsuko"
       ]
+    },
+    "Scripts/Hat/HinaMoves.lua": {
+      "name": "Hina (moves)",
+      "kind": "hat",
+      "reanim": [
+        "atsuko",
+        "fdless"
+      ],
+      "owner": true,
+      "credit": [
+        "Atsuko"
+      ]
     }
   }
 }
