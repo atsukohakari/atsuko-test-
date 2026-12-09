@@ -45,7 +45,7 @@ local function boot(opts)
 end
 
 T.section("sticker: a round bubble sits next to the island")
-local env, St, ctx = boot()
+local env, St, ctx = boot({ S = { animations = false } })
 local b = St.parts().bubble
 T.eq(St.state().shown, true, "it shows on its own")
 T.eq(b.Visible, true)
@@ -124,6 +124,25 @@ ctx.Pill.frame.Position = UDim2.new(1, -12, 0, 6)
 St.step(0.016)
 T.eq(b.Position.X.Offset, 1280 - 12 - 150 - St.GAP, "next to it, inside the screen")
 T.eq(b.AnchorPoint.X, 1, "and opens toward the middle")
+
+T.section("sticker: it floats and glides on the outside")
+do
+	local fenv, fSt, fctx = boot({ S = { animations = true } })
+	local fb = fSt.parts().bubble
+	local fbase = 640 + 75 + fSt.GAP
+	fSt.step(0.016)
+	local p1 = fb.Position
+	fSt.step(0.25)
+	local p2 = fb.Position
+	T.ok(p1.X.Offset ~= p2.X.Offset or p1.Y.Offset ~= p2.Y.Offset, "it keeps gently moving on its own")
+	T.ok(math.abs(p1.X.Offset - fbase) <= fSt.FLOAT + 0.5, "while staying right beside the island")
+	fctx.Pill.frame.Position = UDim2.new(0, 200, 0, 6)
+	fSt.step(0.016)
+	local mid = fb.Position.X.Offset
+	fSt.step(5)
+	local done = fb.Position.X.Offset
+	T.ok(math.abs(done - mid) > 20, "and glides over when the island moves instead of snapping")
+end
 
 T.section("sticker: other stickers and their shapes")
 env, St, ctx = boot({ S = { sticker = "giggle" } })
