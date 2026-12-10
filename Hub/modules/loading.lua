@@ -22,8 +22,8 @@ Mod.SAMPLES = { { -0.25, -0.25 }, { 0.25, 0.25 }, { 0.25, -0.25 }, { -0.25, 0.25
 Mod.LAYER = 0.4
 Mod.BOB = 2
 Mod.BLUR = 18
-Mod.W = 272
-Mod.H = 78
+Mod.W = 300
+Mod.H = 96
 Mod.SMALL_W = 150
 Mod.SMALL_H = 26
 Mod.ROUND = 26
@@ -36,8 +36,19 @@ Mod.HOLD = 0.75
 Mod.MOVE = 0.55
 Mod.ORDER = 1001
 Mod.UNIT = 10
-Mod.TITLE = "Loading.. Please wait!"
-Mod.DONE = "Loaded!"
+Mod.TITLE = "Atsuko Hub"
+Mod.DONE = "Ready"
+Mod.STEPS = {
+	{ key = "files", text = "Checking files" },
+	{ key = "reanim", text = "Preparing reanimations" },
+	{ key = "commands", text = "Setting up commands" },
+	{ key = "gui", text = "Building the hub" },
+	{ key = "repo", text = "Loading your scripts" },
+}
+Mod.STAGE_OF = { files = 1, reanim = 2, commands = 3, packs = 3, pack = 3, hook = 3, gui = 4, bar = 4, repo = 5 }
+Mod.EASE = 0.35
+Mod.START = 0.15
+Mod.SEG_GAP = 4
 
 local ctx
 local st = { alive = false }
@@ -199,20 +210,60 @@ function Mod.pickHalo()
 end
 
 function Mod.progress()
-	local total = math.max(st.total, st.n + 2)
-	return math.min(0.92, st.n / total)
+	local N = #Mod.STEPS
+	local step = math.clamp(st.step or 1, 1, N)
+	local lo, hi = (step - 1) / N, step / N - 0.015
+	local within = Mod.START + (1 - Mod.START) * (1 - 1 / (1 + Mod.EASE * (st.inStep or 0)))
+	local byFiles = (st.total or 0) > 0 and st.n / st.total or 0
+	local p = math.max(lo + (hi - lo) * within, math.min(hi, byFiles))
+	return math.min(0.96, math.clamp(p, lo, hi))
+end
+
+function Mod.stepOf(key)
+	key = tostring(key or "")
+	return Mod.STAGE_OF[key] or Mod.STAGE_OF[string.match(key, "^(%a+)") or ""]
+end
+
+local function setText(label, text)
+	if label and label.Text ~= text then
+		label.Text = text
+	end
+end
+
+local function caption()
+	local n = st.n
+	setText(st.caption, "Step " .. st.step .. " of " .. #Mod.STEPS .. "  \194\183  " .. (n == 1 and "1 file" or (n .. " files")))
+end
+
+function Mod.stage(key)
+	if not st.alive or st.done then
+		return false
+	end
+	local i = Mod.stepOf(key)
+	if not i or i <= st.step then
+		return false
+	end
+	st.step = i
+	st.inStep = 0
+	st.idle = 0
+	setText(st.sub, Mod.STEPS[i].text)
+	caption()
+	return true
 end
 
 function Mod.saw(url)
 	if not st.alive or st.done then
 		return
 	end
-	st.n = st.n + 1
 	st.idle = 0
-	st.item = Mod.label(url)
-	local origin = ctx.Origin
-	local verb = (origin and origin.root) and "Opening " or "Downloading "
-	st.sub.Text = verb .. st.item
+	local name = Mod.label(url)
+	if st.seen[name] then
+		return
+	end
+	st.seen[name] = true
+	st.n = st.n + 1
+	st.inStep = st.inStep + 1
+	caption()
 end
 
 local function wrapNet()
@@ -530,17 +581,46 @@ function Mod.step(dt)
 	end
 	local want = Mod.progress()
 	st.shown = st.shown + (want - st.shown) * math.min(1, dt * 5)
-	st.fill.Size = UDim2.fromScale(st.shown, 1)
-	st.pct.Text = math.floor(st.shown * 100 + 0.5) .. "%"
+	Mod.paintSteps(st.shown)
+	setText(st.pct, math.floor(st.shown * 100 + 0.5) .. "%")
 	st.idle = st.idle + dt
 	if st.idle > Mod.QUIET then
 		Mod.finish()
 	end
 end
 
+function Mod.segFill(p, i)
+	local N = #Mod.STEPS
+	local f = math.clamp(((tonumber(p) or 0) - (i - 1) / N) * N, 0, 1)
+	if f > 0.995 then
+		return 1
+	elseif f < 0.005 then
+		return 0
+	end
+	return f
+end
+
+function Mod.paintSteps(p)
+	for i, seg in ipairs(st.segs or {}) do
+		seg.fill.Size = UDim2.fromScale(Mod.segFill(p, i), 1)
+	end
+end
+
+local function versionText()
+	local HUB = ctx.HUB
+	local v = HUB and HUB.version
+	if type(v) == "string" and v ~= "" then
+		return "v" .. v
+	end
+	return ""
+end
+
 function Mod.draw(parent)
 	local UI = ctx.UI
 	local FONT = ctx.FONT_B or Enum.Font.GothamBold
+	local FONT_M = ctx.FONT_M or FONT
+	local GRAY = Color3.fromRGB(160, 160, 168)
+	local DIM = Color3.fromRGB(112, 112, 120)
 	local p = {}
 	local isl = UI.new("Frame", {
 		Name = "Island",
@@ -561,9 +641,10 @@ function Mod.draw(parent)
 	}, isl)
 	p.card = card
 	p.corner = UI.new("UICorner", { CornerRadius = UDim.new(0, Mod.SMALL_H / 2) }, card)
+	p.edge = UI.new("UIStroke", { Name = "Edge", Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 1 }, card)
 	local body = UI.new("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.fromOffset(Mod.W, Mod.H) }, card)
 	p.body = body
-	local ring = UI.new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 15), Size = UDim2.fromOffset(28, 28) }, body)
+	local ring = UI.new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 16), Size = UDim2.fromOffset(30, 30) }, body)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, ring)
 	p.track = UI.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 1 }, ring)
 	local arcHolder = UI.new("Frame", { Name = "Arc", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, ring)
@@ -582,62 +663,86 @@ function Mod.draw(parent)
 	end)
 	p.ring = ring
 	if UI.icon then
-		p.check = UI.icon("check", 14, Color3.new(1, 1, 1), ring, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 1 })
+		p.check = UI.icon("check", 15, Color3.new(1, 1, 1), ring, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 1 })
 		pcall(function()
 			p.checkPop = UI.new("UIScale", { Scale = 0.3 }, p.check)
 		end)
 	end
-	p.title = UI.new("TextLabel", {
-		Name = "Title",
-		BackgroundTransparency = 1,
+	local function text(name, props)
+		props.Name = name
+		props.BackgroundTransparency = 1
+		props.TextTransparency = 1
+		props.TextTruncate = Enum.TextTruncate.AtEnd
+		return UI.new("TextLabel", props, body)
+	end
+	p.title = text("Title", {
 		Font = FONT,
 		Text = Mod.TITLE,
-		TextSize = 14,
+		TextSize = 15,
 		TextColor3 = Color3.new(1, 1, 1),
-		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(58, 13),
-		Size = UDim2.fromOffset(Mod.W - 58 - 18, 18),
-	}, body)
-	p.sub = UI.new("TextLabel", {
-		Name = "Sub",
-		BackgroundTransparency = 1,
-		Font = FONT,
-		Text = "Starting",
+		Position = UDim2.fromOffset(62, 14),
+		Size = UDim2.fromOffset(Mod.W - 62 - 90, 20),
+	})
+	p.version = text("Version", {
+		Font = FONT_M,
+		Text = versionText(),
+		TextSize = 10,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromOffset(Mod.W - 18, 18),
+		Size = UDim2.fromOffset(80, 14),
+	})
+	p.sub = text("Sub", {
+		Font = FONT_M,
+		Text = Mod.STEPS[1].text,
 		TextSize = 11,
-		TextColor3 = Color3.fromRGB(160, 160, 168),
-		TextTransparency = 1,
+		TextColor3 = GRAY,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(58, 32),
-		Size = UDim2.fromOffset(Mod.W - 58 - 18 - 44, 14),
-	}, body)
-	p.pct = UI.new("TextLabel", {
-		Name = "Percent",
-		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(62, 35),
+		Size = UDim2.fromOffset(Mod.W - 62 - 18 - 48, 14),
+	})
+	p.pct = text("Percent", {
 		Font = FONT,
 		Text = "0%",
 		TextSize = 11,
-		TextColor3 = Color3.fromRGB(160, 160, 168),
-		TextTransparency = 1,
+		TextColor3 = Color3.fromRGB(235, 235, 240),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromOffset(Mod.W - 18, 32),
+		Position = UDim2.fromOffset(Mod.W - 18, 35),
 		Size = UDim2.fromOffset(44, 14),
-	}, body)
-	local bar = UI.new("Frame", {
-		Name = "Bar",
-		BackgroundColor3 = Color3.fromRGB(44, 44, 48),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(18, 57),
-		Size = UDim2.fromOffset(Mod.W - 36, 5),
-	}, body)
-	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bar)
-	p.bar = bar
-	p.fill = UI.new("Frame", { Name = "Fill", BackgroundColor3 = accent(), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bar)
-	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, p.fill)
+	})
+	local steps = UI.new("Frame", { Name = "Steps", BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 62), Size = UDim2.fromOffset(Mod.W - 36, 5) }, body)
+	p.bar = steps
+	p.segs = {}
+	local N = #Mod.STEPS
+	local segW = (Mod.W - 36 - Mod.SEG_GAP * (N - 1)) / N
+	for i = 1, N do
+		local bg = UI.new("Frame", {
+			Name = "Step" .. i,
+			BackgroundColor3 = Color3.fromRGB(44, 44, 48),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset((i - 1) * (segW + Mod.SEG_GAP), 0),
+			Size = UDim2.fromOffset(segW, 5),
+			ClipsDescendants = true,
+		}, steps)
+		UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bg)
+		local fill = UI.new("Frame", { Name = "Fill", BackgroundColor3 = accent(), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bg)
+		UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, fill)
+		p.segs[i] = { bg = bg, fill = fill }
+	end
+	p.fill = p.segs[1].fill
+	p.caption = text("Caption", {
+		Font = FONT_M,
+		Text = "Step 1 of " .. N,
+		TextSize = 10,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 72),
+		Size = UDim2.fromOffset(Mod.W - 36, 14),
+	})
 	p.halo = Mod.makeHalo(isl)
 	p.haloPop = UI.new("UIScale", { Scale = 0.4 }, p.halo)
 	return p
@@ -665,13 +770,16 @@ end
 
 local function content(t, on)
 	local v = on and 0 or 1
-	tween(st.title, t, { TextTransparency = v })
-	tween(st.sub, t, { TextTransparency = v })
-	tween(st.pct, t, { TextTransparency = v })
-	tween(st.bar, t, { BackgroundTransparency = v })
-	tween(st.fill, t, { BackgroundTransparency = v })
+	for _, o in ipairs({ st.title, st.sub, st.pct, st.version, st.caption }) do
+		tween(o, t, { TextTransparency = v })
+	end
+	for _, seg in ipairs(st.segs or {}) do
+		tween(seg.bg, t, { BackgroundTransparency = v })
+		tween(seg.fill, t, { BackgroundTransparency = v })
+	end
 	tween(st.track, t, { Transparency = on and 0.85 or 1 })
 	tween(st.arc, t, { Transparency = v })
+	tween(st.edge, t, { Transparency = on and 0.86 or 1 })
 end
 
 local function open()
@@ -774,10 +882,13 @@ function Mod.finish(cb)
 	tween(st.card, 0.2, { BackgroundTransparency = 0 })
 	tween(st.island, 0.35, { Size = UDim2.fromOffset(Mod.W, Mod.H) })
 	tween(st.corner, 0.35, { CornerRadius = UDim.new(0, Mod.ROUND) })
-	tween(st.fill, 0.35, { Size = UDim2.fromScale(1, 1) })
+	for _, seg in ipairs(st.segs or {}) do
+		tween(seg.fill, 0.35, { Size = UDim2.fromScale(1, 1) })
+	end
 	st.pct.Text = "100%"
 	st.title.Text = Mod.DONE
-	st.sub.Text = st.n == 1 and "1 file ready" or (st.n .. " files ready")
+	st.sub.Text = "Loaded in " .. string.format("%.1f", st.t) .. "s"
+	st.caption.Text = (st.n == 1 and "1 file" or (st.n .. " files")) .. " checked  \194\183  all set"
 	content(0.2, true)
 	tween(st.arc, 0.25, { Transparency = 1 })
 	tween(st.track, 0.25, { Transparency = 0, Color = accent() })
@@ -793,11 +904,11 @@ function Mod.finish(cb)
 end
 
 function Mod.parts()
-	return { gui = st.gui, root = st.root, island = st.island, card = st.card, corner = st.corner, title = st.title, sub = st.sub, pct = st.pct, fill = st.fill, halo = st.halo, ring = st.ring, check = st.check }
+	return { gui = st.gui, root = st.root, island = st.island, card = st.card, corner = st.corner, edge = st.edge, title = st.title, version = st.version, sub = st.sub, pct = st.pct, fill = st.fill, segs = st.segs, caption = st.caption, halo = st.halo, ring = st.ring, check = st.check }
 end
 
 function Mod.state()
-	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, item = st.item, halo = st.haloName, spot = st.spot, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
+	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, step = st.step, halo = st.haloName, spot = st.spot, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
 end
 
 local function runService()
@@ -825,6 +936,9 @@ local function start(c)
 		alive = true,
 		conns = {},
 		n = 0,
+		step = 1,
+		inStep = 0,
+		seen = {},
 		total = (saved and saved >= 5) and saved or Mod.GUESS,
 		shown = 0,
 		idle = 0,

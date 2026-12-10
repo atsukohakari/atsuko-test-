@@ -430,8 +430,14 @@ function Core.Boot.save()
 	if text then FS.write(B.file, text) end
 end
 
+function Core.Boot.tell(what)
+	local L = Core.Loading
+	if L and type(L.stage) == "function" then pcall(L.stage, what) end
+end
+
 function Core.Boot.mark(stage)
 	local B = Core.Boot
+	B.tell(stage)
 	if not B.rec then return end
 	B.rec.stage = stage
 	B.save()
@@ -439,6 +445,7 @@ end
 
 function Core.Boot.doing(what)
 	local B = Core.Boot
+	B.tell(what)
 	if not B.rec then return end
 	B.rec.doing = what
 	B.rec.ok = false
@@ -720,11 +727,15 @@ local DEFAULTS = {
 	chatRelay = "https://ntfy.sh",
 	relayUrl = "",
 	barClock = true,
+	barFps = true,
+	barTps = true,
+	barPing = true,
 	clockOn = true,
 	clock24 = false,
 	sfxVolume = 0.5,
 	loginLast = "",
 	loginPick = "",
+	loginVoice = true,
 	panicKey = "",
 	playerKey = "",
 	playerNextKey = "",
@@ -10953,6 +10964,20 @@ function Core.getPing()
 	return nil
 end
 
+function Core.getTps()
+	local ok, v = pcall(function() return workspace:GetRealPhysicsFPS() end)
+	if ok and type(v) == "number" and v == v then return math.floor(v + 0.5) end
+	return nil
+end
+
+function Core.barStats()
+	local out = {}
+	if S.barFps ~= false then out[#out + 1] = { kind = "fps", value = Core.fps } end
+	if S.barTps ~= false then out[#out + 1] = { kind = "tps", value = Core.tps } end
+	if S.barPing ~= false then out[#out + 1] = { kind = "ping", value = Core.ping } end
+	return out
+end
+
 Core.libs = {}
 Core.REANIM_NEED = 10
 function Core.loadLib(name, key, need)
@@ -19939,7 +19964,7 @@ do
 	end))
 
 	section(v, "Top bar", 13)
-	reg(Ctl.toggle(v, 14, "Show the FPS and ping bar", "Tap it to open or hide the hub", function() return S.statsBar end, function(x)
+	reg(Ctl.toggle(v, 14, "Show the Dynamic Island", "Tap it to open or hide the hub", function() return S.statsBar end, function(x)
 		S.statsBar = x
 		saveSettings()
 		Pill.frame.Visible = x and not HUB.hidden
@@ -19960,6 +19985,14 @@ do
 		Core.refreshBar()
 		saveSettings()
 	end))
+	for _, st in ipairs({ { "barFps", "Show FPS", "How smooth your game runs" }, { "barTps", "Show TPS", "How fast physics ticks" }, { "barPing", "Show ping", "Your delay to the server" } }) do
+		local key = st[1]
+		reg(Ctl.toggle(v, 17, st[2], st[3], function() return S[key] ~= false end, function(x)
+			S[key] = x
+			saveSettings()
+			Core.refreshBar()
+		end))
+	end
 
 	section(v, "Notifications", 18)
 	reg(Ctl.choice(v, 19, "Notifications", { { "island", "Island" }, { "off", "Off" } }, function()
@@ -19984,6 +20017,10 @@ do
 	end, function(x) return x .. "s" end, true))
 
 	section(v, "Sounds", 23)
+	reg(Ctl.toggle(v, 24, "Play a voice when the hub loads", "Turn it off for a silent start", function() return S.loginVoice ~= false end, function(x)
+		S.loginVoice = x
+		saveSettings()
+	end))
 	do
 		local box = card(v, 70, 24)
 		box.Name = "LoginVoice"
@@ -24070,7 +24107,7 @@ function Core.barInfo(song, playing, art)
 		if ok and type(p) == "table" then reanim = p.name end
 	end
 	local aiko = Core.Aiko and Core.Aiko.barState and Core.Aiko.barState() or nil
-	return { song = song, playing = playing, art = art, clock = S.barClock and Util.shortTime(S.clock24) or "", scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
+	return { song = song, playing = playing, art = art, clock = S.barClock and Util.shortTime(S.clock24) or "", stats = Core.barStats(), scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
 end
 
 function Core.refreshBar()
@@ -24449,6 +24486,7 @@ function Core.frame(dt)
 		tickAcc = 0
 		Runner.sync()
 		local ping = Core.getPing()
+		Core.ping, Core.tps = ping, Core.getTps()
 		if Pill.frame.Visible then
 			if Core.DynBar then
 				Core.refreshBar()

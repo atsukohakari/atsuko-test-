@@ -15,6 +15,11 @@ Mod.BUTTON_MAX = 60
 Mod.HOLD = 0.5
 Mod.GROW = 0.5
 Mod.FOLD = 0.3
+Mod.ICON_ROUND = 12
+Mod.PEEK = 6
+Mod.PEEKS = 2
+Mod.RIPPLE = 0.55
+Mod.SHINE = 0.9
 Mod.ICONS = { ok = "check", error = "circle-x", warn = "triangle-alert", info = "info" }
 Mod.GLYPHS = { ok = "\226\156\147", error = "!", warn = "!", info = "i" }
 
@@ -100,8 +105,35 @@ function Mod.init(ctx)
 	local ring = UI.stroke(f, T.stroke, 1, 1)
 	local hit = UI.button(f, { Name = "Hit", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4101, Text = "" })
 	local mark = UI.new("Frame", { Name = "Mark", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(Mod.ICON, Mod.ICON), Position = UDim2.fromOffset(Mod.PAD + Mod.ICON / 2, Mod.PAD + Mod.ICON / 2), ZIndex = 4102 }, f)
-	UI.corner(mark, Mod.ICON / 2)
+	local markCorner = UI.corner(mark, Mod.ICON_ROUND)
 	local pop = UI.new("UIScale", { Scale = 1 }, mark)
+	local ripple = UI.new("Frame", { Name = "Ripple", BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(Mod.ICON, Mod.ICON), Position = UDim2.fromOffset(Mod.PAD + Mod.ICON / 2, Mod.PAD + Mod.ICON / 2), Visible = false, ZIndex = 4101 }, f)
+	UI.corner(ripple, Mod.ICON_ROUND + 4)
+	local rippleLine = UI.stroke(ripple, WHITE, 2, 1)
+	local sweep = nil
+	pcall(function()
+		sweep = UI.new("UIGradient", {
+			Name = "Shine",
+			Rotation = 15,
+			Enabled = false,
+			Offset = Vector2.new(-1, 0),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.4, 1),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(0.6, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, ring)
+	end)
+	local edgeT = 1
+	local peeks = {}
+	for i = 1, Mod.PEEKS do
+		local shade = 32 - i * 8
+		local layer = UI.new("Frame", { Name = "Peek" .. i, BackgroundColor3 = Color3.fromRGB(shade, shade, shade + 2), BorderSizePixel = 0, Visible = false, ZIndex = 4100 - i }, Root)
+		UI.corner(layer, 12)
+		peeks[i] = layer
+	end
 	local icon
 	local glyph
 	if type(UI.icon) == "function" then
@@ -166,6 +198,65 @@ function Mod.init(ctx)
 	UI.corner(left, 2)
 	local row = UI.new("Frame", { Name = "Buttons", BackgroundTransparency = 1, Visible = false, ZIndex = 4103 }, f)
 	M.frame, M.title, M.body, M.count, M.row, M.ring, M.mark, M.hit, M.stamp, M.timer = f, title, body, count, row, ring, mark, hit, stamp, timer
+	M.peeks, M.ripple, M.shine, M.markCorner = peeks, ripple, sweep, markCorner
+
+	local function stack()
+		local n = #(M.queue or {})
+		local on = M.alive and f.Visible and M.cur ~= nil and M.full == true and n > 0
+		local pos, size = f.Position, f.Size
+		local x, y, w, h = pos.X.Offset, pos.Y.Offset, size.X.Offset, size.Y.Offset
+		local down = f.AnchorPoint.Y < 0.5
+		for i, layer in ipairs(peeks) do
+			local show = on and n >= i
+			layer.Visible = show
+			if show then
+				local drop = Mod.PEEK * i
+				layer.AnchorPoint = Vector2.new(0.5, down and 1 or 0)
+				layer.Position = UDim2.fromOffset(x, down and (y + h + drop) or (y - h - drop))
+				layer.Size = UDim2.fromOffset(math.max(40, w - 28 * i), 24)
+			end
+		end
+	end
+	M.stack = stack
+	if ctx.RunService and ctx.RunService.Heartbeat then
+		track(ctx.RunService.Heartbeat:Connect(function()
+			if M.alive and (f.Visible or peeks[1].Visible) then
+				stack()
+			end
+		end))
+	end
+
+	local function arrive(item)
+		if S.animations == false then
+			return
+		end
+		local c = fill(item.kind)
+		ripple.Visible = true
+		ripple.Size = UDim2.fromOffset(Mod.ICON, Mod.ICON)
+		rippleLine.Color = c
+		rippleLine.Transparency = 0.15
+		local grow = Mod.ICON + 22
+		local tw = UI.tween(ripple, Mod.RIPPLE, { Size = UDim2.fromOffset(grow, grow) }, Enum.EasingStyle.Quint)
+		UI.tween(rippleLine, Mod.RIPPLE, { Transparency = 1 }, Enum.EasingStyle.Quint)
+		local mine = M.seq
+		UI.done(tw, function()
+			if M.seq == mine then
+				ripple.Visible = false
+			end
+		end)
+		if sweep then
+			sweep.Enabled = true
+			sweep.Offset = Vector2.new(-1, 0)
+			ring.Transparency = 0
+			local sw = UI.tween(sweep, Mod.SHINE, { Offset = Vector2.new(1, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+			UI.done(sw, function()
+				if M.seq == mine then
+					sweep.Enabled = false
+					ring.Transparency = edgeT
+				end
+			end)
+		end
+	end
 
 	local function width()
 		return math.max(200, math.min(Mod.MAX_W, (L.W or 800) - 16))
@@ -217,6 +308,7 @@ function Mod.init(ctx)
 
 	local function stage(name, t)
 		local full = name ~= "summary"
+		M.full = full
 		local mid = Mod.SUM_H / 2
 		UI.tween(mark, t, { Position = full and UDim2.fromOffset(Mod.PAD + Mod.ICON / 2, Mod.PAD + Mod.ICON / 2) or UDim2.fromOffset(mid + 2, mid) }, Enum.EasingStyle.Quint)
 		UI.tween(pop, t, { Scale = full and 1 or Mod.SUM_ICON / Mod.ICON }, Enum.EasingStyle.Quint)
@@ -230,12 +322,14 @@ function Mod.init(ctx)
 			count.Visible = false
 			timer.Visible = false
 		end
+		stack()
 	end
 
 	local function updateCount()
 		local n = #M.queue
 		count.Visible = n > 0 and M.cur ~= nil and not M.cur.expanded
 		count.Text = "+" .. n
+		stack()
 	end
 
 	local function paint(item)
@@ -252,8 +346,12 @@ function Mod.init(ctx)
 			glyph.Text = Mod.GLYPHS[item.kind]
 			glyph.TextColor3 = ink
 		end
-		ring.Color = item.kind == "error" and color(item.kind) or T.stroke
-		ring.Transparency = item.kind == "error" and 0.25 or 1
+		ring.Color = fill(item.kind)
+		edgeT = item.kind == "error" and 0.2 or 0.6
+		ring.Transparency = edgeT
+		if sweep then
+			sweep.Enabled = false
+		end
 		f.BackgroundColor3 = BLACK
 		title.Text = item.title ~= "" and item.title or "Atsuko Hub"
 		body.Text = item.rich and item.text or item.plain
@@ -337,6 +435,7 @@ function Mod.init(ctx)
 		end
 		paint(item)
 		stage("full", morph and Mod.MORPH or 0)
+		arrive(item)
 		title.TextTransparency, body.TextTransparency = 1, 1
 		UI.tween(title, Mod.MORPH, { TextTransparency = 0 })
 		UI.tween(body, Mod.MORPH + 0.08, { TextTransparency = 0 })
@@ -378,8 +477,10 @@ function Mod.init(ctx)
 			end
 			if M.cur == nil then
 				f.Visible = false
+				M.full = false
 				clearButtons()
 				hold(false)
+				stack()
 			end
 			nextOne()
 		end)
@@ -629,6 +730,7 @@ function Mod.init(ctx)
 		f.AnchorPoint = Vector2.new(0.5, down and 0 or 1)
 		f.Position = UDim2.fromOffset(cx, edge)
 		f.Size = UDim2.fromOffset(w, f.Size.Y.Offset)
+		stack()
 	end
 end
 
@@ -673,7 +775,7 @@ function Mod.frame()
 end
 
 function Mod.parts()
-	return { frame = M.frame, title = M.title, body = M.body, count = M.count, row = M.row, ring = M.ring, mark = M.mark, hit = M.hit, stamp = M.stamp, timer = M.timer, buttons = M.made and M.made() or {} }
+	return { frame = M.frame, title = M.title, body = M.body, count = M.count, row = M.row, ring = M.ring, mark = M.mark, hit = M.hit, stamp = M.stamp, timer = M.timer, peeks = M.peeks or {}, ripple = M.ripple, shine = M.shine, markCorner = M.markCorner, buttons = M.made and M.made() or {} }
 end
 
 function Mod.alive()
@@ -691,6 +793,12 @@ function Mod.destroy()
 		end)
 	end
 	M.conns = {}
+	for _, layer in ipairs(M.peeks or {}) do
+		pcall(function()
+			layer:Destroy()
+		end)
+	end
+	M.peeks = {}
 	if M.frame then
 		pcall(function()
 			M.frame:Destroy()

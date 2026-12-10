@@ -278,9 +278,15 @@ end
 
 T.section("sounds: always on, and you can pick the voice")
 do
-	T.eq(S.loginSound, nil, "there is no switch to turn the voice off")
-	T.eq(S.uiSounds, nil, "or the click")
-	T.eq(S.toastSound, nil, "or the notification sound")
+	T.eq(S.loginSound, nil, "the old login sound setting is gone")
+	T.eq(S.uiSounds, nil, "and the click")
+	T.eq(S.toastSound, nil, "and the notification sound")
+	T.eq(S.loginVoice, true, "the login voice is on by default")
+	S.loginVoice = false
+	local okOff, whyOff = mod.playLogin()
+	T.eq(okOff, false, "with the login voice turned off nothing plays")
+	T.eq(whyOff, "off")
+	S.loginVoice = true
 	local vol = S.sfxVolume
 	S.sfxVolume = 0
 	local ok2, why2 = mod.playLogin()

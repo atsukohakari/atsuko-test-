@@ -475,6 +475,9 @@ function Mod.playLogin(opts)
 		note("login voice skipped: " .. why)
 		return false, why
 	end
+	if S.loginVoice == false and not opts.preview then
+		return skip("off")
+	end
 	if (tonumber(S.sfxVolume) or 0) <= 0 then
 		return skip("muted")
 	end

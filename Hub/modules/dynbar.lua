@@ -14,7 +14,7 @@ Bar.ART = 26
 Bar.BADGE = 26
 Bar.ART_ROUND = 7
 Bar.HUE = 0.05
-Bar.COLORS = { BLACK = { 0, 0, 0 }, WHITE = { 245, 245, 247 }, GRAY = { 142, 142, 147 }, GREEN = { 48, 209, 88 }, RED = { 255, 69, 58 }, KEY = { 38, 38, 40 } }
+Bar.COLORS = { BLACK = { 0, 0, 0 }, WHITE = { 245, 245, 247 }, GRAY = { 142, 142, 147 }, GREEN = { 48, 209, 88 }, YELLOW = { 255, 214, 10 }, RED = { 255, 69, 58 }, KEY = { 38, 38, 40 } }
 
 function Bar.palette()
 	if not (Color3 and Color3.fromRGB) then return end
@@ -24,6 +24,8 @@ function Bar.palette()
 end
 Bar.palette()
 Bar.AIKO_WORDS = { thinking = "thinking", listening = "listening", speaking = "speaking" }
+Bar.UNITS = { fps = "FPS", tps = "TPS", ping = "ms" }
+Bar.SEP = "  \194\183  "
 
 function Bar.elapsed(sec)
 	sec = math.max(0, math.floor(tonumber(sec) or 0))
@@ -252,23 +254,62 @@ local function orb(x, color)
 	return x + 18
 end
 
+function Bar.statColor(kind, v)
+	v = tonumber(v)
+	if not v then return Bar.GRAY end
+	if kind == "ping" then
+		if v <= 120 then return Bar.GREEN end
+		if v <= 250 then return Bar.YELLOW end
+		return Bar.RED
+	end
+	if v >= 50 then return Bar.GREEN end
+	if v >= 30 then return Bar.YELLOW end
+	return Bar.RED
+end
+
+function Bar.statsText(list)
+	local plain, rich = {}, {}
+	for _, s in ipairs(type(list) == "table" and list or {}) do
+		local unit = Bar.UNITS[s.kind]
+		if unit then
+			local v = tonumber(s.value) and tostring(math.floor(s.value + 0.5)) or "-"
+			plain[#plain + 1] = v .. " " .. unit
+			rich[#rich + 1] = '<font color="' .. hex(Bar.statColor(s.kind, s.value)) .. '">' .. v .. '</font><font color="' .. hex(Bar.GRAY) .. '"> ' .. unit .. "</font>"
+		end
+	end
+	return table.concat(plain, Bar.SEP), table.concat(rich, '<font color="' .. hex(Bar.GRAY) .. '">' .. Bar.SEP .. "</font>")
+end
+
 local function rest(info)
 	local P = bar.parts
 	local h = Bar.REST_H
 	local clock = tostring(info.clock or "")
+	local plain, rich = Bar.statsText(info.stats)
 	P.dot.Visible = true
 	P.dot.BackgroundColor3 = accent()
-	if clock == "" then
+	if clock == "" and plain == "" then
 		P.dot.Position = UDim2.new(0, (h - 8) / 2, 0.5, 0)
 		return h, h
 	end
-	local cw = width(clock, 13, ctx.FONT_B) + 2
-	P.title.Visible = true
-	P.title.Text = clock
-	P.title.TextSize = 13
-	P.title.TextColor3 = Bar.WHITE
-	place(P.title, 14, cw, h)
-	local x = 14 + cw + 10
+	local x = 14
+	if clock ~= "" then
+		local cw = width(clock, 13, ctx.FONT_B) + 2
+		P.title.Visible = true
+		P.title.Text = clock
+		P.title.TextSize = 13
+		P.title.TextColor3 = Bar.WHITE
+		place(P.title, x, cw, h)
+		x += cw + 10
+	end
+	if plain ~= "" then
+		local sw = width(plain, 12, ctx.FONT_B) + 2
+		P.sub.Visible = true
+		P.sub.RichText = true
+		P.sub.TextSize = 12
+		P.sub.Text = rich
+		place(P.sub, x, sw, h)
+		x += sw + 10
+	end
 	P.dot.Position = UDim2.new(0, x, 0.5, 0)
 	return x + 8 + 11, h
 end
