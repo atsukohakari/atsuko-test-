@@ -182,7 +182,7 @@ function Module.init(ctx)
 		local mode = Shell.mode or S.layout
 		local pillW = math.max(Pill.frame.Size.X.Offset, 340)
 		local moved = Core.moved("edge")
-		local res = Module.place(mode, S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
+		local res = Module.place(mode, Core.dockSpot and Core.dockSpot() or S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
 			dock = dockRect(),
 			pillW = pillW,
 			along = moved.Y.Offset,
