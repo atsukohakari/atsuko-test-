@@ -106,3 +106,66 @@ own.hub.S.uiSize = "normal"
 own.core.UIDesigns.use("original")
 own.run(1)
 check("owner after switching", own)
+
+T.section("boot: on a phone every UI design has its own phone version")
+local tel = boot({ touch = true, viewW = 844, viewH = 390, files = { ["Atsuko Hub/owner.key"] = KEY } })
+check("owner on a phone", tel)
+local function rectOf(f)
+	local L = tel.hub.L
+	local sz, pos, ap = f.Size, f.Position, f.AnchorPoint
+	local w = sz.X.Offset + sz.X.Scale * L.W
+	local h = sz.Y.Offset + sz.Y.Scale * L.H
+	local x = pos.X.Scale * L.W + pos.X.Offset - ap.X * w
+	local y = pos.Y.Scale * L.H + pos.Y.Offset - ap.Y * h
+	return x * L.scale, y * L.scale, w * L.scale, h * L.scale
+end
+local function hits(x, y, w, h, zx, zy, zw, zh)
+	return x < zx + zw and x + w > zx and y < zy + zh and y + h > zy
+end
+local edgeBtn = tel.hub.Root:FindFirstChild("Edge")
+tel.core.UIDesigns.use("original")
+tel.run(1)
+local baseScale = tel.hub.L.scale
+for _, id in ipairs({ "tiles", "drawers", "island", "pocket", "strip", "radial", "shade", "deck", "pause", "carousel" }) do
+	tel.core.UIDesigns.use(id)
+	tel.run(1)
+	tel.hub.Panel.closeAll()
+	tel.run(1)
+	local shape = tel.core.designShape()
+	T.eq(shape.isPhone, true, id .. ": the phone version is used")
+	T.ok(tel.hub.L.scale > baseScale * 1.2, id .. ": bigger than the computer version so it is easy to tap")
+	if edgeBtn.Visible then
+		local x, y, w, h = rectOf(edgeBtn)
+		T.ok(math.min(w, h) >= 12 and math.max(w, h) >= 44, id .. ": the opener is big enough to tap")
+		T.ok(not hits(x, y, w, h, 0, 390 - 190, 300, 190), id .. ": the opener stays off the joystick")
+		T.ok(not hits(x, y, w, h, 844 - 190, 390 - 170, 190, 170), id .. ": the opener stays off the jump button")
+		T.ok(not hits(x, y, w, h, 0, 0, 125, 56), id .. ": the opener stays off Roblox's own buttons")
+	end
+	tel.hub.Panel.go("players")
+	tel.run(1)
+	local wantScrim = shape.scrim ~= nil
+	T.eq(tel.core.Scrim.Visible, wantScrim, id .. ": tap outside to close is " .. (wantScrim and "on" or "off"))
+	if wantScrim then
+		T.ok(tel.core.Scrim.BackgroundTransparency < 0.7, id .. ": the game dims behind the hub")
+		tel.core.Scrim.Activated:Fire()
+		tel.run(1)
+		T.eq(tel.hub.Panel.open, false, id .. ": tapping outside closes it")
+		T.eq(tel.core.Scrim.Visible, false, id .. ": and the dim goes away")
+	else
+		tel.hub.Panel.closeAll()
+		tel.run(1)
+	end
+end
+tel.core.UIDesigns.use("pocket")
+tel.run(1)
+tel.hub.Panel.go("players")
+tel.run(1)
+local wr = tel.core.winRect
+T.ok(wr.x * tel.hub.L.scale > 300, "Pocket sits on the right so the joystick still works")
+T.eq(tel.core.Scrim.Visible, false, "and the game is not dimmed")
+tel.hub.Panel.closeAll()
+tel.core.UIDesigns.use("original")
+tel.run(1)
+T.eq(tel.core.designShape().isPhone, nil, "Original stays the same on a phone")
+T.eq(tel.hub.L.scale, baseScale)
+check("owner on a phone after switching", tel)

@@ -52,6 +52,8 @@ Mod.SEG_GAP = 4
 Mod.LOOKS = { original = true, strip = true, drawers = true, pocket = true, tiles = true, island = true, radial = true, shade = true, deck = true, pause = true, carousel = true }
 Mod.CORNERS = { pocket = "bl", radial = "br", deck = "br", tiles = "tl", carousel = "bottom", pause = "left" }
 Mod.ENDS = { pocket = { 48, 48, 24 }, radial = { 52, 52, 26 }, tiles = { 44, 44, 12 } }
+Mod.PHONE_CORNERS = { pocket = "rmid", radial = "rmid", deck = "rmid", tiles = "rmid", carousel = "bottom", pause = "tbar" }
+Mod.PHONE_ENDS = { pocket = { 56, 56, 28 }, radial = { 60, 60, 30 }, tiles = { 56, 56, 16 } }
 Mod.STRIP_W = 12
 Mod.DRAWER_PAD = 24
 Mod.DOT = 48
@@ -799,9 +801,33 @@ function Mod.lookName()
 	return "original"
 end
 
+function Mod.phone()
+	local Core = ctx.Core
+	if not (Core and Core.mobile) then
+		return false
+	end
+	local ok, v = pcall(Core.mobile)
+	return ok and v == true
+end
+
+function Mod.cornerOf(look)
+	return (Mod.phone() and Mod.PHONE_CORNERS[look]) or Mod.CORNERS[look]
+end
+
+function Mod.endOf(look)
+	if Mod.phone() then
+		return Mod.PHONE_ENDS[look]
+	end
+	return Mod.ENDS[look]
+end
+
 local function cornerSpot(look)
-	local c, g = Mod.CORNERS[look], Mod.EDGE_GAP
-	if c == "bl" then
+	local c, g = Mod.cornerOf(look), Mod.EDGE_GAP
+	if c == "rmid" then
+		return Vector2.new(1, 0.5), UDim2.new(1, -g, 0.34, 0), UDim2.new(1, Mod.W / 2, 0.34, 0)
+	elseif c == "tbar" then
+		return Vector2.new(0, 0), UDim2.new(0, 150, 0, 10), UDim2.new(0, 150, 0, -30)
+	elseif c == "bl" then
 		return Vector2.new(0, 1), UDim2.new(0, g, 1, -g), UDim2.new(0, g, 1, 28 - g)
 	elseif c == "br" then
 		return Vector2.new(1, 1), UDim2.new(1, -g, 1, -g), UDim2.new(1, -g, 1, 28 - g)
@@ -825,8 +851,9 @@ function Mod.setLook()
 	st.pop.Scale = 1
 	st.corner.CornerRadius = UDim.new(0, Mod.ROUND)
 	if look == "strip" then
+		local phone = Mod.phone()
 		isl.AnchorPoint = Vector2.new(0, 0.5)
-		isl.Position = UDim2.new(0, Mod.EDGE_GAP, 0.5, 0)
+		isl.Position = UDim2.new(0, phone and 2 or Mod.EDGE_GAP, phone and 0.36 or 0.5, 0)
 		isl.Size = UDim2.fromOffset(Mod.STRIP_W, Mod.H)
 		st.corner.CornerRadius = UDim.new(0, Mod.STRIP_W / 2)
 	elseif look == "drawers" then
@@ -851,7 +878,7 @@ function Mod.setLook()
 		isl.Position = from
 		st.pop.Scale = (look == "tiles" or look == "radial") and 0.6 or 0.9
 		if look == "deck" then
-			isl.Position = UDim2.new(1, Mod.W, 1, -Mod.EDGE_GAP)
+			isl.Position = Mod.phone() and UDim2.new(1, Mod.W, 0.34, 0) or UDim2.new(1, Mod.W, 1, -Mod.EDGE_GAP)
 			isl.Rotation = 10
 		end
 	end
@@ -960,8 +987,8 @@ function Mod.leaveLook(cb)
 		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, Mod.SMALL_H / 2) })
 	elseif look == "deck" then
 		goal = { Position = UDim2.new(1, Mod.W + 80, 1, -Mod.EDGE_GAP), Rotation = 12 }
-	elseif Mod.ENDS[look] then
-		local e = Mod.ENDS[look]
+	elseif Mod.endOf(look) then
+		local e = Mod.endOf(look)
 		goal = { Size = UDim2.fromOffset(e[1], e[2]) }
 		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, e[3]) })
 	else

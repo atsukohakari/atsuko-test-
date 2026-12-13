@@ -263,3 +263,17 @@ Mod.destroy()
 T.eq(ctx.Core.designTrial, nil, "closing ends a trial")
 T.eq(Mod.parts().grid, nil)
 T.eq(Mod.parts().big, nil)
+
+T.section("ui designs: the note on a phone")
+do
+	local was = ctx.Core.mobile
+	ctx.Core.mobile = function()
+		return false
+	end
+	T.eq(Mod.noteText(), Mod.NOTE, "on a computer it only says the tab is yours")
+	ctx.Core.mobile = function()
+		return true
+	end
+	T.ok(string.find(Mod.noteText(), "tap outside the hub to close it", 1, true) ~= nil, "on a phone it explains the phone layouts")
+	ctx.Core.mobile = was
+end

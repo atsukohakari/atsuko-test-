@@ -444,6 +444,15 @@ function Mod.visible()
 	return f == nil or f() == true
 end
 
+Mod.NOTE = "Only you can see this tab while the designs are being tested."
+Mod.PHONE_NOTE = " On your phone every design has its own phone layout, and you can tap outside the hub to close it."
+
+function Mod.noteText()
+	local Core = M.ctx and M.ctx.Core
+	local phone = Core and Core.mobile and Core.mobile() == true
+	return Mod.NOTE .. (phone and Mod.PHONE_NOTE or "")
+end
+
 function Mod.build(v)
 	local ctx = M.ctx
 	local UI, S, Ctl = ctx.UI, ctx.S, ctx.Ctl
@@ -451,7 +460,7 @@ function Mod.build(v)
 		return c
 	end
 	if ctx.section then ctx.section(v, "UI Designs", 1) end
-	if Ctl and Ctl.note then Ctl.note(v, 2, "Only you can see this tab while the designs are being tested.") end
+	if Ctl and Ctl.note then Ctl.note(v, 2, Mod.noteText()) end
 	M.big = Mod.stage(v, 3)
 	local grid = UI.new("Frame", { Name = "Designs", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 4 }, v)
 	M.gridLayout = UI.new("UIGridLayout", { CellSize = UDim2.new(0.5, -4, 0, Mod.CARD_H), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }, grid)

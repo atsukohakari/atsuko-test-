@@ -299,6 +299,27 @@ do
 	T.eq(row.position.y, 600 - 6 - 6, "Carousel: a handle at the bottom")
 	T.eq(row.icon, nil)
 	T.ok(Edge.HIDDEN.strip and Edge.HIDDEN.island, "Strip and Island need no extra button")
+	local phoneVp = { w = 956, h = 442, s = 0.88 }
+	for _, kind in ipairs({ "grid_p", "dot_p", "orb_p", "deck_p" }) do
+		local r = Edge.opener(kind, phoneVp, 0)
+		T.ok(r.position.x > 956 - 60, kind .. ": on the right edge of a phone")
+		T.ok(r.position.y - r.size.h / 2 > Edge.PHONE.top, kind .. ": under Roblox's buttons")
+		T.ok(r.position.y + r.size.h / 2 < 442 - Edge.PHONE.jump, kind .. ": above the jump button")
+		T.ok(r.size.w >= 56, kind .. ": big enough for a thumb")
+	end
+	for _, kind in ipairs({ "tab_p", "sliver" }) do
+		local r = Edge.opener(kind, phoneVp, 0)
+		T.eq(r.position.x, r.size.w / 2, kind .. ": against the left edge")
+		T.ok(r.position.y + r.size.h / 2 <= 442 - Edge.PHONE.stick, kind .. ": above the joystick")
+	end
+	local pz = Edge.opener("pause_p", phoneVp, 0)
+	T.ok(pz.position.x - pz.size.w / 2 >= Edge.PHONE.bar / 0.88 - 0.01, "the pause button sits beside Roblox's buttons")
+	local pl = Edge.opener("pull_p", phoneVp, 0, 40)
+	T.eq(pl.position.x, 478, "Shade's pull tab hangs under the island")
+	T.eq(pl.position.y, 40 + 10 + 15)
+	local rw = Edge.opener("row_p", phoneVp, 0)
+	T.eq(rw.position.y, 442 - 10 - 16, "Carousel's handle sits at the bottom middle, between the controls")
+	T.eq(rw.icon, "chevron-up")
 	local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 	local KEY = "atsuko-owner-key:v1:" .. string.rep("ab", 110)
 	local e = Runner.boot({ seconds = 8, files = { ["Atsuko Hub/owner.key"] = KEY } })

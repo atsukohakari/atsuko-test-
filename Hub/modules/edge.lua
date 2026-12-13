@@ -40,7 +40,17 @@ Module.OPENERS = {
 	deck = { w = 48, h = 48, radius = 14, icon = "layers", at = "br" },
 	pull = { w = 64, h = 14, radius = 7, at = "top" },
 	row = { w = 72, h = 12, radius = 6, at = "bottom" },
+	grid_p = { w = 56, h = 56, radius = 16, icon = "layout-grid", at = "rmid" },
+	tab_p = { w = 22, h = 104, radius = 11, at = "lmid" },
+	dot_p = { w = 56, h = 56, radius = 28, icon = "picture-in-picture-2", at = "rmid" },
+	sliver = { w = 14, h = 132, radius = 7, at = "lmid" },
+	orb_p = { w = 60, h = 60, radius = 30, icon = "orbit", at = "rmid" },
+	pull_p = { w = 104, h = 30, radius = 15, icon = "chevron-down", at = "under" },
+	deck_p = { w = 56, h = 56, radius = 16, icon = "layers", at = "rmid" },
+	pause_p = { w = 50, h = 50, radius = 14, icon = "pause", at = "tbar" },
+	row_p = { w = 124, h = 32, radius = 16, icon = "chevron-up", at = "low" },
 }
+Module.PHONE = { top = 66, right = 12, stick = 230, jump = 210, bar = 136, barMid = 30 }
 Module.MARGIN = 16
 Module.HIDDEN = { strip = true, island = true }
 
@@ -167,9 +177,28 @@ function Module.opener(kind, viewport, along, topInset)
 		return nil
 	end
 	local W, H, m = viewport.w, viewport.h, Module.MARGIN
+	local s = viewport.s or 1
 	local top = topInset or 0
+	local ph = Module.PHONE
 	local x, y, ox, oy
-	if o.at == "left" then
+	if o.at == "rmid" then
+		x = W - ph.right - o.w / 2
+		y = clamp(H * 0.34 + (along or 0), ph.top + o.h / 2 + 6, H - ph.jump - o.h / 2)
+		ox, oy = W + o.w, y
+	elseif o.at == "lmid" then
+		x = o.w / 2
+		y = clamp(H * 0.36 + (along or 0), ph.top + o.h / 2 + 6, H - ph.stick - o.h / 2)
+		ox, oy = -o.w, y
+	elseif o.at == "tbar" then
+		x, y = ph.bar / s + o.w / 2, ph.barMid / s
+		ox, oy = x, -o.h
+	elseif o.at == "under" then
+		x, y = W / 2, top + 10 + o.h / 2
+		ox, oy = x, -o.h
+	elseif o.at == "low" then
+		x, y = W / 2, H - 10 - o.h / 2
+		ox, oy = x, H + o.h
+	elseif o.at == "left" then
 		y = clamp(H / 2 + (along or 0), o.h / 2 + 8, H - o.h / 2 - 8)
 		x, ox, oy = o.w / 2, -o.w, y
 	elseif o.at == "bl" then
@@ -199,7 +228,7 @@ function Module.opener(kind, viewport, along, topInset)
 		icon = o.icon,
 		rotation = 0,
 		iconPosition = { x = o.w / 2, y = o.h / 2 },
-		along = o.at == "left" and y or x,
+		along = (o.at == "left" or o.at == "lmid" or o.at == "rmid") and y or x,
 	}
 end
 
@@ -240,7 +269,7 @@ function Module.init(ctx)
 		local shape = Core.designShape and Core.designShape() or {}
 		local opener = shape.opener
 		local topInset = (S.statsBar and not HUB.hidden and S.barPos == "top") and 40 or 0
-		local res = Module.opener(opener, { w = L.W, h = L.H }, moved.Y.Offset, topInset)
+		local res = Module.opener(opener, { w = L.W, h = L.H, s = L.scale or 1 }, moved.Y.Offset, topInset)
 			or Module.place(mode, Core.dockSpot and Core.dockSpot() or S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
 				dock = dockRect(),
 				pillW = pillW,

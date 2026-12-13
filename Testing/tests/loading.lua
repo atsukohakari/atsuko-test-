@@ -377,3 +377,35 @@ do
 	T.eq(q.card.BackgroundTransparency, 1, "and fades away")
 	L2.destroy()
 end
+
+T.section("loading: on a phone the intros come from the phone buttons")
+do
+	local function look(id)
+		local e, L2 = boot({ design = id })
+		L2.destroy()
+		e.ctx.Core.mobile = function()
+			return true
+		end
+		local mod = loadmodule("Hub/modules/loading.lua")
+		mod.init(e.ctx)
+		return e, mod, mod.parts()
+	end
+	local e, L2, q = look("pocket")
+	T.eq(L2.phone(), true)
+	T.eq(L2.cornerOf("pocket"), "rmid", "Pocket comes from its button on the right")
+	T.eq(q.island.AnchorPoint.X, 1)
+	T.eq(q.island.Position.Y.Scale, 0.34)
+	L2.finish(function() end)
+	e.advance(L2.HOLD + L2.MOVE + 0.6)
+	T.eq(q.island.Size.X.Offset, 56, "and shrinks into the phone button")
+	L2.destroy()
+	e, L2, q = look("deck")
+	T.eq(q.island.Position.Y.Scale, 0.34, "Deck is dealt in from the right side")
+	L2.destroy()
+	e, L2, q = look("strip")
+	T.eq(q.island.Position.Y.Scale, 0.36, "Strip unfolds from the sliver")
+	L2.destroy()
+	e, L2, q = look("pause")
+	T.eq(L2.cornerOf("pause"), "tbar", "Pause drops from beside Roblox's buttons")
+	L2.destroy()
+end

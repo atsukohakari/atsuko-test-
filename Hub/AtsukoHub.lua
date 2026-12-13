@@ -680,16 +680,26 @@ function Core.ownerKeyPresent()
 end
 Core.DESIGN_SHAPES = {
 	original = { mode = "original" },
-	tiles = { mode = "window", rail = 52, iconsOnly = true, winW = 4000, winH = 4000, winGap = 8, winRound = 12, opener = "grid" },
-	drawers = { mode = "sidebar", rail = 64, flush = true, iconsOnly = true, beside = true, opener = "tab" },
-	island = { mode = "original", dock = "top", compactDock = true, iconsOnly = true, width = 460, noRight = true, opener = "island" },
-	pocket = { mode = "window", rail = 52, iconsOnly = true, winW = 400, winH = 540, winLeft = true, opener = "dot" },
-	strip = { mode = "original", dock = "left", compactDock = true, noRight = true, beside = true, margin = 8, opener = "strip" },
-	radial = { mode = "original", dock = "ring", noRight = true, beside = true, opener = "orb" },
-	shade = { mode = "original", dock = "top", compactDock = true, noRight = true, beside = true, stageMax = 0.62, opener = "pull" },
-	deck = { mode = "original", dock = "bottom", compactDock = true, iconsOnly = true, width = 400, deck = true, noRight = true, opener = "deck" },
-	pause = { mode = "sidebar", rail = 250, flush = true, words = true, noRight = true, beside = true, opener = "pause" },
-	carousel = { mode = "original", dock = "bottom", bigDock = true, iconsOnly = true, width = 600, noRight = true, opener = "row" },
+	tiles = { mode = "window", rail = 52, iconsOnly = true, winW = 4000, winH = 4000, winGap = 8, winRound = 12, opener = "grid",
+		phone = { rail = 136, cols = 2, item = 58, winGap = 10, winTop = 66, winRound = 18, opener = "grid_p", scale = 1.27 } },
+	drawers = { mode = "sidebar", rail = 64, flush = true, iconsOnly = true, beside = true, opener = "tab",
+		phone = { rail = 80, item = 56, fill = 640, railTop = 66, noRight = true, scrim = 0.45, topSafe = 66, opener = "tab_p", scale = 1.27 } },
+	island = { mode = "original", dock = "top", compactDock = true, iconsOnly = true, width = 460, noRight = true, opener = "island",
+		phone = { item = 50, width = 640, scrim = 0.45, scale = 1.27 } },
+	pocket = { mode = "window", rail = 52, iconsOnly = true, winW = 400, winH = 540, winLeft = true, opener = "dot",
+		phone = { winLeft = false, winRight = true, winW = 470, winTop = 66, winGap = 10, rail = 72, item = 54, winRound = 22, opener = "dot_p", scale = 1.27 } },
+	strip = { mode = "original", dock = "left", compactDock = true, noRight = true, beside = true, margin = 8, opener = "strip",
+		phone = { item = 50, iconsOnly = true, margin = 10, fill = 640, dockTop = 66, keep = false, scrim = 0.45, topSafe = 66, opener = "sliver", scale = 1.27 } },
+	radial = { mode = "original", dock = "ring", noRight = true, beside = true, opener = "orb",
+		phone = { item = 52, ring = 400, scrim = 0.5, topSafe = 66, opener = "orb_p", scale = 1.27 } },
+	shade = { mode = "original", dock = "top", compactDock = true, noRight = true, beside = true, stageMax = 0.62, opener = "pull",
+		phone = { item = 50, iconsOnly = true, stageMax = 0.9, width = 900, scrim = 0.45, opener = "pull_p", scale = 1.27 } },
+	deck = { mode = "original", dock = "bottom", compactDock = true, iconsOnly = true, width = 400, deck = true, noRight = true, opener = "deck",
+		phone = { item = 52, width = 560, scrim = 0.5, topSafe = 66, opener = "deck_p", scale = 1.27 } },
+	pause = { mode = "sidebar", rail = 250, flush = true, words = true, noRight = true, beside = true, opener = "pause",
+		phone = { rail = 300, item = 50, fill = 640, railTop = 66, scrim = 0.6, topSafe = 66, opener = "pause_p", scale = 1.27 } },
+	carousel = { mode = "original", dock = "bottom", bigDock = true, iconsOnly = true, width = 600, noRight = true, opener = "row",
+		phone = { item = 64, width = 680, scrim = 0.45, topSafe = 66, opener = "row_p", scale = 1.27 } },
 }
 Core.DESIGN_SIZES = { normal = 1, small = 0.88, xsmall = 0.76 }
 local DEFAULTS = {
@@ -825,16 +835,29 @@ function Core.designOwner()
 	if Core.ownerHere == nil then Core.ownerHere = Core.ownerKeyPresent() end
 	return Core.ownerHere
 end
+Core.PHONE_SHAPES = {}
 function Core.designShape()
 	if not Core.designOwner() then return Core.DESIGN_SHAPES.original end
-	return Core.DESIGN_SHAPES[Core.designTrial or S.uiDesign] or Core.DESIGN_SHAPES.original
+	local id = Core.designTrial or S.uiDesign
+	local shape = Core.DESIGN_SHAPES[id] or Core.DESIGN_SHAPES.original
+	if not (shape.phone and Core.mobile and Core.mobile()) then return shape end
+	local merged = Core.PHONE_SHAPES[id]
+	if not merged then
+		merged = { isPhone = true }
+		for k, v in pairs(shape) do
+			if k ~= "phone" then merged[k] = v end
+		end
+		for k, v in pairs(shape.phone) do merged[k] = v end
+		Core.PHONE_SHAPES[id] = merged
+	end
+	return merged
 end
 function Core.dockSpot()
 	return Core.designShape().dock or S.dockPos
 end
 function Core.designScale()
 	if not Core.designOwner() then return 1 end
-	return Core.DESIGN_SIZES[S.uiSize] or 1
+	return (Core.DESIGN_SIZES[S.uiSize] or 1) * (Core.designShape().scale or 1)
 end
 
 function Core.normalizeThemes()
@@ -7238,9 +7261,9 @@ function Dock.layout(anim)
 	local ids = Dock.order
 	local n = #ids
 	local pad, gap = 6, 2
-	local avail = vertical and (L.H - 24) or (L.W - 24)
+	local avail = vertical and (L.H - 24 - (Dock.spanTop or 0)) or (L.W - 24)
 	local sel = Dock.sel
-	local item = Dock.big and 52 or (Dock.compact and 36 or 40)
+	local item = Dock.itemSize or (Dock.big and 52 or (Dock.compact and 36 or 40))
 	local selW = 0
 	if not vertical and S.dockLabels and not Dock.iconsOnly and sel and Dock.items[sel] then
 		selW = math.ceil(textWidth(Dock.items[sel].label.Text, 12, FONT_B)) + 10
@@ -7249,13 +7272,13 @@ function Dock.layout(anim)
 		return pad * 2 + (n + 1) * it + n * gap + sw + 11
 	end
 	if total(item, selW) > avail then selW = 0 end
-	if total(item, selW) > avail then item = math.max(30, math.floor((avail - pad * 2 - n * gap - 11) / (n + 1))) end
+	if total(item, selW) > avail and not Dock.itemSize then item = math.max(30, math.floor((avail - pad * 2 - n * gap - 11) / (n + 1))) end
 	local full = total(item, selW)
 	local len = math.min(full, avail)
 	local thick = item + 12
 	Dock.item, Dock.thick = item, thick
 	local t = anim and 0.35 or 0
-	local iconSz = (item >= 52 and 22) or (item >= 36 and 18) or 16
+	local iconSz = (item >= 48 and 22) or (item >= 36 and 18) or 16
 	local across = (thick - item) / 2
 	local pos = pad
 	local pillP, pillS = nil, nil
@@ -7315,25 +7338,30 @@ function Dock.layoutFull(t)
 	local ids = Dock.order
 	local sel = Dock.sel
 	local w, h = Dock.fullW, Dock.fullH
-	local top = Dock.brandH or 0
+	local brandH = Dock.brandH or 0
+	local top = brandH + (Dock.padTop or 0)
 	local words = Dock.words == true
-	local item = words and 40 or (Dock.compact and 34 or 38)
+	local item = Dock.itemSize or (words and 40 or (Dock.compact and 34 or 38))
 	local only = Dock.iconsOnly == true
-	local pad, gap = only and math.max(2, math.floor((w - item) / 2)) or 8, words and 4 or 3
+	local cols = Dock.cols or 1
+	local pad, gap = only and math.max(2, math.floor((w - item * cols - 6 * (cols - 1)) / 2)) or 8, words and 4 or 3
+	if cols > 1 then gap = 6 end
+	local iconPx = item >= 48 and 22 or 17
 	Dock.item, Dock.thick = item, w
 	local pos = pad
 	local pillP, pillS = nil, nil
-	for _, id in ipairs(ids) do
+	for i, id in ipairs(ids) do
 		local ref = Dock.items[id]
 		local on = id == sel
-		local p = UDim2.fromOffset(pad, pos)
+		local col = (i - 1) % cols
+		local p = UDim2.fromOffset(pad + col * (item + gap), pos)
 		local sz = UDim2.fromOffset(only and item or (w - pad * 2), item)
 		if ref.fresh then
 			ref.fresh = nil
 			ref.btn.Position, ref.btn.Size = p, sz
 		end
 		UI.tween(ref.btn, t, { Position = p, Size = sz })
-		ref.icon.Size = UDim2.fromOffset(17, 17)
+		ref.icon.Size = UDim2.fromOffset(iconPx, iconPx)
 		ref.icon.Position = UDim2.fromOffset(only and item / 2 or (item / 2 + 2), item / 2)
 		ref.icon.Visible = not words
 		ref.label.Position = UDim2.fromOffset(words and 14 or (item + 6), 0)
@@ -7342,9 +7370,9 @@ function Dock.layoutFull(t)
 		ref.label.TextColor3 = on and T.text or T.sub
 		UI.tween(ref.label, t, { TextTransparency = only and 1 or 0 })
 		if on then pillP, pillS = p, sz end
-		pos += item + gap
+		if col == cols - 1 or i == #ids then pos += item + gap end
 	end
-	UI.setRadius(Dock.pillCorner, 12)
+	UI.setRadius(Dock.pillCorner, cols > 1 and 16 or 12)
 	if pillP then
 		if Dock.pill.BackgroundTransparency > 0.9 then
 			Dock.pill.Position, Dock.pill.Size = pillP, pillS
@@ -7360,9 +7388,9 @@ function Dock.layoutFull(t)
 	Dock.sep.Position = UDim2.fromOffset(pad * 2, pos)
 	pos += 8
 	Dock.close.Position = UDim2.fromOffset(pad, pos)
-	Dock.close.Size = UDim2.fromOffset(item, item)
-	Dock.closeIcon.Size = UDim2.fromOffset(17, 17)
-	UI.setIcon(Dock.closeIcon, Core.shellMode == "window" and "minus" or "chevron-left")
+	Dock.close.Size = UDim2.fromOffset(cols > 1 and (item * cols + gap * (cols - 1)) or item, item)
+	Dock.closeIcon.Size = UDim2.fromOffset(iconPx, iconPx)
+	UI.setIcon(Dock.closeIcon, Core.designShape().isPhone and "x" or (Core.shellMode == "window" and "minus" or "chevron-left"))
 	pos += item + pad
 	Dock.badge.Position = UDim2.fromOffset(item / 2 + 11, 9)
 	Dock.cmdDot.Position = UDim2.fromOffset(item / 2 + 10, 10)
@@ -7374,13 +7402,13 @@ function Dock.layoutFull(t)
 	Dock.scroll.CanvasSize = UDim2.fromOffset(0, pos)
 	Dock.scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	Dock.scroll.ScrollingEnabled = pos > h - top + 0.5
-	Dock.brand.Visible = top > 0
+	Dock.brand.Visible = brandH > 0
 end
 
 function Dock.layoutRing(anim)
 	local ids = Dock.order
 	local n = math.max(1, #ids)
-	local size, item = Dock.RING, 40
+	local size, item = Dock.ringSize or Dock.RING, Dock.itemSize or 40
 	local c, r = size / 2, size / 2 - item / 2 - 10
 	local t = anim and 0.35 or 0
 	Dock.item, Dock.thick, Dock.vertical = item, size, true
@@ -7401,7 +7429,7 @@ function Dock.layoutRing(anim)
 		end
 		UI.tween(ref.btn, t, { Position = p, Size = sz })
 		ref.icon.Visible = true
-		ref.icon.Size = UDim2.fromOffset(18, 18)
+		ref.icon.Size = UDim2.fromOffset(item >= 48 and 22 or 18, item >= 48 and 22 or 18)
 		ref.icon.Position = UDim2.fromOffset(item / 2, item / 2)
 		UI.tween(ref.label, t, { TextTransparency = 1 })
 		if id == Dock.sel then pillP, pillS = p, sz end
@@ -8595,8 +8623,29 @@ function Core.deckSync()
 		end
 	end
 end
+Core.Scrim = UI.new("TextButton", { Name = "Scrim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 50, Visible = false, Active = true }, Root)
+Core.Scrim.Activated:Connect(function()
+	if Core.scrimOn then Panel.closeAll() end
+end)
+function Core.scrimSync()
+	local dim = Core.designShape().scrim
+	local on = dim ~= nil and Panel.open == true and not HUB.hidden
+	Core.scrimOn = on
+	if on then Core.Scrim.Visible = true end
+	local tw = UI.tween(Core.Scrim, S.animations and 0.25 or 0, { BackgroundTransparency = on and (1 - dim) or 1 })
+	if not on then
+		UI.done(tw, function()
+			if not Core.scrimOn then Core.Scrim.Visible = false end
+		end)
+	end
+end
 Bus.on("panel", function()
 	Core.deckSync()
+	Core.scrimSync()
+end)
+Bus.on("inputmode", function()
+	local base = Core.DESIGN_SHAPES[Core.designTrial or S.uiDesign]
+	if base and base.phone and Core.designOwner() then Core.applyDesign() end
 end)
 
 function Core.applyDesign()
@@ -8604,6 +8653,7 @@ function Core.applyDesign()
 	Dock.layout(true)
 	HomeSide.sync()
 	Core.keepStrip()
+	Core.scrimSync()
 end
 
 local function applyLayout()
@@ -8674,6 +8724,8 @@ function Shell.layout()
 	Dock.flat = shape.flush == true
 	Dock.big = shape.bigDock == true
 	Dock.words = shape.words == true
+	Dock.itemSize, Dock.cols, Dock.padTop, Dock.spanTop = shape.item, shape.cols, shape.railTop, shape.dockTop
+	Dock.ringSize = math.min(shape.ring or Dock.RING, math.floor(H - M * 2 - (shape.topSafe or 0)))
 	Head.compact = Shell.compact
 	Head.h = Shell.compact and 46 or 60
 	local mode = shape.mode or "original"
@@ -8711,11 +8763,11 @@ function Shell.layout()
 	local dockBelow = nil
 	local top
 	if mode == "window" then
-		local topIn = (barOn and bp == "top") and 40 or 14
-		local botIn = (barOn and low) and 40 or 14
+		local topIn = math.max(shape.winTop or 0, (barOn and bp == "top") and 40 or 14)
+		local botIn = (barOn and low) and 40 or (shape.winGap or 14)
 		local ww = math.min(W - (shape.winGap or 16) * 2, shape.winW or 940)
 		local wh = math.min(H - topIn - botIn, shape.winH or 580)
-		local wx = shape.winLeft and 16 or math.floor((W - ww) / 2)
+		local wx = (shape.winLeft and 16) or (shape.winRight and math.floor(W - ww - (shape.winGap or 16))) or math.floor((W - ww) / 2)
 		UI.setRadius(Shell.winCorner, shape.winRound or 24)
 		local wy = math.floor(topIn + (H - topIn - botIn - wh) / 2)
 		Shell.winRect = { x = wx, y = wy, w = ww, h = wh }
@@ -8742,7 +8794,7 @@ function Shell.layout()
 		local flush = shape.flush == true
 		local sideTop = flush and 0 or ((barOn and bp == "left") and 40 or M)
 		local sideBot = flush and 0 or ((barOn and (bp == "bottomleft" or (bp == "bottom" and W < 1000))) and 40 or M)
-		local sw = shape.rail or 192
+		local sw = math.min(shape.rail or 192, math.floor(W * 0.4))
 		Dock.fullW, Dock.fullH, Dock.brandH = sw, H - sideTop - sideBot, shape.rail and 0 or 58
 		Dock.frame.AnchorPoint = Vector2.new(0, 0)
 		local o = flush and UDim2.fromOffset(0, 0) or Core.moved("dock")
@@ -8756,8 +8808,9 @@ function Shell.layout()
 		local thick = Dock.thick
 		local o = Core.moved("dock")
 		if dp == "left" then
+			local lift = (shape.dockTop or 0) / 2
 			Dock.frame.AnchorPoint = Vector2.new(0, 0.5)
-			Dock.posOn, Dock.posOff = UDim2.new(0, M, 0.5, 0) + o, UDim2.new(0, -thick - 40, 0.5, o.Y.Offset)
+			Dock.posOn, Dock.posOff = UDim2.new(0, M, 0.5, lift) + o, UDim2.new(0, -thick - 40, 0.5, o.Y.Offset + lift)
 			x1 = M + thick + 10
 		elseif dp == "right" then
 			Dock.frame.AnchorPoint = Vector2.new(1, 0.5)
@@ -8770,7 +8823,8 @@ function Shell.layout()
 			dockBelow = ty + thick + 8
 		elseif dp == "ring" then
 			Dock.frame.AnchorPoint = Vector2.new(0, 0.5)
-			Dock.posOn, Dock.posOff = UDim2.new(0, M, 0.5, 0), UDim2.new(0, -thick - 40, 0.5, 0)
+			local lift = (shape.topSafe or 0) / 2
+			Dock.posOn, Dock.posOff = UDim2.new(0, M, 0.5, lift), UDim2.new(0, -thick - 40, 0.5, lift)
 			x1 = M + thick + 14
 		else
 			Dock.frame.AnchorPoint = Vector2.new(0.5, 1)
@@ -8779,7 +8833,7 @@ function Shell.layout()
 		end
 	end
 	if not Dock.moving then Dock.frame.Position = Dock.shown and Dock.posOn or Dock.posOff end
-	local narrow = (x2 - x1) < 610 or shape.width ~= nil
+	local narrow = (x2 - x1) < 610 or shape.width ~= nil or shape.fill ~= nil
 	Shell.narrow = narrow
 	Shell.x1, Shell.x2, Shell.barOn = x1, x2, barOn
 	if mode ~= "window" then
@@ -8798,6 +8852,10 @@ function Shell.layout()
 			headY = math.max(headY, dockBelow)
 			toolsY = math.max(toolsY, dockBelow)
 		end
+		if shape.topSafe then
+			headY = math.max(headY, shape.topSafe)
+			toolsY = math.max(toolsY, shape.topSafe)
+		end
 		Head.x, Head.y = x1, headY
 		Head.frame.Position = UDim2.fromOffset(x1, headY)
 		if was == "window" and Panel.open then Head.frame.Visible = true end
@@ -8812,6 +8870,7 @@ function Shell.layout()
 	Tools.frame.Size = UDim2.fromOffset(math.floor((x2 - x1) * (mode == "window" and 0.7 or 0.6)), 36)
 	local st = Shell.stage
 	st.x, st.y, st.w, st.h = x1, top, x2 - x1, math.max(170, yBottom - top)
+	if shape.fill then st.w = math.min(st.w, shape.fill) end
 	if narrow then
 		Shell.leftW, Shell.rightW = st.w, st.w
 	elseif mode == "window" then
@@ -8833,6 +8892,10 @@ function Shell.layout()
 			Tools.pos = UDim2.fromOffset(st.x + st.w, Tools.pos.Y.Offset)
 			Tools.frame.Position = Panel.open and Tools.pos or Tools.posOff
 		end
+	end
+	if shape.fill and mode ~= "window" then
+		Tools.pos = UDim2.fromOffset(st.x + st.w, Tools.pos.Y.Offset)
+		Tools.frame.Position = Panel.open and Tools.pos or Tools.posOff
 	end
 	PANEL_W = Shell.leftW
 	L.panelH = st.h
