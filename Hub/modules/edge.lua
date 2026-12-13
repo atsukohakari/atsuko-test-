@@ -31,6 +31,11 @@ Module.RESERVED = {
 
 local VALID = { left = true, right = true, top = true, bottom = true }
 
+Module.OPENERS = {
+	tab = { w = 14, h = 76, radius = 7 },
+	dot = { w = 48, h = 48, radius = 24, icon = "orbit", margin = 16 },
+}
+
 function Module.edgeFor(layoutMode, dockPos)
 	if layoutMode == "sidebar" then
 		return "left"
@@ -148,6 +153,44 @@ function Module.place(layoutMode, dockPos, barPos, hidden, viewport, safeInsets,
 	}
 end
 
+function Module.opener(kind, viewport, along)
+	local o = Module.OPENERS[kind]
+	if not o then
+		return nil
+	end
+	local W, H = viewport.w, viewport.h
+	if kind == "tab" then
+		local y = clamp(H / 2 + (along or 0), o.h / 2 + 8, H - o.h / 2 - 8)
+		return {
+			edge = "left",
+			kind = kind,
+			anchor = { x = 0.5, y = 0.5 },
+			position = { x = o.w / 2, y = y },
+			offPosition = { x = -o.w, y = y },
+			size = { w = o.w, h = o.h },
+			radius = o.radius,
+			icon = nil,
+			rotation = 0,
+			iconPosition = { x = o.w / 2, y = o.h / 2 },
+			along = y,
+		}
+	end
+	local x, y = o.margin + o.w / 2, H - o.margin - o.h / 2
+	return {
+		edge = "bottom",
+		kind = kind,
+		anchor = { x = 0.5, y = 0.5 },
+		position = { x = x, y = y },
+		offPosition = { x = x, y = H + o.h },
+		size = { w = o.w, h = o.h },
+		radius = o.radius,
+		icon = o.icon,
+		rotation = 0,
+		iconPosition = { x = o.w / 2, y = o.h / 2 },
+		along = x,
+	}
+end
+
 function Module.init(ctx)
 	if M.alive then
 		Module.destroy()
@@ -182,13 +225,17 @@ function Module.init(ctx)
 		local mode = Shell.mode or S.layout
 		local pillW = math.max(Pill.frame.Size.X.Offset, 340)
 		local moved = Core.moved("edge")
-		local res = Module.place(mode, Core.dockSpot and Core.dockSpot() or S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
-			dock = dockRect(),
-			pillW = pillW,
-			along = moved.Y.Offset,
-		})
+		local shape = Core.designShape and Core.designShape() or {}
+		local opener = shape.opener
+		local res = Module.opener(opener, { w = L.W, h = L.H }, moved.Y.Offset)
+			or Module.place(mode, Core.dockSpot and Core.dockSpot() or S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
+				dock = dockRect(),
+				pillW = pillW,
+				along = moved.Y.Offset,
+			})
 		Shell.edgeRes = res
-		local visible = touch and not HUB.hidden and not hubShown
+		local showIt = (res.kind ~= nil or touch) and opener ~= "strip"
+		local visible = showIt and not HUB.hidden and not hubShown
 		local goal = visible and res.position or res.offPosition
 		local time = (animate and S.animations) and Module.GLIDE or 0
 		if not visible then
@@ -200,7 +247,13 @@ function Module.init(ctx)
 		if visible then
 			Edge.Visible = true
 		end
-		UI.setIcon(EdgeIcon, res.icon)
+		if Core.edgeCorner then
+			Core.edgeCorner.CornerRadius = UDim.new(0, res.radius or 14)
+		end
+		EdgeIcon.Visible = res.icon ~= nil
+		if res.icon then
+			UI.setIcon(EdgeIcon, res.icon)
+		end
 		EdgeIcon.Rotation = res.rotation
 		EdgeIcon.Position = UDim2.fromOffset(res.iconPosition.x, res.iconPosition.y)
 		Shell.edgeOn = UDim2.fromOffset(res.position.x, res.position.y)

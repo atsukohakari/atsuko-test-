@@ -37,18 +37,23 @@ Mod.MOVE = 0.55
 Mod.ORDER = 1001
 Mod.UNIT = 10
 Mod.TITLE = "Atsuko Hub"
-Mod.DONE = "Ready"
+Mod.DONE = "Done!"
 Mod.STEPS = {
-	{ key = "files", text = "Checking files" },
-	{ key = "reanim", text = "Preparing reanimations" },
-	{ key = "commands", text = "Setting up commands" },
-	{ key = "gui", text = "Building the hub" },
-	{ key = "repo", text = "Loading your scripts" },
+	{ key = "files", text = "Downloading Available Files..." },
+	{ key = "reanim", text = "Checking Files..." },
+	{ key = "commands", text = "Loading..." },
+	{ key = "gui", text = "Still loading..." },
+	{ key = "done", text = "Done!" },
 }
-Mod.STAGE_OF = { files = 1, reanim = 2, commands = 3, packs = 3, pack = 3, hook = 3, gui = 4, bar = 4, repo = 5 }
+Mod.STAGE_OF = { files = 1, reanim = 2, commands = 3, packs = 3, pack = 3, hook = 3, gui = 4, bar = 4, repo = 4 }
 Mod.EASE = 0.35
 Mod.START = 0.15
 Mod.SEG_GAP = 4
+Mod.LOOKS = { original = true, strip = true, drawers = true, pocket = true }
+Mod.STRIP_W = 12
+Mod.DRAWER_PAD = 24
+Mod.DOT = 48
+Mod.EDGE_GAP = 16
 
 local ctx
 local st = { alive = false }
@@ -782,7 +787,72 @@ local function content(t, on)
 	tween(st.edge, t, { Transparency = on and 0.86 or 1 })
 end
 
+function Mod.lookName()
+	local Core, S = ctx.Core, ctx.S or {}
+	local owner = Core and Core.designOwner and Core.designOwner()
+	local id = owner and S.uiDesign or "original"
+	if Mod.LOOKS[id] then
+		return id
+	end
+	return "original"
+end
+
+function Mod.setLook()
+	local look = st.look
+	if look == "original" then
+		return
+	end
+	local isl = st.island
+	if st.halo then
+		st.halo.Visible = false
+	end
+	st.pop.Scale = 1
+	if look == "strip" then
+		isl.AnchorPoint = Vector2.new(0, 0.5)
+		isl.Position = UDim2.new(0, Mod.EDGE_GAP, 0.5, 0)
+		isl.Size = UDim2.fromOffset(Mod.STRIP_W, Mod.H)
+		st.corner.CornerRadius = UDim.new(0, Mod.STRIP_W / 2)
+	elseif look == "drawers" then
+		isl.AnchorPoint = Vector2.new(0, 0.5)
+		isl.Size = UDim2.new(0, Mod.W + Mod.DRAWER_PAD * 3, 1, 0)
+		isl.Position = UDim2.new(0, -(Mod.W + Mod.DRAWER_PAD * 5), 0.5, 0)
+		st.body.Position = UDim2.new(0, Mod.DRAWER_PAD * 2, 0.5, -Mod.H / 2)
+		st.corner.CornerRadius = UDim.new(0, Mod.ROUND)
+	else
+		isl.AnchorPoint = Vector2.new(0, 1)
+		isl.Size = UDim2.fromOffset(Mod.W, Mod.H)
+		isl.Position = UDim2.new(0, Mod.EDGE_GAP, 1, 28 - Mod.EDGE_GAP)
+		st.pop.Scale = 0.9
+		st.corner.CornerRadius = UDim.new(0, Mod.ROUND)
+	end
+end
+
+function Mod.openLook()
+	local look = st.look
+	tween(st.card, 0.25, { BackgroundTransparency = 0 })
+	local goal
+	if look == "strip" then
+		goal = { Size = UDim2.fromOffset(Mod.W, Mod.H) }
+		tween(st.corner, 0.5, { CornerRadius = UDim.new(0, Mod.ROUND) })
+	elseif look == "drawers" then
+		goal = { Position = UDim2.new(0, -Mod.DRAWER_PAD, 0.5, 0) }
+	else
+		goal = { Position = UDim2.new(0, Mod.EDGE_GAP, 1, -Mod.EDGE_GAP) }
+		tween(st.pop, 0.45, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	end
+	local tw = tween(st.island, 0.5, goal, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	after(tw, function()
+		if st.alive and not st.done then
+			content(0.3, true)
+		end
+	end)
+end
+
 local function open()
+	if st.look ~= "original" then
+		Mod.openLook()
+		return
+	end
 	tween(st.card, 0.25, { BackgroundTransparency = 0 })
 	local tw = tween(st.pop, 0.4, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	after(tw, function()
@@ -835,12 +905,40 @@ local function handOff(cb)
 	end)
 end
 
+function Mod.leaveLook(cb)
+	content(0.15, false)
+	if st.check then
+		tween(st.check, 0.15, { ImageTransparency = 1 })
+	end
+	local look = st.look
+	local goal
+	if look == "strip" then
+		goal = { Size = UDim2.fromOffset(Mod.STRIP_W, Mod.H) }
+		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, Mod.STRIP_W / 2) })
+	elseif look == "drawers" then
+		goal = { Position = UDim2.new(0, -(Mod.W + Mod.DRAWER_PAD * 5), 0.5, 0) }
+	else
+		goal = { Size = UDim2.fromOffset(Mod.DOT, Mod.DOT) }
+		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, Mod.DOT / 2) })
+	end
+	local tw = tween(st.island, Mod.MOVE, goal, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+	st.moving = true
+	after(tw, function()
+		st.moving = false
+		handOff(cb)
+	end)
+end
+
 local function morph(cb)
 	if not st.alive then
 		return
 	end
 	fit()
 	setBlur(false)
+	if st.look ~= "original" then
+		Mod.leaveLook(cb)
+		return
+	end
 	local cx, cy, w, h, shown, pf = Mod.target()
 	content(0.15, false)
 	if st.check then
@@ -880,12 +978,15 @@ function Mod.finish(cb)
 	st.shown = 1
 	tween(st.pop, 0.3, { Scale = 1 })
 	tween(st.card, 0.2, { BackgroundTransparency = 0 })
-	tween(st.island, 0.35, { Size = UDim2.fromOffset(Mod.W, Mod.H) })
-	tween(st.corner, 0.35, { CornerRadius = UDim.new(0, Mod.ROUND) })
+	if st.look ~= "drawers" then
+		tween(st.island, 0.35, { Size = UDim2.fromOffset(Mod.W, Mod.H) })
+		tween(st.corner, 0.35, { CornerRadius = UDim.new(0, Mod.ROUND) })
+	end
 	for _, seg in ipairs(st.segs or {}) do
 		tween(seg.fill, 0.35, { Size = UDim2.fromScale(1, 1) })
 	end
 	st.pct.Text = "100%"
+	st.step = #Mod.STEPS
 	st.title.Text = Mod.DONE
 	st.sub.Text = "Loaded in " .. string.format("%.1f", st.t) .. "s"
 	st.caption.Text = (st.n == 1 and "1 file" or (st.n .. " files")) .. " checked  \194\183  all set"
@@ -908,7 +1009,7 @@ function Mod.parts()
 end
 
 function Mod.state()
-	return { alive = st.alive, done = st.done == true, n = st.n, total = st.total, shown = st.shown, step = st.step, halo = st.haloName, spot = st.spot, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
+	return { alive = st.alive, look = st.look, done = st.done == true, n = st.n, total = st.total, shown = st.shown, step = st.step, halo = st.haloName, spot = st.spot, scale = st.scale, hid = st.hid == true, moving = st.moving == true }
 end
 
 local function runService()
@@ -948,6 +1049,8 @@ local function start(c)
 	}
 	build()
 	fit()
+	st.look = Mod.lookName()
+	Mod.setLook()
 	local HUB = c.HUB
 	if HUB and HUB.gui then
 		local ok = pcall(function()

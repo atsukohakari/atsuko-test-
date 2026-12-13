@@ -680,9 +680,9 @@ function Core.ownerKeyPresent()
 end
 Core.DESIGN_SHAPES = {
 	original = { mode = "original" },
-	strip = { mode = "original", dock = "left", compactDock = true, noRight = true, beside = true, margin = 8 },
-	drawers = { mode = "sidebar", rail = 64, flush = true, iconsOnly = true, beside = true },
-	pocket = { mode = "window", rail = 52, iconsOnly = true, winW = 400, winH = 540, winLeft = true },
+	strip = { mode = "original", dock = "left", compactDock = true, noRight = true, beside = true, margin = 8, opener = "strip" },
+	drawers = { mode = "sidebar", rail = 64, flush = true, iconsOnly = true, beside = true, opener = "tab" },
+	pocket = { mode = "window", rail = 52, iconsOnly = true, winW = 400, winH = 540, winLeft = true, opener = "dot" },
 }
 Core.DESIGN_SIZES = { normal = 1, small = 0.88, xsmall = 0.76 }
 local DEFAULTS = {
@@ -7102,7 +7102,7 @@ local Edge = UI.button(Root, {
 	ZIndex = 3000,
 	Visible = Core.mobile(),
 })
-UI.corner(Edge, 14)
+Core.edgeCorner = UI.corner(Edge, 14)
 Core.edgeStroke = UI.stroke(Edge, T.stroke, 1, 0.3)
 local edgeIcon = UI.icon("chevron-left", 17, T.text, Edge, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(13, 33) })
 UI.accent(edgeIcon, "ImageColor3")
@@ -8469,10 +8469,21 @@ function HomeSide.sync(instant)
 	HomeSide.slide(Panel.open and Panel.page == "home" and not Shell.narrow and not Aside.open and not Core.designShape().noRight, instant)
 end
 
+function Core.keepStrip()
+	local strip = Core.designShape().opener == "strip"
+	if Panel.open or Panel.mode ~= "closed" then return end
+	if strip and not HUB.hidden and not Dock.shown then
+		Dock.show(true)
+	elseif not strip and Dock.shown then
+		Dock.show(false)
+	end
+end
+
 function Core.applyDesign()
 	Core.applyLayout()
 	Dock.layout(true)
 	HomeSide.sync()
+	Core.keepStrip()
 end
 
 local function applyLayout()
@@ -8929,6 +8940,7 @@ function Core.showEdge(on)
 end
 
 function Core.showSide(on)
+	if not on and Core.designShape().opener == "strip" and not HUB.hidden then on = true end
 	Dock.show(on)
 	Toast.place()
 end
