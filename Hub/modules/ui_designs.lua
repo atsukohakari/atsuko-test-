@@ -451,7 +451,7 @@ function Mod.build(v)
 		return c
 	end
 	if ctx.section then ctx.section(v, "UI Designs", 1) end
-	if Ctl and Ctl.note then Ctl.note(v, 2, "Only you can see this tab while the designs are being tested. The ones marked SOON are still being built.") end
+	if Ctl and Ctl.note then Ctl.note(v, 2, "Only you can see this tab while the designs are being tested.") end
 	M.big = Mod.stage(v, 3)
 	local grid = UI.new("Frame", { Name = "Designs", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 4 }, v)
 	M.gridLayout = UI.new("UIGridLayout", { CellSize = UDim2.new(0.5, -4, 0, Mod.CARD_H), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }, grid)

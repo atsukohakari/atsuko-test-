@@ -49,7 +49,9 @@ Mod.STAGE_OF = { files = 1, reanim = 2, commands = 3, packs = 3, pack = 3, hook 
 Mod.EASE = 0.35
 Mod.START = 0.15
 Mod.SEG_GAP = 4
-Mod.LOOKS = { original = true, strip = true, drawers = true, pocket = true }
+Mod.LOOKS = { original = true, strip = true, drawers = true, pocket = true, tiles = true, island = true, radial = true, shade = true, deck = true, pause = true, carousel = true }
+Mod.CORNERS = { pocket = "bl", radial = "br", deck = "br", tiles = "tl", carousel = "bottom", pause = "left" }
+Mod.ENDS = { pocket = { 48, 48, 24 }, radial = { 52, 52, 26 }, tiles = { 44, 44, 12 } }
 Mod.STRIP_W = 12
 Mod.DRAWER_PAD = 24
 Mod.DOT = 48
@@ -797,6 +799,20 @@ function Mod.lookName()
 	return "original"
 end
 
+local function cornerSpot(look)
+	local c, g = Mod.CORNERS[look], Mod.EDGE_GAP
+	if c == "bl" then
+		return Vector2.new(0, 1), UDim2.new(0, g, 1, -g), UDim2.new(0, g, 1, 28 - g)
+	elseif c == "br" then
+		return Vector2.new(1, 1), UDim2.new(1, -g, 1, -g), UDim2.new(1, -g, 1, 28 - g)
+	elseif c == "tl" then
+		return Vector2.new(0, 0), UDim2.new(0, g, 0, g), UDim2.new(0, g, 0, g - 20)
+	elseif c == "bottom" then
+		return Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -g), UDim2.new(0.5, 0, 1, 60 - g)
+	end
+	return Vector2.new(0, 0.5), UDim2.new(0, 48, 0.5, 0), UDim2.new(0, 8, 0.5, 0)
+end
+
 function Mod.setLook()
 	local look = st.look
 	if look == "original" then
@@ -807,6 +823,7 @@ function Mod.setLook()
 		st.halo.Visible = false
 	end
 	st.pop.Scale = 1
+	st.corner.CornerRadius = UDim.new(0, Mod.ROUND)
 	if look == "strip" then
 		isl.AnchorPoint = Vector2.new(0, 0.5)
 		isl.Position = UDim2.new(0, Mod.EDGE_GAP, 0.5, 0)
@@ -817,13 +834,26 @@ function Mod.setLook()
 		isl.Size = UDim2.new(0, Mod.W + Mod.DRAWER_PAD * 3, 1, 0)
 		isl.Position = UDim2.new(0, -(Mod.W + Mod.DRAWER_PAD * 5), 0.5, 0)
 		st.body.Position = UDim2.new(0, Mod.DRAWER_PAD * 2, 0.5, -Mod.H / 2)
-		st.corner.CornerRadius = UDim.new(0, Mod.ROUND)
+	elseif look == "shade" then
+		isl.AnchorPoint = Vector2.new(0.5, 0)
+		isl.Size = UDim2.new(1, -24, 0, Mod.H + Mod.ROUND + 12)
+		isl.Position = UDim2.new(0.5, 0, 0, -(Mod.H + Mod.ROUND * 3))
+		st.body.Position = UDim2.new(0.5, -Mod.W / 2, 0, Mod.ROUND + 6)
+	elseif look == "island" then
+		isl.AnchorPoint = Vector2.new(0.5, 0)
+		isl.Position = UDim2.new(0.5, 0, 0, 6)
+		isl.Size = UDim2.fromOffset(Mod.SMALL_W, Mod.SMALL_H)
+		st.corner.CornerRadius = UDim.new(0, Mod.SMALL_H / 2)
 	else
-		isl.AnchorPoint = Vector2.new(0, 1)
+		local ap, _, from = cornerSpot(look)
+		isl.AnchorPoint = ap
 		isl.Size = UDim2.fromOffset(Mod.W, Mod.H)
-		isl.Position = UDim2.new(0, Mod.EDGE_GAP, 1, 28 - Mod.EDGE_GAP)
-		st.pop.Scale = 0.9
-		st.corner.CornerRadius = UDim.new(0, Mod.ROUND)
+		isl.Position = from
+		st.pop.Scale = (look == "tiles" or look == "radial") and 0.6 or 0.9
+		if look == "deck" then
+			isl.Position = UDim2.new(1, Mod.W, 1, -Mod.EDGE_GAP)
+			isl.Rotation = 10
+		end
 	end
 end
 
@@ -836,8 +866,14 @@ function Mod.openLook()
 		tween(st.corner, 0.5, { CornerRadius = UDim.new(0, Mod.ROUND) })
 	elseif look == "drawers" then
 		goal = { Position = UDim2.new(0, -Mod.DRAWER_PAD, 0.5, 0) }
+	elseif look == "shade" then
+		goal = { Position = UDim2.new(0.5, 0, 0, -Mod.ROUND) }
+	elseif look == "island" then
+		goal = { Size = UDim2.fromOffset(Mod.W, Mod.H) }
+		tween(st.corner, 0.5, { CornerRadius = UDim.new(0, Mod.ROUND) })
 	else
-		goal = { Position = UDim2.new(0, Mod.EDGE_GAP, 1, -Mod.EDGE_GAP) }
+		local _, at = cornerSpot(look)
+		goal = { Position = at, Rotation = 0 }
 		tween(st.pop, 0.45, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	end
 	local tw = tween(st.island, 0.5, goal, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -917,9 +953,21 @@ function Mod.leaveLook(cb)
 		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, Mod.STRIP_W / 2) })
 	elseif look == "drawers" then
 		goal = { Position = UDim2.new(0, -(Mod.W + Mod.DRAWER_PAD * 5), 0.5, 0) }
+	elseif look == "shade" then
+		goal = { Position = UDim2.new(0.5, 0, 0, -(Mod.H + Mod.ROUND * 3)) }
+	elseif look == "island" then
+		goal = { Size = UDim2.fromOffset(Mod.SMALL_W, Mod.SMALL_H) }
+		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, Mod.SMALL_H / 2) })
+	elseif look == "deck" then
+		goal = { Position = UDim2.new(1, Mod.W + 80, 1, -Mod.EDGE_GAP), Rotation = 12 }
+	elseif Mod.ENDS[look] then
+		local e = Mod.ENDS[look]
+		goal = { Size = UDim2.fromOffset(e[1], e[2]) }
+		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, e[3]) })
 	else
-		goal = { Size = UDim2.fromOffset(Mod.DOT, Mod.DOT) }
-		tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, Mod.DOT / 2) })
+		local _, _, from = cornerSpot(look)
+		goal = { Position = from }
+		tween(st.card, Mod.MOVE, { BackgroundTransparency = 1 })
 	end
 	local tw = tween(st.island, Mod.MOVE, goal, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 	st.moving = true
@@ -978,7 +1026,7 @@ function Mod.finish(cb)
 	st.shown = 1
 	tween(st.pop, 0.3, { Scale = 1 })
 	tween(st.card, 0.2, { BackgroundTransparency = 0 })
-	if st.look ~= "drawers" then
+	if st.look ~= "drawers" and st.look ~= "shade" then
 		tween(st.island, 0.35, { Size = UDim2.fromOffset(Mod.W, Mod.H) })
 		tween(st.corner, 0.35, { CornerRadius = UDim.new(0, Mod.ROUND) })
 	end

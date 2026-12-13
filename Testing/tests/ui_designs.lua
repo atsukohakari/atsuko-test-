@@ -143,7 +143,7 @@ end
 T.section("ui designs: the tab")
 T.eq(#P.cards, 11, "a card for every design")
 T.eq(P.grid.Parent, ctx.view, "the cards sit in the UI Designs tab")
-T.ok(control("note", "Only you can see this tab while the designs are being tested. The ones marked SOON are still being built.") ~= nil, "it says the tab is only for the owner")
+T.ok(control("note", "Only you can see this tab while the designs are being tested.") ~= nil, "it says the tab is only for the owner")
 T.eq(card("original").check.Visible, true, "Original is marked as in use")
 T.eq(card("drawers").check.Visible, false)
 for _, id in ipairs({ "tiles", "island", "radial", "shade", "deck", "pause", "carousel" }) do

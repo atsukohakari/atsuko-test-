@@ -76,7 +76,7 @@ own.hub.Panel.go("settings")
 own.run(1)
 own.hub.Panel.setTab(own.hub.Pages.settings, 6)
 own.run(1)
-for _, step in ipairs({ { "strip", "original" }, { "drawers", "sidebar" }, { "pocket", "window" }, { "original", "original" } }) do
+for _, step in ipairs({ { "tiles", "window" }, { "drawers", "sidebar" }, { "island", "original" }, { "pocket", "window" }, { "strip", "original" }, { "radial", "original" }, { "shade", "original" }, { "deck", "original" }, { "pause", "sidebar" }, { "carousel", "original" }, { "original", "original" } }) do
 	T.eq(own.core.UIDesigns.use(step[1]), true, "the owner can switch to " .. step[1])
 	own.run(1)
 	T.eq(own.hub.S.uiDesign, step[1])

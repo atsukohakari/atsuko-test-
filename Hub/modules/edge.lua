@@ -32,9 +32,17 @@ Module.RESERVED = {
 local VALID = { left = true, right = true, top = true, bottom = true }
 
 Module.OPENERS = {
-	tab = { w = 14, h = 76, radius = 7 },
-	dot = { w = 48, h = 48, radius = 24, icon = "orbit", margin = 16 },
+	tab = { w = 14, h = 76, radius = 7, at = "left" },
+	dot = { w = 48, h = 48, radius = 24, icon = "picture-in-picture-2", at = "bl" },
+	grid = { w = 44, h = 44, radius = 12, icon = "layout-grid", at = "tl" },
+	pause = { w = 44, h = 44, radius = 12, icon = "pause", at = "tl" },
+	orb = { w = 52, h = 52, radius = 26, icon = "orbit", at = "br" },
+	deck = { w = 48, h = 48, radius = 14, icon = "layers", at = "br" },
+	pull = { w = 64, h = 14, radius = 7, at = "top" },
+	row = { w = 72, h = 12, radius = 6, at = "bottom" },
 }
+Module.MARGIN = 16
+Module.HIDDEN = { strip = true, island = true }
 
 function Module.edgeFor(layoutMode, dockPos)
 	if layoutMode == "sidebar" then
@@ -153,41 +161,45 @@ function Module.place(layoutMode, dockPos, barPos, hidden, viewport, safeInsets,
 	}
 end
 
-function Module.opener(kind, viewport, along)
+function Module.opener(kind, viewport, along, topInset)
 	local o = Module.OPENERS[kind]
 	if not o then
 		return nil
 	end
-	local W, H = viewport.w, viewport.h
-	if kind == "tab" then
-		local y = clamp(H / 2 + (along or 0), o.h / 2 + 8, H - o.h / 2 - 8)
-		return {
-			edge = "left",
-			kind = kind,
-			anchor = { x = 0.5, y = 0.5 },
-			position = { x = o.w / 2, y = y },
-			offPosition = { x = -o.w, y = y },
-			size = { w = o.w, h = o.h },
-			radius = o.radius,
-			icon = nil,
-			rotation = 0,
-			iconPosition = { x = o.w / 2, y = o.h / 2 },
-			along = y,
-		}
+	local W, H, m = viewport.w, viewport.h, Module.MARGIN
+	local top = topInset or 0
+	local x, y, ox, oy
+	if o.at == "left" then
+		y = clamp(H / 2 + (along or 0), o.h / 2 + 8, H - o.h / 2 - 8)
+		x, ox, oy = o.w / 2, -o.w, y
+	elseif o.at == "bl" then
+		x, y = m + o.w / 2, H - m - o.h / 2
+		ox, oy = x, H + o.h
+	elseif o.at == "br" then
+		x, y = W - m - o.w / 2, H - m - o.h / 2
+		ox, oy = x, H + o.h
+	elseif o.at == "tl" then
+		x, y = m + o.w / 2, top + m + o.h / 2
+		ox, oy = -o.w, y
+	elseif o.at == "top" then
+		x, y = W / 2, top + 6 + o.h / 2
+		ox, oy = x, -o.h
+	else
+		x, y = W / 2, H - 6 - o.h / 2
+		ox, oy = x, H + o.h
 	end
-	local x, y = o.margin + o.w / 2, H - o.margin - o.h / 2
 	return {
-		edge = "bottom",
+		edge = o.at,
 		kind = kind,
 		anchor = { x = 0.5, y = 0.5 },
 		position = { x = x, y = y },
-		offPosition = { x = x, y = H + o.h },
+		offPosition = { x = ox, y = oy },
 		size = { w = o.w, h = o.h },
 		radius = o.radius,
 		icon = o.icon,
 		rotation = 0,
 		iconPosition = { x = o.w / 2, y = o.h / 2 },
-		along = x,
+		along = o.at == "left" and y or x,
 	}
 end
 
@@ -227,14 +239,15 @@ function Module.init(ctx)
 		local moved = Core.moved("edge")
 		local shape = Core.designShape and Core.designShape() or {}
 		local opener = shape.opener
-		local res = Module.opener(opener, { w = L.W, h = L.H }, moved.Y.Offset)
+		local topInset = (S.statsBar and not HUB.hidden and S.barPos == "top") and 40 or 0
+		local res = Module.opener(opener, { w = L.W, h = L.H }, moved.Y.Offset, topInset)
 			or Module.place(mode, Core.dockSpot and Core.dockSpot() or S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
 				dock = dockRect(),
 				pillW = pillW,
 				along = moved.Y.Offset,
 			})
 		Shell.edgeRes = res
-		local showIt = (res.kind ~= nil or touch) and opener ~= "strip"
+		local showIt = (res.kind ~= nil or touch) and not Module.HIDDEN[opener]
 		local visible = showIt and not HUB.hidden and not hubShown
 		local goal = visible and res.position or res.offPosition
 		local time = (animate and S.animations) and Module.GLIDE or 0
