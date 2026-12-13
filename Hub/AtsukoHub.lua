@@ -764,6 +764,7 @@ local DEFAULTS = {
 	musicSource = "local",
 	miniLyrics = true,
 	ytSearchKey = "",
+	importlyKey = "",
 	myPic = "",
 	theme = "midnight",
 	themes = {},
@@ -966,6 +967,7 @@ function Core.normalizeSettings()
 	if S.musicSource ~= "local" and S.musicSource ~= "spotify" then S.musicSource = "local" end
 	S.editorFontSize = math.clamp(math.floor(tonumber(S.editorFontSize) or 13), 10, 20)
 	S.ytSearchKey = Util.trim(tostring(S.ytSearchKey or ""))
+	S.importlyKey = string.sub(Util.trim(tostring(S.importlyKey or "")), 1, 300)
 	S.myPic = string.sub(Util.trim(tostring(S.myPic or "")), 1, 500)
 	Core.normalizeThemes()
 	local packs = {}
@@ -1108,7 +1110,7 @@ function Core.loadSettings()
 end
 
 Core.saveQueued = false
-Core.SECRET_SETTINGS = { ytSearchKey = true, aikoRelayKey = true, aikoFishKey = true }
+Core.SECRET_SETTINGS = { ytSearchKey = true, aikoRelayKey = true, aikoFishKey = true, importlyKey = true }
 
 local function saveSettings()
 	if Core.saveQueued then return end
@@ -3571,24 +3573,53 @@ do
 		return Tube.audio(info.id)
 	end
 
-	function Player.download(url, name, done)
+	function Player.youtube(info, name, by, done)
+		if not (HAS_FS and X.getcustomasset) then return done(false, "Your executor can't play files") end
+		local src = info.src
+		local have = Player.findSrc(src)
+		if have then return done(true, have, true) end
+		if Player.busyLinks[src] then return done(false, "That one is already importing") end
+		local mod, merr = Core.loadModule("importly")
+		if not mod then return done(false, "The YouTube importer didn't load: " .. tostring(merr)) end
+		local bad = mod.keyProblem(S.importlyKey)
+		if bad then return done(false, bad) end
+		Player.busyLinks[src] = true
+		notify("YouTube", "Importly is turning it into an mp3, this takes about a minute", "info", 4)
+		task.spawn(function()
+			local net = { request = Net.request, encode = jsonEncode, decode = jsonDecode, urlEncode = Util.urlEncode, wait = task.wait, alive = function() return HUB.alive end }
+			local ok, res, err = pcall(mod.run, net, S.importlyKey, info.url)
+			Player.busyLinks[src] = nil
+			if not HUB.alive then return end
+			if not ok then return done(false, Util.firstLine(tostring(res))) end
+			if not res then return done(false, err) end
+			local title = Util.trim(tostring(name or ""))
+			if title == "" then title = res.title or "" end
+			Player.download(res.mediaUrl, title, done, { src = src, by = by })
+		end)
+	end
+
+	function Player.download(url, name, done, opts)
 		local info, why = Player.linkInfo(url)
 		if not info then return done(false, why) end
-		if info.kind == "youtube" then return done(false, "YouTube links come as webm, use an mp3 link instead") end
+		if info.kind == "youtube" then
+			if Core.designOwner() then return Player.youtube(info, name, opts and opts.by, done) end
+			return done(false, "YouTube songs aren't available right now, use an mp3 link instead")
+		end
 		if not (HAS_FS and X.getcustomasset) then return done(false, "Your executor can't play files") end
-		local have = Player.findSrc(info.src)
+		local src = (opts and opts.src) or info.src
+		local have = Player.findSrc(src)
 		if have then return done(true, have, true) end
 		for _, t in ipairs(Player.lib) do
 			if t.url and Util.trim(t.url) == Util.trim(tostring(url)) then return done(true, t, true) end
 		end
-		if Player.busyLinks[info.src] then return done(false, "That one is already downloading") end
-		Player.busyLinks[info.src] = true
+		if Player.busyLinks[src] then return done(false, "That one is already downloading") end
+		Player.busyLinks[src] = true
 		task.spawn(function()
 			local data, err
 			local title = Util.trim(tostring(name or ""))
 			local ok, res = Net.get(info.url)
 			if ok then data = res else err = "Couldn't download it: " .. Util.firstLine(res or "?") end
-			Player.busyLinks[info.src] = nil
+			Player.busyLinks[src] = nil
 			if not HUB.alive then return end
 			if not data then return done(false, err) end
 			local ext = (type(data) == "string" and #data > 512) and Player.sniff(data) or nil
@@ -3596,16 +3627,16 @@ do
 				if info.host == "drive.google.com" then return done(false, "Google Drive sent a page instead of the song, big files need a direct link") end
 				return done(false, "That link isn't an mp3, ogg, wav or flac file")
 			end
-			local again = Player.findSrc(info.src)
+			local again = Player.findSrc(src)
 			if again then return done(true, again, true) end
 			local base = title
 			if base == "" then base = Util.urlDecode(string.match(string.gsub(info.url, "[?#].*$", ""), "([^/]+)$") or "song") end
 			base = string.gsub(string.gsub(base, "%.%w+$", ""), "[^%w%-_ ]", "")
 			base = Util.trim(string.sub(base, 1, 40))
 			if base == "" then base = "song" end
-			local path = MUSIC_DIR .. "/" .. base .. " " .. Util.hash(info.src) .. "." .. ext
+			local path = MUSIC_DIR .. "/" .. base .. " " .. Util.hash(src) .. "." .. ext
 			if not (FS.exists(path) or FS.write(path, data)) then return done(false, "Couldn't save the file") end
-			local t, aerr, existed = Player.addFile(path, title ~= "" and title or nil, url, { src = info.src })
+			local t, aerr, existed = Player.addFile(path, title ~= "" and title or nil, url, { src = src, by = opts and opts.by })
 			done(t ~= nil, t or aerr, existed)
 		end)
 	end
@@ -23508,7 +23539,7 @@ do
 				notify("Couldn't add " .. it.title, tostring(t), "error", 3.5)
 			end
 			YT.draw()
-		end)
+		end, { by = it.by })
 	end
 	function YT.run(q, more)
 		q = Util.trim(tostring(q or ""))
@@ -23576,37 +23607,72 @@ do
 		YT.more.Visible = YT.nextPage ~= nil and not YT.searching and #YT.results > 0
 	end
 
-	section(av, "Search YouTube", -30)
-	YT.setup = UI.new("Frame", { Name = "YouTubeSetup", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -29 }, av)
-	UI.list(YT.setup, 6)
-	YT.box = Ctl.input(av, -28, "Find a song", "song or artist", function() return YT.typed or YT.q end, function(x, enter)
-		YT.typed = x
-		if enter and Util.trim(x) ~= "" then YT.run(x) end
-	end)
-	local _, goHolder = Ctl.buttons(av, -27, { { "search", "Search", function()
-		YT.run(YT.typed or YT.box.box.Text)
-	end } })
-	YT.goBtn = goHolder
-	YT.status = UI.label(av, { Name = "SearchStatus", Text = "", TextSize = 10, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -26, Visible = false })
-	YT.list = UI.new("Frame", { Name = "YouTubeResults", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -25 }, av)
-	UI.list(YT.list, 6)
-	YT.more = UI.button(av, { Name = "More", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = -24, Visible = false })
-	UI.corner(YT.more, 12)
-	iconText(YT.more, "chevron-down", "Show more", T.sub, 11)
-	Ctl.hoverable(YT.more)
-	YT.more.Activated:Connect(function() YT.run(YT.q, true) end)
-	YT.keyAction = Ctl.action(av, -23, "Remove my old YouTube key", "key-round", true, function()
-		S.ytSearchKey = ""
+	function YT.keyText()
+		local key = S.importlyKey
+		if key == "" then return "No Importly key yet" end
+		return "Key saved, ends in " .. string.sub(key, -4)
+	end
+	function YT.saveKey(x)
+		x = Util.trim(tostring(x or ""))
+		if x == "" then return end
+		local mod = Core.loadModule("importly")
+		local bad = mod and mod.keyProblem(x)
+		if bad then return notify("Importly", bad, "error", 3) end
+		S.importlyKey = x
 		saveSettings()
-		YT.results, YT.nextPage = {}, nil
-		YT.status.Visible = false
+		YT.keyState.Text = YT.keyText()
+		YT.keyGone.Visible = true
+		notify("Importly", "Key saved on this device only", "ok", 2.5)
+	end
+	if Core.designOwner() then
+		section(av, "YouTube through Importly (only you)", -45)
+		Ctl.note(av, -44, "Only you can see this while it's being tested. Search or paste a YouTube link, Importly turns it into an mp3. Each song uses a little of your Importly credit.")
+		YT.keyBox = Ctl.input(av, -43, "Importly key", "paste your key and press Enter", function() return "" end, function(x, enter)
+			YT.keyTyped = x
+			if enter then YT.saveKey(x) end
+		end)
+		Ctl.buttons(av, -42, { { "key-round", "Save key", function() YT.saveKey(YT.keyTyped or YT.keyBox.box.Text) end } })
+		YT.keyState = UI.label(av, { Name = "ImportlyKey", Text = YT.keyText(), TextSize = 10, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = -41 })
+		YT.keyGone = Ctl.action(av, -40, "Remove my Importly key", "trash-2", true, function()
+			S.importlyKey = ""
+			saveSettings()
+			YT.keyState.Text = YT.keyText()
+			YT.keyGone.Visible = false
+			notify("Importly", "Key removed", "ok", 2)
+		end, true)
+		YT.keyGone.Visible = S.importlyKey ~= ""
+		section(av, "Search YouTube", -30)
+		YT.setup = UI.new("Frame", { Name = "YouTubeSetup", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -29 }, av)
+		UI.list(YT.setup, 6)
+		YT.box = Ctl.input(av, -28, "Find a song", "song or artist", function() return YT.typed or YT.q end, function(x, enter)
+			YT.typed = x
+			if enter and Util.trim(x) ~= "" then YT.run(x) end
+		end)
+		local _, goHolder = Ctl.buttons(av, -27, { { "search", "Search", function()
+			YT.run(YT.typed or YT.box.box.Text)
+		end } })
+		YT.goBtn = goHolder
+		YT.status = UI.label(av, { Name = "SearchStatus", Text = "", TextSize = 10, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -26, Visible = false })
+		YT.list = UI.new("Frame", { Name = "YouTubeResults", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = -25 }, av)
+		UI.list(YT.list, 6)
+		YT.more = UI.button(av, { Name = "More", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = -24, Visible = false })
+		UI.corner(YT.more, 12)
+		iconText(YT.more, "chevron-down", "Show more", T.sub, 11)
+		Ctl.hoverable(YT.more)
+		YT.more.Activated:Connect(function() YT.run(YT.q, true) end)
+		YT.keyAction = Ctl.action(av, -23, "Remove my old YouTube key", "key-round", true, function()
+			S.ytSearchKey = ""
+			saveSettings()
+			YT.results, YT.nextPage = {}, nil
+			YT.status.Visible = false
+			YT.draw()
+			notify("YouTube", "Key removed", "ok", 2)
+		end, true)
+		Bus.on("playerLib", function()
+			if MP.shown(4) then YT.draw() end
+		end)
 		YT.draw()
-		notify("YouTube", "Key removed", "ok", 2)
-	end, true)
-	Bus.on("playerLib", function()
-		if MP.shown(4) then YT.draw() end
-	end)
-	YT.draw()
+	end
 end
 
 MP.pending = ""
