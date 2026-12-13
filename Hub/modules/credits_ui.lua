@@ -28,6 +28,7 @@ Mod.COMPACT_H = 540
 Mod.ONE_ROW_W = 560
 Mod.RADIUS = 24
 Mod.BADGE_RGB = { 0, 162, 255 }
+Mod.NOTES_FILE = "@Hub/credit_descriptions"
 
 local ctx = nil
 local state = nil
@@ -422,6 +423,56 @@ function Mod.sanitize(data)
 		end
 	end
 	return out
+end
+
+local function noteKey(text)
+	return string.lower(trim(text))
+end
+
+function Mod.noteText(text)
+	if not isText(text) then
+		return nil
+	end
+	text = trim(text)
+	if text == "" or #text > Mod.MAX_TEXT or not plainOnly(text) then
+		return nil
+	end
+	local low = string.lower(text)
+	for _, word in ipairs(Mod.FORBIDDEN) do
+		if string.find(low, word, 1, true) then
+			return nil
+		end
+	end
+	return text
+end
+
+function Mod.applyNotes(clean, list)
+	if type(clean) ~= "table" or type(clean.people) ~= "table" or type(list) ~= "table" then
+		return 0
+	end
+	local map = {}
+	for _, item in ipairs(list) do
+		if type(item) == "table" then
+			local name = item.Name or item.name or item.Username or item.username
+			local text = Mod.noteText(item.Description or item.description)
+			if isText(name) and trim(name) ~= "" and text then
+				map[noteKey(name)] = text
+			end
+		end
+	end
+	local changed = 0
+	for _, entry in ipairs(clean.people) do
+		local rb = type(entry.roblox) == "table" and entry.roblox or {}
+		for _, k in ipairs({ entry.name, entry.handle, rb.username, entry.id }) do
+			local text = isText(k) and k ~= "" and map[noteKey(k)]
+			if text then
+				entry.description = text
+				changed += 1
+				break
+			end
+		end
+	end
+	return changed
 end
 
 function Mod.profileUrl(entry)
@@ -1120,7 +1171,6 @@ local function makeAvatar(parent, entry, size, kind, props)
 		end
 	end
 	ui.corner(holder, math.floor(size / 2))
-	ui.accent(holder, "BackgroundColor3")
 	if entry.verified then
 		local ring = ui.stroke(holder, badgeColor(), size >= 60 and 3 or 2, 0)
 		ring.Name = "Ring"
@@ -1130,7 +1180,7 @@ local function makeAvatar(parent, entry, size, kind, props)
 		Text = Mod.monogram(entry.name),
 		Font = ctx.FONT_B,
 		TextSize = math.max(8, math.floor(size * 0.42)),
-		TextColor3 = T.ink,
+		TextColor3 = T.text,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),
 	})
@@ -1260,17 +1310,12 @@ local function openButton(parent, url, size, text, holder)
 	return button
 end
 
-local function glow(parent, name, rotation, from, to, radius, overhang)
-	local ui = ctx.UI
-	local frame = ui.new("Frame", { Name = name, BorderSizePixel = 0, Size = UDim2.new(1, 0, 1, overhang or 0), ZIndex = 0 }, parent)
+local function cover(parent, name, radius, overhang)
+	local ui, T = ctx.UI, ctx.T
+	local frame = ui.new("Frame", { Name = name, BackgroundColor3 = T.card2, BorderSizePixel = 0, Size = UDim2.new(1, 0, 1, overhang or 0), ZIndex = 0 }, parent)
 	if radius then
 		ui.corner(frame, radius)
 	end
-	ui.accent(frame, "BackgroundColor3")
-	ui.new("UIGradient", {
-		Rotation = rotation,
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, from), NumberSequenceKeypoint.new(1, to) }),
-	}, frame)
 	return frame
 end
 
@@ -1280,10 +1325,10 @@ local function pill(parent, text, order, accent)
 	local chip = ui.new("Frame", { Name = "Pill", BackgroundColor3 = T.card2, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(width, 22), LayoutOrder = order }, parent)
 	ui.corner(chip, 11)
 	if accent then
-		ui.accent(chip, "BackgroundColor3")
-		chip.BackgroundTransparency = 0.78
+		chip.BackgroundColor3 = T.text
+		chip.BackgroundTransparency = 0
 	end
-	ui.label(chip, { Name = "Label", Text = text, Font = ctx.FONT_B, TextSize = 10, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+	ui.label(chip, { Name = "Label", Text = text, Font = ctx.FONT_B, TextSize = 10, TextColor3 = accent and T.ink or T.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
 	return chip, width
 end
 
@@ -1449,9 +1494,8 @@ local function makeFeatured(win, parent, entry, order, index, width)
 	local cell = ui.new("Frame", { Name = "FeatureCell", BackgroundTransparency = 1, LayoutOrder = order }, parent)
 	local card = ui.button(cell, { Name = "Featured", BackgroundColor3 = T.card, Size = UDim2.fromScale(1, 1), ClipsDescendants = true })
 	ui.corner(card, 18)
-	local edge = ui.stroke(card, badgeColor(), 1.5, 0.45)
+	local edge = ui.stroke(card, T.stroke, 1, 0.4)
 	edge.Name = "Edge"
-	glow(card, "Shine", 120, 0.72, 1, 18)
 	local _, slot = makeAvatar(card, entry, 60, "bust", { Position = UDim2.fromOffset(16, 16) })
 	local fit = nameRow(card, entry.name, 16, ctx.FONT_B, T.text, entry.verified and 17 or nil, width - 96, false, { Position = UDim2.fromOffset(88, 18) })
 	win.spotNames[#win.spotNames + 1] = fit
@@ -1596,7 +1640,7 @@ local function paintChips(win)
 	local ui, T = ctx.UI, ctx.T
 	for _, chip in ipairs(win.chips) do
 		local on = chip.title == state.filter
-		ui.tween(chip.button, 0.2, { BackgroundColor3 = on and ctx.accentColor() or T.card, BackgroundTransparency = 0 })
+		ui.tween(chip.button, 0.2, { BackgroundColor3 = on and T.text or T.card, BackgroundTransparency = 0 })
 		ui.tween(chip.label, 0.2, { TextColor3 = on and T.ink or T.sub })
 		chip.button:SetAttribute("Selected", on)
 	end
@@ -1733,7 +1777,7 @@ function showDetail(entry)
 	ui.corner(banner, 20)
 	local band = ui.new("Frame", { Name = "Band", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 84), ClipsDescendants = true }, banner)
 	ui.corner(band, 20)
-	glow(band, "Glow", 25, 0.35, 0.85, 20, 40)
+	cover(band, "Cover", 20, 40)
 	local avatarSize = 96
 	local kind = entry.profileStyle == "roblox" and "big" or "bust"
 	local _, slot = makeAvatar(banner, entry, avatarSize, kind, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 36) })
@@ -1785,7 +1829,7 @@ function showDetail(entry)
 		ui.pad(quote, 18, 16, 14, 14)
 		local bar = ui.new("Frame", { Name = "Bar", BorderSizePixel = 0, Position = UDim2.new(0, -10, 0, 0), Size = UDim2.new(0, 3, 1, 0) }, quote)
 		ui.corner(bar, 2)
-		ui.accent(bar, "BackgroundColor3")
+		bar.BackgroundColor3 = T.text
 		wrapped(quote, "Text", entry.description, 13, T.text, 1)
 	end
 	if #entry.usedIn > 0 then
@@ -1808,7 +1852,6 @@ function showDetail(entry)
 		ui.list(holder, 6)
 		local button = openButton(holder, url, UDim2.new(1, 0, 0, 46), "Open Roblox profile", holder)
 		button.LayoutOrder = 1
-		ui.accent(button, "BackgroundColor3")
 	end
 	if ctx.S.animations then
 		frame.Position = UDim2.new(1, 0, 0, 0)
@@ -1996,17 +2039,10 @@ local function buildHero(win)
 	local ui, T = ctx.UI, ctx.T
 	local hero = ui.new("Frame", { Name = "Hero", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 112), ClipsDescendants = true }, win.frame)
 	win.hero = hero
-	glow(hero, "Glow", 20, 0.55, 1, Mod.RADIUS, Mod.RADIUS * 2)
-	local orb = ui.new("Frame", { Name = "Orb", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -150, 0, 6), Size = UDim2.fromOffset(220, 220), BackgroundTransparency = 0.86 }, hero)
-	ui.corner(orb, 110)
-	ui.accent(orb, "BackgroundColor3")
-	local icon = ui.new("Frame", { Name = "Mark", BackgroundColor3 = T.card, Position = UDim2.fromOffset(Mod.PAD, 30), Size = UDim2.fromOffset(44, 44) }, hero)
+	local icon = ui.new("Frame", { Name = "Mark", BackgroundColor3 = T.card2, Position = UDim2.fromOffset(Mod.PAD, 30), Size = UDim2.fromOffset(44, 44) }, hero)
 	win.heroIcon = icon
 	ui.corner(icon, 16)
-	ui.accent(icon, "BackgroundColor3")
-	icon.BackgroundTransparency = 0.7
-	local glyph = ui.icon("heart-handshake", 22, T.text, icon, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
-	ui.accent(glyph, "ImageColor3")
+	ui.icon("heart-handshake", 22, T.text, icon, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
 	win.heroTitle = ui.label(hero, { Name = "Title", Text = "Credits", Font = ctx.FONT_B, TextSize = 26, Position = UDim2.fromOffset(Mod.PAD + 62, 26), Size = UDim2.new(1, -(Mod.PAD + 62 + 60), 0, 30) })
 	win.heroSub = ui.label(hero, { Name = "Subtitle", Text = "The people and projects behind Atsuko Hub", TextSize = 12, TextColor3 = T.sub, Position = UDim2.fromOffset(Mod.PAD + 62, 56), Size = UDim2.new(1, -(Mod.PAD + 62 + 60), 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
 	win.heroStats = ui.label(hero, { Name = "Stats", Text = Mod.stats(state.clean), Font = ctx.FONT_B, TextSize = 10, TextColor3 = T.dim, Position = UDim2.fromOffset(Mod.PAD + 62, 76), Size = UDim2.new(1, -(Mod.PAD + 62 + 20), 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
@@ -2257,9 +2293,7 @@ local function buildEntryCard(block)
 	local clean = state.clean
 	local card = ui.button(block.frame, { Name = "CreditsCard", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 84), LayoutOrder = 1, ClipsDescendants = true })
 	ui.corner(card, 18)
-	local edge = ui.stroke(card, T.stroke, 1, 0.5)
-	ui.accent(edge, "Color")
-	glow(card, "Glow", 0, 0.78, 1, 18)
+	ui.stroke(card, T.stroke, 1, 0.5)
 	local featured = Mod.featured(clean)
 	local stack = ui.new("Frame", { Name = "Faces", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 21), Size = UDim2.fromOffset(42 + math.max(0, math.min(3, #featured) - 1) * 24, 42) }, card)
 	local shown = math.min(3, #featured)
@@ -2329,6 +2363,10 @@ function Mod.build(parent, order)
 	end
 	local src, err = ctx.Core.fileSource("Hub/credits.json")
 	block.clean = Mod.sanitize(src and ctx.jsonDecode(src) or nil)
+	local okNotes, notes = pcall(ctx.Core.loadModule, Mod.NOTES_FILE)
+	if okNotes and type(notes) == "table" then
+		Mod.applyNotes(block.clean, notes)
+	end
 	state.clean = block.clean
 	state.block = block
 	if #block.clean.people == 0 then

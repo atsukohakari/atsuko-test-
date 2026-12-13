@@ -390,68 +390,6 @@
       "picture": ""
     },
     {
-      "id": "poncho",
-      "section": "Reanimation",
-      "name": "poncho",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Helped with the limb reanimate"
-      ],
-      "usedIn": [
-        "Reanimation / Gelatek"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Helped with GelatekReanimate.",
-      "license": "",
-      "source": "Reanimation.lua, its credits print and warn lines",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "productiontakeone",
-      "section": "Reanimation",
-      "name": "ProductionTakeOne",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Optimization"
-      ],
-      "usedIn": [
-        "Reanimation / Gelatek"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Optimized GelatekReanimate.",
-      "license": "",
-      "source": "GelatekReanimate Main.lua, its credits screen",
-      "verified": false,
-      "picture": ""
-    },
-    {
       "id": "mizt",
       "section": "Reanimation",
       "name": "Mizt",

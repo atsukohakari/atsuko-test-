@@ -2,14 +2,14 @@ local Mock = loadmodule("Testing/mocks/roblox_mock.lua")
 local Mod = loadmodule("Hub/modules/ui_designs.lua")
 
 T.section("ui designs: the list")
-T.eq(#Mod.LIST, 7, "seven designs")
+T.eq(#Mod.LIST, 11, "eleven designs")
 local ids = {}
 for i, d in ipairs(Mod.LIST) do
 	ids[i] = d.id
 	T.ok(type(d.name) == "string" and d.name ~= "", d.id .. " has a name")
 	T.ok(type(d.desc) == "string" and d.desc ~= "", d.id .. " has a line under it")
 end
-T.eq(table.concat(ids, ","), "original,tiles,drawers,island,pocket,strip,radial", "in the same order as the mock-up")
+T.eq(table.concat(ids, ","), "original,tiles,drawers,island,pocket,strip,radial,shade,deck,pause,carousel", "in the same order as the mock-up")
 T.eq(Mod.find("pocket").name, "Pocket")
 T.eq(Mod.find("nope"), nil)
 T.eq(Mod.nameOf("nope"), "Original", "an unknown id reads as Original")
@@ -26,16 +26,44 @@ for _, d in ipairs(Mod.LIST) do
 		end
 	end
 end
-T.eq(#Mod.preview("radial"), 7, "the radial preview is an orb and six icons")
-local fly = Mod.preview("radial")[3]
+local function firstKind(id, kind)
+	for _, p in ipairs(Mod.preview(id)) do
+		if p.kind == kind then return p end
+	end
+	return nil
+end
+local flies = 0
+for _, p in ipairs(Mod.preview("radial")) do
+	if p.kind == "fly" then flies += 1 end
+end
+T.eq(flies, 8, "the radial preview has eight icons around the orb")
+local fly = Mod.preview("radial")[5]
+T.eq(fly.kind, "fly")
 T.ok(fly.delay > 0, "the radial icons leave one after another")
 local start = Mod.from(fly)
-T.ok(math.abs(start.x + start.w / 2 - 83 / 166) < 0.001 and math.abs(start.y + start.h / 2 - 36 / 72) < 0.001, "and they fly out of the orb")
-local drop = Mod.from(Mod.preview("island")[2])
-T.eq(drop.h, 0, "the island page drops down from nothing")
-local unfold = Mod.from(Mod.preview("strip")[2])
-T.eq(unfold.w, 0, "the strip flyout unfolds from nothing")
+T.ok(math.abs(start.x + start.w / 2 - 0.5) < 0.001 and math.abs(start.y + start.h / 2 - 0.5) < 0.001, "and they fly out of the orb")
+T.eq(Mod.from(firstKind("island", "drop")).h, 0, "the island page drops down from nothing")
+T.eq(Mod.from(firstKind("strip", "unfold")).w, 0, "the strip flyout unfolds from nothing")
+T.eq(Mod.from(firstKind("shade", "drop")).h, 0, "the shade pulls down from nothing")
+local deal = Mod.from(firstKind("deck", "deal"))
+T.ok(deal.fade and deal.rot == 8, "a dealt card comes in tilted")
 T.ok(Mod.BOUNCY.pop and Mod.BOUNCY.fly and not Mod.BOUNCY.left, "pops and fly-outs bounce, slides do not")
+local outline = firstKind("tiles", nil)
+T.ok(outline ~= nil, "some parts never move")
+local hole = nil
+for _, p in ipairs(Mod.preview("tiles")) do
+	if p.outline then hole = p end
+end
+T.ok(hole ~= nil and Mod.COLORS.o[4] == 1, "the tiles game hole is an outline only")
+T.ok(Mod.preview("pause")[1].alpha > 0, "the pause menu dims the game, it doesn't hide it")
+local fan = 0
+for _, p in ipairs(Mod.preview("deck")) do
+	if p.rot ~= 0 then fan += 1 end
+end
+T.eq(fan, 2, "two window cards are tilted in the deck fan")
+for _, d in ipairs(Mod.LIST) do
+	T.ok(#Mod.preview(d.id) >= 15, d.id .. " looks like the real thing, not a few blocks")
+end
 
 T.section("ui designs: animation speed")
 local S0 = { animations = true, animSpeed = 1 }
@@ -113,23 +141,33 @@ local function card(id)
 end
 
 T.section("ui designs: the tab")
-T.eq(#P.cards, 7, "a card for every design")
+T.eq(#P.cards, 11, "a card for every design")
 T.eq(P.grid.Parent, ctx.view, "the cards sit in the UI Designs tab")
-T.ok(control("note", "Only you can see this tab while the designs are being tested. Tiles, Island and Radial are still being built.") ~= nil, "it says the tab is only for the owner")
+T.ok(control("note", "Only you can see this tab while the designs are being tested. The ones marked SOON are still being built.") ~= nil, "it says the tab is only for the owner")
 T.eq(card("original").check.Visible, true, "Original is marked as in use")
 T.eq(card("drawers").check.Visible, false)
-for _, id in ipairs({ "tiles", "island", "radial" }) do
+for _, id in ipairs({ "tiles", "island", "radial", "shade", "deck", "pause", "carousel" }) do
 	T.eq(card(id).chip.Visible, true, id .. " says SOON")
 	T.eq(card(id).name.TextTransparency, 0.45, id .. " is dimmed")
 end
 for _, id in ipairs({ "original", "drawers", "pocket", "strip" }) do
 	T.eq(card(id).chip.Visible, false, id .. " is ready")
 end
-T.eq(#card("drawers").parts, 4, "the drawers card has its little preview")
+T.eq(#card("drawers").parts, #Mod.preview("drawers"), "the drawers card has its little preview")
+local box = card("drawers").box
+T.ok(box ~= nil and box.Parent == card("drawers").btn and box.Size.Y.Offset == Mod.PREVIEW_H, "the preview is tall enough to read")
+T.eq(P.gridLayout.CellSize.Y.Offset, Mod.CARD_H, "and the card has room for it")
 T.ok(control("choice", "Size") ~= nil and control("choice", "Animations") ~= nil, "size and animation choices are there")
 T.eq(P.useLabel.Text, "Using Original")
 T.eq(P.tryLabel.Text, "Try it for 10 seconds")
 T.ok(#regs >= 3, "the controls redraw with the rest of Settings")
+
+T.section("ui designs: the big preview")
+T.ok(P.big ~= nil and P.big.frame.Parent == ctx.view, "a big preview sits above the cards")
+T.eq(P.big.id, "original", "it starts on the design you use")
+T.eq(P.big.name.Text, "Original")
+T.eq(#P.big.parts, #Mod.preview("original"), "with the whole scene in it")
+T.eq(P.big.box.Size.Y.Offset, Mod.STAGE_H)
 
 T.section("ui designs: picking")
 Mod.pick("tiles")
@@ -142,6 +180,11 @@ T.eq(card("drawers").stroke.Color, "accent", "the picked card gets an accent out
 T.eq(card("drawers").stroke.Transparency, 0)
 T.eq(card("original").stroke.Transparency, 1)
 T.eq(P.useLabel.Text, "Use Drawers", "the button names the picked design")
+T.eq(Mod.parts().big.id, "drawers", "the big preview shows the picked design")
+T.eq(Mod.parts().big.desc.Text, "Panels slide from the edge")
+T.eq(#Mod.parts().big.parts, #Mod.preview("drawers"))
+Mod.pick("deck")
+T.eq(Mod.parts().big.id, "drawers", "a design that isn't built yet doesn't take over the preview")
 T.eq(applied, 0, "picking alone changes nothing")
 
 T.section("ui designs: trying for ten seconds")
@@ -195,12 +238,18 @@ ctx.S.animSpeed = 1
 T.section("ui designs: the previews move")
 shown = false
 env.advance(3.3)
-local under = card("drawers").parts[1]
+local under = nil
+for _, part in ipairs(card("drawers").parts) do
+	if part.p.kind == "under" and not under then under = part end
+end
 Mod.play()
 T.ok(math.abs(under.f.Position.X.Scale - (under.p.x - 0.22)) < 0.001, "the second drawer starts tucked under the first")
 env.advance(0.6)
 T.ok(math.abs(under.f.Position.X.Scale - under.p.x) < 0.001, "and slides out")
-local pop = card("tiles").parts[2]
+local pop = nil
+for _, part in ipairs(card("tiles").parts) do
+	if part.p.kind == "pop" and not pop then pop = part end
+end
 Mod.play()
 T.eq(pop.f.BackgroundTransparency, 1, "a popping tile starts hidden")
 env.advance(0.6)
@@ -213,3 +262,4 @@ Mod.try("drawers")
 Mod.destroy()
 T.eq(ctx.Core.designTrial, nil, "closing ends a trial")
 T.eq(Mod.parts().grid, nil)
+T.eq(Mod.parts().big, nil)

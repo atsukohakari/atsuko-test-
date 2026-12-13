@@ -8,7 +8,7 @@ local TORY_ID = 4242
 local PICTURE = "Atsuko Hub/Hub/credits/atsuko.png"
 local BADGE = "Atsuko Hub/Hub/credits/verified.png"
 local PNG = "\137PNG\r\n\26\n" .. string.rep("x", 80)
-local TOTAL = 58
+local TOTAL = 56
 
 local USERS = {
 	[TESTER_ID] = { name = "testerlogin", display = "Test Nick" },
@@ -365,7 +365,7 @@ do
 	T.eq(chip(env, "All"):GetAttribute("Selected"), false, "All is not")
 	tap(chip(env, "Reanimation"))
 	env.run(0.5)
-	T.eq(#cards(env), 14, "the reanimation people")
+	T.eq(#cards(env), 12, "the reanimation people, without the two who only helped")
 	box.Text = "music"
 	env.run(0.5)
 	T.ok(#cards(env) >= 3 and #cards(env) < 14, "search inside a group")
@@ -516,8 +516,7 @@ T.section("credits_ui: a phone on its side gets a slim header and round corners"
 do
 	local e = boot({ viewW = 844, viewH = 390, touch = true })
 	local b = openAbout(e)
-	local glowCorner = first(first(b.button, "Glow"), "UICorner")
-	T.ok(glowCorner ~= nil and glowCorner.CornerRadius.Offset == 18, "the glow on the About button follows its round corners")
+	T.eq(first(b.button, "Glow"), nil, "the About button is flat, no glow")
 	tap(b.button)
 	e.run(1.5)
 	local w = win(e)
@@ -540,16 +539,12 @@ do
 	T.eq(first(w, "Search").Size.X.Scale, 0)
 	T.eq(first(w, "Chips").Position.X.Offset, 16 + sw + 8, "the chips sit next to it")
 	T.eq(first(w, "Box").PlaceholderText, "Search", "with a short hint that fits")
-	local heroGlow = first(hero, "Glow")
-	local hc = first(heroGlow, "UICorner")
-	T.ok(hc ~= nil and hc.CornerRadius.Offset == 24, "the header glow has the window's round corners")
-	T.eq(heroGlow.Size.Y.Offset, 48, "and reaches past the header so only its top is round")
-	local orb = first(hero, "Orb")
-	T.ok(orb.Position.X.Scale == 1 and orb.Position.X.Offset + orb.Size.X.Offset / 2 <= -24, "the orb stays out of the top right corner")
+	T.eq(first(hero, "Glow"), nil, "the header is flat, no glow")
+	T.eq(first(hero, "Orb"), nil, "and no orb behind the title")
+	T.ok(first(hero, "Mark") ~= nil, "the heart mark is still there")
 	local cellW = first(first(body(e), "Spotlight"), "UIGridLayout").CellSize.X.Offset
 	for _, c in ipairs(featured(e)) do
-		local sc = first(first(c, "Shine"), "UICorner")
-		T.ok(sc ~= nil and sc.CornerRadius.Offset == 18, "the spotlight shine is round like its card")
+		T.eq(first(c, "Shine"), nil, "spotlight cards are flat")
 		local roles = first(c, "Roles")
 		local used, shown = 0, 0
 		for _, p in ipairs(named(roles, "Pill")) do
@@ -567,10 +562,11 @@ do
 	local dc = first(d, "UICorner")
 	T.ok(dc ~= nil and dc.Parent == d and dc.CornerRadius.Offset == 24, "a person's page keeps the window's round corners")
 	local band = first(d, "Band")
-	local bg = first(band, "Glow")
+	local bg = first(band, "Cover")
 	local bc = first(bg, "UICorner")
-	T.ok(bc ~= nil and bc.CornerRadius.Offset == 20, "the banner glow is round like the banner")
+	T.ok(bc ~= nil and bc.CornerRadius.Offset == 20, "the banner cover is round like the banner")
 	T.eq(bg.Size.Y.Offset, 40, "and only its top shows")
+	T.eq(first(band, "Glow"), nil, "no glow on a person's page")
 	tap(first(d, "Back"))
 	e.run(1)
 	e.hub.L.W, e.hub.L.H = 1536, 864

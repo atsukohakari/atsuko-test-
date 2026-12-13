@@ -53,7 +53,7 @@ do
 	end
 	for _, id in ipairs({
 		"atsuko", "tester-11345577877", "tory", "myworld-rqz", "stevetherealone", "boredgal", "awes955", "dubmood", "four-mat",
-		"master-boot-record", "gelatek", "poncho", "gelatek-hub", "vulnerali-padero", "andrfix", "mlg-super-killer", "epic", "supr14",
+		"master-boot-record", "gelatek", "gelatek-hub", "vulnerali-padero", "andrfix", "mlg-super-killer", "epic", "supr14",
 		"bloxinstud10", "noobygames12", "gobl00x", "asarii-iv", "stratopsheric-aero", "gunsforgunskidd", "dangerredile", "infinite-yield",
 		"cmd-x", "fates-admin", "scriptblox", "phineas-lanyard", "yt-dlp", "lrclib", "ntfy", "lucide",
 		"booga", "melonscripter", "melon", "shackluster", "auxnos", "emper", "beezeldud",
@@ -545,4 +545,50 @@ do
 	T.eq(Mod.displayName({ name = "Tester" }, { username = "u" }), "u", "only a username")
 	T.eq(Mod.displayName({ name = "Tester" }, { username = "u", display = "D" }), "D", "the nickname wins")
 	T.eq(Mod.displayName({ name = "Tester" }, { display = "" }), "Tester", "an empty nickname is ignored")
+end
+
+T.section("credits_schema: the reanimate is credited to its creator only")
+do
+	T.eq(find(data.people, "poncho"), nil, "no helper credit for the reanimate")
+	T.eq(find(data.people, "productiontakeone"), nil, "no optimizer credit for the reanimate")
+	T.ok(find(data.people, "gelatek") ~= nil, "Gelatek made it and is credited")
+	T.ok(string.find(readsource("Reanimation/providers/gelatek.lua"), 'credit = "Gelatek",', 1, true) ~= nil, "the reanimate itself says Gelatek")
+	T.eq(string.find(string.lower(raw), "helped", 1, true), nil, "no Helped credits left")
+end
+
+T.section("credits_schema: the descriptions file")
+do
+	local notes = loadmodule("Hub/credit_descriptions.lua")
+	T.ok(type(notes) == "table", "it is a plain list")
+	T.eq(#notes, #data.people, "one description for every credit")
+	for i, item in ipairs(notes) do
+		local keys = 0
+		for _ in pairs(item) do
+			keys += 1
+		end
+		T.eq(keys, 2, "entry " .. i .. " only has Name and Description")
+		T.ok(type(item.Name) == "string" and item.Name ~= "", "entry " .. i .. " has a name")
+		T.ok(Mod.noteText(item.Description) ~= nil, "entry " .. i .. " has a usable description")
+	end
+	local clean = Mod.sanitize(data)
+	T.eq(Mod.applyNotes(clean, notes), #clean.people, "every name in it finds its credit")
+	local c2 = Mod.sanitize(data)
+	local changed = Mod.applyNotes(c2, {
+		{ Name = "atsukohakariba", Description = "Found by the Roblox username." },
+		{ Name = "  GELATEK ", Description = "Found by the name, any case." },
+		{ Name = "Nobody here", Description = "Nobody has this name." },
+		{ Name = "Lolbitter", Description = "leaked by someone" },
+		{ Name = "Tory", Description = "" },
+		{ Name = "Supr14", Description = string.rep("x", 401) },
+		{ Name = "Epic", Description = "Has an emoji \240\159\152\128" },
+		"not a table",
+	})
+	T.eq(changed, 2, "only the good ones are used")
+	T.eq(find(c2.people, "atsuko").description, "Found by the Roblox username.")
+	T.eq(find(c2.people, "gelatek").description, "Found by the name, any case.")
+	T.eq(find(c2.people, "lolbitter").description, find(clean.people, "lolbitter").description, "a blocked word keeps the old text")
+	T.eq(find(c2.people, "tory").description, find(clean.people, "tory").description, "an empty description keeps the old text")
+	T.eq(find(c2.people, "supr14").description, find(clean.people, "supr14").description, "too long keeps the old text")
+	T.eq(find(c2.people, "epic").description, find(clean.people, "epic").description, "emoji keeps the old text")
+	T.eq(Mod.applyNotes(c2, nil), 0, "no file, nothing changes")
 end

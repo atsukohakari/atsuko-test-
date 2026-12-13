@@ -26,7 +26,7 @@ local Provider = {
 	id = "gelatek",
 	kind = "limb",
 	name = "Gelatek",
-	credit = "Gelatek, ProductionTakeOne, MyWorld, Mizt, 4eyedfool",
+	credit = "Gelatek",
 	caps = { fdApi = false, emotes = true, bodyCommands = false, fling = true, bullet = true, stoppable = true, respawnSafe = true, needsR6 = false },
 	settings = SETTINGS,
 	keep = { GelatekReanimateRun = true, GelatekReanimateConfig = true, TableOfEvents = true, PartDisconnected = true, Stopped = true, RealChar = true, GenesisFDless = true, AtsukoHatFd = true, AtsukoScriptAligns = true, LumenReanim = true },
