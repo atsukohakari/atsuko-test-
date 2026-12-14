@@ -119,13 +119,13 @@ local M = { handles = {} }
 do
 	local HS = game:GetService("HttpService")
 	local FILE = "LightningCannonAlign.json"
-	local KEYS = { "gun1", "gun2" }
-	local VAL = { { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 } }
-	local OFF = { CFrame.identity, CFrame.identity }
-	M.OFF = OFF
+	local KEYS = { "gun" }
+	local VAL = { { 0, 0, 0, 0, 0, 0 } }
+	local GRIP = CFrame.new(0, -1, 0)
+	M.GUN = CFrame.identity
 	local function rebuild(i)
 		local x = VAL[i]
-		OFF[i] = CFrame.new(x[1], x[2], x[3]) * CFrame.Angles(math.rad(x[4]), math.rad(x[5]), math.rad(x[6]))
+		M.GUN = GRIP * CFrame.new(x[1], x[2], x[3]) * CFrame.Angles(math.rad(x[4]), math.rad(x[5]), math.rad(x[6])) * GRIP:Inverse()
 	end
 	local function loadAlign()
 		if not (isfile and readfile) then
@@ -159,7 +159,7 @@ do
 		if not writefile then
 			return false, "your executor can't save files"
 		end
-		local ok, e = pcall(writefile, FILE, HS:JSONEncode({ gun1 = VAL[1], gun2 = VAL[2] }))
+		local ok, e = pcall(writefile, FILE, HS:JSONEncode({ gun = VAL[1] }))
 		if not ok then
 			return false, tostring(e)
 		end
@@ -172,7 +172,9 @@ do
 			pcall(f, what)
 		end
 	end
-	local AL = { version = 1, title = TITLE, tabs = { "LC Gun 1", "LC Gun 2" }, file = FILE, dirty = false, open = false, marker = false, hint = "LC Gun 1 is the front half of the cannon and LC Gun 2 the half in your hand. Tap Alignment on the Main Scripts bar to open it again." }
+	local AL = { version = 1, title = TITLE, tabs = { "Gun" }, file = FILE, dirty = false, open = false, marker = false, hint = "Moves and turns the whole cannon, both LC guns together, around your hand. Flip turns it around, the buttons below flip it upside down or end to end. Tap Alignment on the Main Scripts bar to open it again." }
+	AL.optList = { { "upside", "Flip upside down", "button", "flip-vertical" }, { "ends", "Flip end to end", "button", "repeat" } }
+	AL.optsSaved = true
 	M.AL = AL
 	function AL.alive()
 		local ok, on = pcall(isReanimated)
@@ -258,11 +260,27 @@ do
 		return "LC Gun 1: " .. (worn(a) and "found" or "none") .. "   |   LC Gun 2: " .. (worn(b) and "found" or "none")
 	end
 	function AL.hat(i)
-		if not worn(M.handles[i]) then
+		if i ~= 1 then
 			return nil
 		end
-		local id = i == 1 and "97638566524944" or "118424096643898"
-		return id, id, i == 1 and "LC Gun 1" or "LC Gun 2"
+		if worn(M.handles[1]) then
+			return "97638566524944", "97638566524944", "LC Gun 1 + 2"
+		end
+		if worn(M.handles[2]) then
+			return "118424096643898", "118424096643898", "LC Gun 1 + 2"
+		end
+		return nil
+	end
+	function AL.opts()
+		return {}
+	end
+	function AL.setOpt(key)
+		local v = VAL[1]
+		if key == "upside" then
+			AL.set(1, 6, v[6] + 180)
+		elseif key == "ends" then
+			AL.set(1, 4, v[4] + 180)
+		end
 	end
 	function M.toggleAlign()
 		local h = genv.AtsukoHub
@@ -5536,7 +5554,7 @@ local function fn2()
     local function fn4()
         for k, v11 in next, tbl2, nil do
             if v11.Slot then
-                cframes[v11.Handle] = cfMul(cfMul(insGet(v11.Part1, "CFrame"), v11.C0), M.OFF[v11.Slot])
+                cframes[v11.Handle] = cfMul(cfMul(insGet(v11.Part1, "CFrame"), M.GUN), v11.C0)
             else
                 cframes[v11.Handle] = cfMul(insGet(v11.Part1, "CFrame"), v11.C0)
             end

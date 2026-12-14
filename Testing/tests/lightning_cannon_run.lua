@@ -152,15 +152,51 @@ do
 	T.ok(M ~= nil, "the cannon is published for the hub")
 	T.eq(genv.AtsukoAlign, M.AL, "the hub's Align window can line the guns up")
 	T.eq(M.AL.found(), "LC Gun 1: found   |   LC Gun 2: found")
-	T.eq(select(3, M.AL.hat(1)), "LC Gun 1")
-	local before = api.cframes[gun1]
+	T.same(M.AL.tabs, { "Gun" }, "one tab for the whole gun")
+	T.eq(select(3, M.AL.hat(1)), "LC Gun 1 + 2")
+	local function pair()
+		local p, q = api.cframes[gun1], api.cframes[gun2]
+		return p, q, q:Inverse() * p
+	end
+	local function same(x, y)
+		return (x.Position - y.Position).Magnitude < 0.01 and x.LookVector:Dot(y.LookVector) > 0.9999 and x.UpVector:Dot(y.UpVector) > 0.9999
+	end
+	local p0, q0, r0 = pair()
 	M.AL.set(1, 2, 0.5)
 	frames(3)
-	local moved = before:Inverse() * api.cframes[gun1]
-	T.ok(math.abs(moved.Position.Y - 0.5) < 0.01, "moving LC Gun 1 in the Align window moves it right away")
+	local p1, q1, r1 = pair()
+	local dp, dq = p1.Position - p0.Position, q1.Position - q0.Position
+	T.ok(math.abs(dp.Magnitude - 0.5) < 0.01, "moving the gun moves it right away: " .. dp.Magnitude)
+	T.ok((dp - dq).Magnitude < 0.01, "both halves move together")
+	T.ok(same(r0, r1), "and stay joined")
 	M.AL.reset(1)
 	frames(3)
-	T.ok((api.cframes[gun1].Position - before.Position).Magnitude < 0.01, "and reset puts it back")
+	local p2 = pair()
+	T.ok(same(p2, p0), "reset puts it back")
+	local before = M.AL.get(1)
+	M.AL.set(1, 5, before[5] + 180)
+	frames(3)
+	local p3, _, r3 = pair()
+	T.ok(not same(p3, p0), "the Flip button turns the whole gun around")
+	T.ok(same(r3, r0), "still in one piece")
+	M.AL.reset(1)
+	T.ok(type(M.AL.optList) == "table" and type(M.AL.opts()) == "table", "the extra flips show in the Align window")
+	M.AL.setOpt("upside")
+	frames(3)
+	local p4, _, r4 = pair()
+	T.eq(M.AL.get(1)[6], -180, "Flip upside down turns it 180")
+	T.ok(not same(p4, p0) and same(r4, r0), "and flips the whole gun in one piece")
+	M.AL.setOpt("upside")
+	frames(3)
+	T.ok(same((pair()), p0), "twice is back to normal")
+	M.AL.setOpt("ends")
+	frames(3)
+	local p5, _, r5 = pair()
+	T.eq(M.AL.get(1)[4], -180, "Flip end to end turns it 180 the other way")
+	T.ok(not same(p5, p0) and same(r5, r0), "in one piece too")
+	M.AL.reset(1)
+	frames(3)
+	T.ok(same((pair()), p0))
 	T.eq(ended, nil, "nothing broke the main loop")
 end
 
