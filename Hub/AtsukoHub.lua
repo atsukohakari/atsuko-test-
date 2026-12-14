@@ -7516,6 +7516,7 @@ function Dock.show(on)
 		end
 		return
 	end
+	if Core.Motion and Core.Motion.dock(on, Dock.frame.Visible, tk) then return end
 	Dock.moving = true
 	if on then
 		local was = Dock.frame.Visible
@@ -8600,22 +8601,38 @@ function Core.keepStrip()
 end
 
 Core.deckBacks = {}
+Core.deckStrokes = {}
 function Core.deckSync()
 	local on = Core.designShape().deck == true and Panel.open
 	if on and #Core.deckBacks == 0 then
 		for i = 1, 2 do
 			local f = UI.new("Frame", { Name = "DeckBack" .. i, BackgroundColor3 = T.panel, BackgroundTransparency = 1, ZIndex = 99 - i, Visible = false }, Core.Stage)
 			UI.corner(f, 22)
-			UI.stroke(f, T.stroke, 1, 0.5)
+			Core.deckStrokes[i] = UI.stroke(f, T.stroke, 1, 1)
 			Core.deckBacks[i] = f
 		end
 	end
 	local st = Shell.stage
+	local lag = (on and Core.Motion and Core.Motion.deckWait(true)) or 0
 	for i, f in ipairs(Core.deckBacks) do
 		f.Position = UDim2.fromOffset(st.x + i * 12, st.y - i * 12)
 		f.Size = UDim2.fromOffset(math.max(10, st.w - i * 24), st.h)
+		local fresh = on and not f.Visible
+		local edge = Core.deckStrokes[i]
 		if on then f.Visible = true end
-		local tw = UI.tween(f, 0.3, { BackgroundTransparency = on and (0.1 + i * 0.25) or 1 })
+		local function go()
+			local show = on and Panel.open
+			if edge then UI.tween(edge, 0.3, { Transparency = show and 0.5 or 1 }) end
+			return UI.tween(f, 0.3, { BackgroundTransparency = show and (0.1 + i * 0.25) or 1 })
+		end
+		local tw
+		if fresh and lag > 0 then
+			f.BackgroundTransparency = 1
+			if edge then edge.Transparency = 1 end
+			task.delay(lag + i * 0.06, go)
+		else
+			tw = go()
+		end
 		if not on then
 			UI.done(tw, function()
 				if not (Core.designShape().deck and Panel.open) then f.Visible = false end
@@ -8654,6 +8671,7 @@ function Core.applyDesign()
 	HomeSide.sync()
 	Core.keepStrip()
 	Core.scrimSync()
+	if Core.Motion then Core.Motion.reset() end
 end
 
 local function applyLayout()
@@ -9416,22 +9434,26 @@ function Panel.show(id)
 		Tools.frame.Position = Tools.pos or Tools.frame.Position
 		if Core.onHead then Core.onHead() end
 		if first and S.animations then
-			Core.stageScale.Scale = 0.94
-			UI.tween(Core.stageScale, 0.42, { Scale = 1 }, Enum.EasingStyle.Back)
+			if not (Core.Motion and Core.Motion.showWindow()) then
+				Core.stageScale.Scale = 0.94
+				UI.tween(Core.stageScale, 0.42, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
 		else
 			Core.stageScale.Scale = 1
 		end
 	else
 		Core.stageScale.Scale = 1
-		if not wasVisible then P.card.Position = UDim2.fromOffset(Shell.offLeft(P.holder, P.card.Size.X.Offset), 4) end
-		if not Head.frame.Visible then Head.frame.Position = UDim2.fromOffset(-(Core.stageX + Head.frame.Size.X.Offset + 40), Head.y) end
-		Head.frame.Visible = true
+		if not (not wasVisible and Core.Motion and Core.Motion.show()) then
+			if not wasVisible then P.card.Position = UDim2.fromOffset(Shell.offLeft(P.holder, P.card.Size.X.Offset), 4) end
+			if not Head.frame.Visible then Head.frame.Position = UDim2.fromOffset(-(Core.stageX + Head.frame.Size.X.Offset + 40), Head.y) end
+			Head.frame.Visible = true
+			if not Tools.frame.Visible then Tools.frame.Position = Tools.posOff or Tools.frame.Position end
+			Tools.frame.Visible = true
+			if not (Aside.open and Shell.narrow) then UI.tween(P.card, 0.5, { Position = UDim2.fromOffset(4, 4) }) end
+			UI.tween(Head.frame, 0.45, { Position = UDim2.fromOffset(Head.x, Head.y) })
+			UI.tween(Tools.frame, 0.45, { Position = Tools.pos or Tools.frame.Position })
+		end
 		Head.glow(true, 2.2)
-		if not Tools.frame.Visible then Tools.frame.Position = Tools.posOff or Tools.frame.Position end
-		Tools.frame.Visible = true
-		if not (Aside.open and Shell.narrow) then UI.tween(P.card, 0.5, { Position = UDim2.fromOffset(4, 4) }) end
-		UI.tween(Head.frame, 0.45, { Position = UDim2.fromOffset(Head.x, Head.y) })
-		UI.tween(Tools.frame, 0.45, { Position = Tools.pos or Tools.frame.Position })
 	end
 	HomeSide.sync()
 	Core.setNavSelected(id)
@@ -9454,10 +9476,13 @@ function Panel.hide()
 			Shell.win.Visible = false
 			Tools.frame.Visible = false
 			Core.stageScale.Scale = 1
+			if Core.Motion then Core.Motion.home() end
 		end
 		if S.animations then
-			local tw = UI.tween(Core.stageScale, 0.2, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			UI.done(tw, done)
+			if not (Core.Motion and Core.Motion.hideWindow(done)) then
+				local tw = UI.tween(Core.stageScale, 0.2, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+				UI.done(tw, done)
+			end
 			task.delay(0.35 / math.max(0.5, S.animSpeed), done)
 		else
 			done()
@@ -9468,20 +9493,22 @@ function Panel.hide()
 			Core.showEdge(not HUB.hidden)
 		end
 	else
-		local tw = UI.tween(P.card, 0.34, { Position = UDim2.fromOffset(Shell.offLeft(P.holder, P.card.Size.X.Offset), 4) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		UI.done(tw, function()
-			if Panel.token == tk then P.holder.Visible = false end
-		end)
-		local tw2 = UI.tween(Head.frame, 0.32, { Position = UDim2.fromOffset(-(Core.stageX + Head.frame.Size.X.Offset + 40), Head.y) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		UI.done(tw2, function()
-			if Panel.token == tk then Head.frame.Visible = false end
-		end)
-		local off = UDim2.fromOffset(L.W - Core.stageX + math.max(Shell.toolsW or 0, 120) + 30, (Tools.pos or Tools.frame.Position).Y.Offset)
-		Tools.posOff = off
-		local tw3 = UI.tween(Tools.frame, 0.32, { Position = off }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		UI.done(tw3, function()
-			if Panel.token == tk then Tools.frame.Visible = false end
-		end)
+		if not (Core.Motion and Core.Motion.hide(tk)) then
+			local tw = UI.tween(P.card, 0.34, { Position = UDim2.fromOffset(Shell.offLeft(P.holder, P.card.Size.X.Offset), 4) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			UI.done(tw, function()
+				if Panel.token == tk then P.holder.Visible = false end
+			end)
+			local tw2 = UI.tween(Head.frame, 0.32, { Position = UDim2.fromOffset(-(Core.stageX + Head.frame.Size.X.Offset + 40), Head.y) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			UI.done(tw2, function()
+				if Panel.token == tk then Head.frame.Visible = false end
+			end)
+			local off = UDim2.fromOffset(L.W - Core.stageX + math.max(Shell.toolsW or 0, 120) + 30, (Tools.pos or Tools.frame.Position).Y.Offset)
+			Tools.posOff = off
+			local tw3 = UI.tween(Tools.frame, 0.32, { Position = off }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			UI.done(tw3, function()
+				if Panel.token == tk then Tools.frame.Visible = false end
+			end)
+		end
 		task.delay(0.6 / math.max(0.5, S.animSpeed), function()
 			if Panel.token == tk and not Panel.open then
 				P.holder.Visible = false
@@ -24466,6 +24493,8 @@ do
 	if Core.designOwner() then
 		local ud, uerr = Core.loadModule("ui_designs", nil, setmetatable({ reg = reg, view = Settings.views[6], visible = function() return Panel.open and Panel.page == "settings" and Settings.tab == 6 end }, { __index = Core.ctx }))
 		if ud then Core.UIDesigns = ud else Log.add("error", "Hub", "ui designs: " .. tostring(uerr)) end
+		local mo, merr = Core.loadModule("motion", nil, setmetatable({ P = P, Head = Head, Tools = Tools }, { __index = Core.ctx }))
+		if not mo then Log.add("error", "Hub", "motion: " .. tostring(merr)) end
 	end
 	if not Core.Boot.safe then Core.AtBring = Core.loadModule("atbring") end
 	if not Core.Boot.safe then Core.AtAdmin = Core.loadModule("atadmin") end
