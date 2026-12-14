@@ -826,7 +826,8 @@ local function cornerSpot(look)
 	if c == "rmid" then
 		return Vector2.new(1, 0.5), UDim2.new(1, -g, 0.34, 0), UDim2.new(1, Mod.W / 2, 0.34, 0)
 	elseif c == "tbar" then
-		return Vector2.new(0, 0), UDim2.new(0, 150, 0, 10), UDim2.new(0, 150, 0, -30)
+		local k = 1 / math.max(0.1, st.scale or 1)
+		return Vector2.new(0, 0), UDim2.new(0, 256 * k, 0, 12 * k), UDim2.new(0, 256 * k, 0, -30)
 	elseif c == "bl" then
 		return Vector2.new(0, 1), UDim2.new(0, g, 1, -g), UDim2.new(0, g, 1, 28 - g)
 	elseif c == "br" then

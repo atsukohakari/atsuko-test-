@@ -47,10 +47,28 @@ Module.OPENERS = {
 	orb_p = { w = 60, h = 60, radius = 30, icon = "orbit", at = "rmid" },
 	pull_p = { w = 104, h = 30, radius = 15, icon = "chevron-down", at = "under" },
 	deck_p = { w = 56, h = 56, radius = 16, icon = "layers", at = "rmid" },
-	pause_p = { w = 50, h = 50, radius = 14, icon = "pause", at = "tbar" },
+	pause_p = { w = 44, h = 44, radius = 22, icon = "pause", at = "tbar", skin = "roblox", points = true },
 	row_p = { w = 124, h = 32, radius = 16, icon = "chevron-up", at = "low" },
 }
-Module.PHONE = { top = 66, right = 12, stick = 230, jump = 210, bar = 136, barMid = 30 }
+Module.PHONE = { top = 66, right = 12, stick = 230, jump = 210, bar = 256, barNoVoice = 212, barTop = 12, gap = 8 }
+Module.SKIN = { rgb = { 0, 0, 0 }, alpha = 0.3, icon = 24 }
+
+function Module.topbar(gs)
+	if not gs then
+		return nil
+	end
+	local ok, r = pcall(function()
+		return gs.TopbarInset
+	end)
+	if not ok or r == nil or (typeof and typeof(r) ~= "Rect") then
+		return nil
+	end
+	local w, h = r.Max.X - r.Min.X, r.Max.Y - r.Min.Y
+	if w <= 0 or h <= 0 then
+		return nil
+	end
+	return { x = r.Min.X, y = r.Min.Y, w = w, h = h }
+end
 Module.MARGIN = 16
 Module.HIDDEN = { strip = true, island = true }
 
@@ -171,26 +189,41 @@ function Module.place(layoutMode, dockPos, barPos, hidden, viewport, safeInsets,
 	}
 end
 
-function Module.opener(kind, viewport, along, topInset)
-	local o = Module.OPENERS[kind]
-	if not o then
+function Module.opener(kind, viewport, along, topInset, bar)
+	local base = Module.OPENERS[kind]
+	if not base then
 		return nil
 	end
 	local W, H, m = viewport.w, viewport.h, Module.MARGIN
 	local s = viewport.s or 1
 	local top = topInset or 0
 	local ph = Module.PHONE
+	local o = base
+	if base.points then
+		local size = (bar and bar.h < 50) and 32 or base.w
+		o = { w = size / s, h = size / s, radius = size / 2 / s, icon = base.icon, at = base.at, skin = base.skin }
+	end
+	local reserve = ph.top
+	if bar then
+		reserve = math.max(reserve, (bar.y + bar.h + 8) / s)
+	end
 	local x, y, ox, oy
 	if o.at == "rmid" then
 		x = W - ph.right - o.w / 2
-		y = clamp(H * 0.34 + (along or 0), ph.top + o.h / 2 + 6, H - ph.jump - o.h / 2)
+		y = clamp(H * 0.34 + (along or 0), reserve + o.h / 2 + 6, H - ph.jump - o.h / 2)
 		ox, oy = W + o.w, y
 	elseif o.at == "lmid" then
 		x = o.w / 2
-		y = clamp(H * 0.36 + (along or 0), ph.top + o.h / 2 + 6, H - ph.stick - o.h / 2)
+		y = clamp(H * 0.36 + (along or 0), reserve + o.h / 2 + 6, H - ph.stick - o.h / 2)
 		ox, oy = -o.w, y
 	elseif o.at == "tbar" then
-		x, y = ph.bar / s + o.w / 2, ph.barMid / s
+		local size = o.h * s
+		local left, topPt = viewport.voice == false and ph.barNoVoice or ph.bar, ph.barTop
+		if bar then
+			left = bar.x + ph.gap
+			topPt = math.max(4, bar.y + bar.h - size - 2)
+		end
+		x, y = left / s + o.w / 2, (topPt + size / 2) / s
 		ox, oy = x, -o.h
 	elseif o.at == "under" then
 		x, y = W / 2, top + 10 + o.h / 2
@@ -228,6 +261,8 @@ function Module.opener(kind, viewport, along, topInset)
 		icon = o.icon,
 		rotation = 0,
 		iconPosition = { x = o.w / 2, y = o.h / 2 },
+		skin = o.skin,
+		iconSize = o.skin and (Module.SKIN.icon / s) or nil,
 		along = (o.at == "left" or o.at == "lmid" or o.at == "rmid") and y or x,
 	}
 end
@@ -240,6 +275,13 @@ function Module.init(ctx)
 	M.ctx = ctx
 	local Core, UI, S, L, Bus, Panel, HUB, Pill, Shell = ctx.Core, ctx.UI, ctx.S, ctx.L, ctx.Bus, ctx.Panel, ctx.HUB, ctx.Pill, ctx.Shell
 	local Edge, EdgeIcon = ctx.Edge, ctx.EdgeIcon
+	local skin, skinIcon
+	if UI.new and UI.icon then
+		skin = UI.new("Frame", { Name = "RobloxSkin", BackgroundColor3 = Color3.fromRGB(Module.SKIN.rgb[1], Module.SKIN.rgb[2], Module.SKIN.rgb[3]), BackgroundTransparency = Module.SKIN.alpha, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = Edge.ZIndex + 1 }, Edge)
+		UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, skin)
+		skinIcon = UI.icon("pause", Module.SKIN.icon, Color3.new(1, 1, 1), skin, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = Edge.ZIndex + 2 })
+		M.skin = skin
+	end
 
 	local function dockRect()
 		local Dock = ctx.Dock
@@ -269,7 +311,7 @@ function Module.init(ctx)
 		local shape = Core.designShape and Core.designShape() or {}
 		local opener = shape.opener
 		local topInset = (S.statsBar and not HUB.hidden and S.barPos == "top") and 40 or 0
-		local res = Module.opener(opener, { w = L.W, h = L.H, s = L.scale or 1 }, moved.Y.Offset, topInset)
+		local res = Module.opener(opener, { w = L.W, h = L.H, s = L.scale or 1, voice = M.voice }, moved.Y.Offset, topInset, Module.topbar(ctx.GuiService))
 			or Module.place(mode, Core.dockSpot and Core.dockSpot() or S.dockPos, S.barPos, not hubShown, { w = L.W, h = L.H }, { l = 0, t = 0, r = 0, b = 0 }, {
 				dock = dockRect(),
 				pillW = pillW,
@@ -292,7 +334,19 @@ function Module.init(ctx)
 		if Core.edgeCorner then
 			Core.edgeCorner.CornerRadius = UDim.new(0, res.radius or 14)
 		end
-		EdgeIcon.Visible = res.icon ~= nil
+		local rbx = res.skin == "roblox" and skin ~= nil
+		if skin then
+			skin.Visible = rbx
+		end
+		Edge.BackgroundTransparency = rbx and 1 or S.opacity
+		if Core.edgeStroke then
+			Core.edgeStroke.Enabled = not rbx
+		end
+		if rbx then
+			UI.setIcon(skinIcon, res.icon)
+			skinIcon.Size = UDim2.fromOffset(res.iconSize, res.iconSize)
+		end
+		EdgeIcon.Visible = res.icon ~= nil and not rbx
 		if res.icon then
 			UI.setIcon(EdgeIcon, res.icon)
 		end
@@ -320,6 +374,23 @@ function Module.init(ctx)
 	end
 	Bus.on("inputmode", onMode)
 	M.bus = onMode
+	task.spawn(function()
+		local ok, on = pcall(function()
+			local vc = game:GetService("VoiceChatService")
+			return vc:IsVoiceEnabledForUserIdAsync(ctx.LP.UserId)
+		end)
+		if ok and type(on) == "boolean" and M.alive then
+			M.voice = on
+			Module.update(false)
+		end
+	end)
+	if ctx.GuiService then
+		pcall(function()
+			M.barConn = ctx.GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(function()
+				Module.update(false)
+			end)
+		end)
+	end
 	Module.update(false)
 	return Module
 end
@@ -332,6 +403,18 @@ function Module.destroy()
 	local ctx = M.ctx
 	if ctx and ctx.Bus and M.bus then
 		ctx.Bus.off("inputmode", M.bus)
+	end
+	if M.barConn then
+		pcall(function()
+			M.barConn:Disconnect()
+		end)
+		M.barConn = nil
+	end
+	if M.skin then
+		pcall(function()
+			M.skin:Destroy()
+		end)
+		M.skin = nil
 	end
 	if ctx and ctx.Core and ctx.Core.edgeUpdate == Module.update then
 		ctx.Core.edgeUpdate = nil

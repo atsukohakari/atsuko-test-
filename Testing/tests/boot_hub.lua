@@ -93,16 +93,14 @@ end
 T.eq(own.core.dockSpot(), own.hub.S.dockPos, "back on Original the dock goes back where you had it")
 own.core.UIDesigns.use("strip")
 T.eq(own.core.dockSpot(), "left", "Strip puts the dock on the left")
-own.hub.S.uiSize = "xsmall"
-own.core.applyDesign()
-T.eq(own.core.designScale(), 0.76, "Extra small shrinks the hub")
+T.eq(own.core.designScale(), 1, "the designs leave the hub size alone on a computer")
+T.eq(own.hub.S.uiSize, nil, "the old size setting is gone")
 own.core.UIDesigns.try("pocket")
 own.run(1)
 T.eq(own.core.shellMode, "window", "a trial switches the shell")
 T.eq(own.hub.S.uiDesign, "strip", "without saving it")
 own.run(11)
 T.eq(own.core.shellMode, "original", "and switches back after ten seconds")
-own.hub.S.uiSize = "normal"
 own.core.UIDesigns.use("original")
 own.run(1)
 check("owner after switching", own)
@@ -139,7 +137,7 @@ for _, id in ipairs({ "tiles", "drawers", "island", "pocket", "strip", "radial",
 		T.ok(math.min(w, h) >= 12 and math.max(w, h) >= 44, id .. ": the opener is big enough to tap")
 		T.ok(not hits(x, y, w, h, 0, 390 - 190, 300, 190), id .. ": the opener stays off the joystick")
 		T.ok(not hits(x, y, w, h, 844 - 190, 390 - 170, 190, 170), id .. ": the opener stays off the jump button")
-		T.ok(not hits(x, y, w, h, 0, 0, 125, 56), id .. ": the opener stays off Roblox's own buttons")
+		T.ok(not hits(x, y, w, h, 0, 0, 250, 56), id .. ": the opener stays off Roblox's own buttons")
 	end
 	tel.hub.Panel.go("players")
 	tel.run(1)

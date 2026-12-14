@@ -111,7 +111,6 @@ ctx.Core.applyDesign = function()
 	applied += 1
 end
 ctx.S.uiDesign = "original"
-ctx.S.uiSize = "normal"
 ctx.notify = function(_, text)
 	notes[#notes + 1] = text
 end
@@ -157,10 +156,10 @@ T.eq(#card("drawers").parts, #Mod.preview("drawers"), "the drawers card has its 
 local box = card("drawers").box
 T.ok(box ~= nil and box.Parent == card("drawers").btn and box.Size.Y.Offset == Mod.PREVIEW_H, "the preview is tall enough to read")
 T.eq(P.gridLayout.CellSize.Y.Offset, Mod.CARD_H, "and the card has room for it")
-T.ok(control("choice", "Size") ~= nil and control("choice", "Animations") ~= nil, "size and animation choices are there")
+T.ok(control("choice", "Animations") ~= nil, "the animation choice is there")
 T.eq(P.useLabel.Text, "Using Original")
 T.eq(P.tryLabel.Text, "Try it for 10 seconds")
-T.ok(#regs >= 3, "the controls redraw with the rest of Settings")
+T.ok(#regs >= 2, "the controls redraw with the rest of Settings")
 
 T.section("ui designs: the big preview")
 T.ok(P.big ~= nil and P.big.frame.Parent == ctx.view, "a big preview sits above the cards")
@@ -223,10 +222,8 @@ T.eq(ctx.S.uiDesign, "strip", "using it during a trial keeps it")
 T.eq(ctx.Core.designTrial, nil)
 T.eq(applied, was, "and the trial doesn't switch back later")
 
-T.section("ui designs: size and animations")
-control("choice", "Size").set("xsmall")
-T.eq(ctx.S.uiSize, "xsmall")
-T.eq(applied, was + 1, "a new size is put on right away")
+T.section("ui designs: animations")
+T.eq(control("choice", "Size"), nil, "no Size choice, the hub already has its own size slider")
 control("choice", "Animations").set("fast")
 T.eq(ctx.S.animSpeed, Mod.FAST)
 T.eq(control("choice", "Animations").get(), "fast")

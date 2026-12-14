@@ -16,7 +16,6 @@ Mod.LIST = {
 	{ id = "carousel", name = "Carousel", desc = "A row of tiles, like a console" },
 }
 
-Mod.SIZES = { { "normal", "Normal" }, { "small", "Small" }, { "xsmall", "Extra small" } }
 Mod.SPEEDS = { { "off", "Off" }, { "normal", "Normal" }, { "fast", "Fast" } }
 Mod.FAST = 1.4
 Mod.TRY = 10
@@ -469,13 +468,6 @@ function Mod.build(v)
 		M.cards[#M.cards + 1] = Mod.card(grid, d, i)
 	end
 	if Ctl then
-		reg(Ctl.choice(v, 5, "Size", Mod.SIZES, function()
-			return S.uiSize or "normal"
-		end, function(x)
-			S.uiSize = x
-			if ctx.saveSettings then ctx.saveSettings() end
-			apply()
-		end))
 		reg(Ctl.choice(v, 6, "Animations", Mod.SPEEDS, function()
 			return Mod.speedOf(S)
 		end, function(x)

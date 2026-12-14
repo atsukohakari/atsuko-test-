@@ -701,7 +701,6 @@ Core.DESIGN_SHAPES = {
 	carousel = { mode = "original", dock = "bottom", bigDock = true, iconsOnly = true, width = 600, noRight = true, opener = "row",
 		phone = { item = 64, width = 680, scrim = 0.45, topSafe = 66, opener = "row_p", scale = 1.27 } },
 }
-Core.DESIGN_SIZES = { normal = 1, small = 0.88, xsmall = 0.76 }
 local DEFAULTS = {
 	accent = "Lavender",
 	accentHex = "#c8a8ff",
@@ -709,7 +708,6 @@ local DEFAULTS = {
 	opacity = 0.04,
 	uiScale = 0.75,
 	uiDesign = "original",
-	uiSize = "normal",
 	animations = true,
 	toggleKey = "Alt",
 	notifications = true,
@@ -857,7 +855,7 @@ function Core.dockSpot()
 end
 function Core.designScale()
 	if not Core.designOwner() then return 1 end
-	return (Core.DESIGN_SIZES[S.uiSize] or 1) * (Core.designShape().scale or 1)
+	return Core.designShape().scale or 1
 end
 
 function Core.normalizeThemes()
@@ -1069,7 +1067,7 @@ function Core.normalizeSettings()
 	S.layout = "original"
 	S.design, S.designs = nil, nil
 	if type(S.uiDesign) ~= "string" or not Core.DESIGN_SHAPES[S.uiDesign] then S.uiDesign = "original" end
-	if type(S.uiSize) ~= "string" or not Core.DESIGN_SIZES[S.uiSize] then S.uiSize = "normal" end
+	S.uiSize = nil
 	if type(S.verifiedBadge) ~= "boolean" then S.verifiedBadge = false end
 	S.vbStyle, S.vbSeen, S.vbSeenAt, S.chatNameColors = nil, nil, nil, nil
 	Core.cleanLookOwn()
@@ -19748,6 +19746,7 @@ local waitingKey = nil
 function Core.applyLook()
 	Dock.frame.BackgroundTransparency = S.opacity
 	Edge.BackgroundTransparency = S.opacity
+	if Core.edgeUpdate then Core.edgeUpdate(false) end
 	if not Shell.bare then P.bg.BackgroundTransparency = S.opacity end
 	Aside.bg.BackgroundTransparency = S.opacity
 	P.left.btn.BackgroundTransparency = S.opacity
