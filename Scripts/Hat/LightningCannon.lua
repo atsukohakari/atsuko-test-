@@ -6,15 +6,31 @@ end
 local function usable(x)
 	return type(x) == "table" and type(x.reanimate) == "function" and type(x.stopreanimate) == "function"
 end
-local function ours(x)
-	return usable(x) and rawget(x, "AtsukoFDless") == true
-end
 local function slots()
 	local list = { _G }
 	if genv ~= _G then
 		list[2] = genv
 	end
 	return list
+end
+local function launchedOnHubFdless()
+	local h = AtsukoHub
+	local r = type(h) == "table" and rawget(h, "Reanim") or nil
+	return type(r) == "table" and rawget(r, "Provider") == "fdless"
+end
+local function ours(x)
+	if not usable(x) then
+		return false
+	end
+	if rawget(x, "AtsukoFDless") == true then
+		return true
+	end
+	for _, t in ipairs(slots()) do
+		if rawget(t, "AtsukoHatFd") == x then
+			return true
+		end
+	end
+	return launchedOnHubFdless()
 end
 local function readSlot()
 	for _, t in ipairs(slots()) do
@@ -5049,6 +5065,7 @@ local function fn2()
     if type(v3) ~= "table" then
         return
     end
+    M.alignStart()
     local starterGui = findFirstChildOfClass(game, "StarterGui")
     local BindableEvent = new("BindableEvent")
     insGet(starterGui, "SetCore")(starterGui, "ResetButtonCallback", BindableEvent)

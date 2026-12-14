@@ -208,6 +208,39 @@ do
 	T.eq(genv.AtsukoAlign, nil, "the Align window lets go")
 end
 
+T.section("lightning_cannon_run: the FDless the hub hands it counts as ours, even from an older hub")
+do
+	local plain = {}
+	for k, v in pairs(ourFd) do
+		if k ~= "AtsukoFDless" then
+			plain[k] = v
+		end
+	end
+	_G.GenesisFDless = plain
+	genv.GenesisFDless = plain
+	genv.AtsukoHatFd = plain
+	local asked = 0
+	genv.AtsukoHubRead = function()
+		asked += 1
+		return nil
+	end
+	ended = nil
+	api = nil
+	task.spawn(function()
+		local ok, e = pcall(loadstring(src, "=LightningCannon"))
+		ended = { ok, e }
+	end)
+	env.run(2)
+	T.eq(asked, 0, "it doesn't load a second FDless")
+	T.ok(api ~= nil, "it runs on the hub's one")
+	T.eq(genv.AtsukoAlign, genv.AtsukoLightningCannon.AL, "and the Align window finds it")
+	on = false
+	env.run(1.5)
+	T.ok(ended ~= nil and ended[1] == true, "it ends cleanly")
+	genv.AtsukoHatFd = nil
+	genv.AtsukoHubRead = nil
+end
+
 T.section("lightning_cannon_run: it never runs on someone else's FDless")
 do
 	local theirsUsed, theirsStopped = 0, 0
