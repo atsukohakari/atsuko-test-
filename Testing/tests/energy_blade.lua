@@ -1153,3 +1153,96 @@ do
 	T.eq(U.Blade.Settings.HitboxVisual, false, "the hitbox view is off unless you turn it on")
 	stopAll(w)
 end
+
+T.section("energy_blade: it fights the dummy")
+do
+	local Dummy = loadstring(readsource("Hub/modules/dummy.lua"), "=dummy")()
+	Dummy.init({
+		Core = {
+			ownerKeyPresent = function()
+				return false
+			end,
+			loadModule = function(n)
+				return loadmodule("Hub/modules/" .. n .. ".lua")
+			end,
+		},
+		LP = game:GetService("Players").LocalPlayer,
+		X = {},
+		jsonEncode = jsonencode,
+		jsonDecode = jsondecode,
+	})
+	local api = Dummy.api()
+	local hubWas = genv.AtsukoHub
+	genv.AtsukoHub = setmetatable({ DummyIfLoaded = function()
+		return api
+	end, Dummy = function()
+		return api
+	end }, { __index = type(hubWas) == "table" and hubWas or nil })
+	local w = start("Scripts/Hat/EnergyBlade.lua")
+	frames(w, "idle", 120)
+	table.clear(warns)
+	local U = genv.AtsukoEnergyBlade
+	local L = Dummy._state()
+	T.ok(L.binding ~= nil, "the blade finds the dummy brain by itself")
+	T.eq(L.fight, true, "and the dummy fights back by default")
+	local practice = cmdOf("eb", "practicedummynoaltneeded")
+	T.ok(practice ~= nil, "a Practice dummy switch, no alt needed")
+	practice.run(nil, { state = true })
+	frames(w, "idle", 2)
+	local bot = Dummy.bot()
+	T.ok(bot ~= nil, "it spawns in front of you")
+	local root = U.parts.HumanoidRootPart.CFrame
+	T.ok(root:PointToObjectSpace(bot.cf.Position).Z < -5, "right in front")
+	Dummy.setFight(false)
+	bot.cf = root * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.pi, 0)
+	local torso = bot.proxy.parts.Torso
+	local realRay = workspace.Raycast
+	workspace.Raycast = function(_, origin, dir)
+		return { Position = origin + dir * 0.5, Normal = Vector3.new(0, 1, 0), Instance = torso, Material = Enum.Material.SmoothPlastic, Distance = dir.Magnitude * 0.5 }
+	end
+	local hp = bot.hp
+	click(true)
+	frames(w, "idle", 3)
+	click(false)
+	frames(w, "idle", 20)
+	workspace.Raycast = realRay
+	T.ok(bot.hp < hp, "a slash hurts the dummy right away: " .. bot.hp)
+	T.ok(bot.state == "hurt" or bot.state == "free", "it flinches")
+	noWarns("slashing the dummy")
+	frames(w, "idle", 60)
+
+	local onHit = L.binding.onPlayerHit
+	local myHp = 100
+	T.eq(onHit({ dmg = 12, kind = "slash", from = bot.cf }), "hit", "the dummy's slash hits you")
+	frames(w, "idle", 2)
+	T.ok(U.Blade.frozen > 0, "you flinch for a moment")
+	frames(w, "idle", 60)
+	T.eq(U.Blade.frozen, 0, "and recover")
+	U.model:SetAttribute("CWParrying", true)
+	T.eq(onHit({ dmg = 12, kind = "slash", from = bot.cf }), "parried", "a parry at the right time stops its hit")
+	U.model:SetAttribute("CWParrying", nil)
+	for _ = 1, 12 do
+		onHit({ dmg = 12, kind = "slash", from = bot.cf })
+		frames(w, "idle", 40)
+	end
+	frames(w, "idle", 200)
+	T.eq(U.Blade.frozen, 0, "even after being knocked down you get back up")
+	noWarns("getting hit by the dummy")
+
+	bot.cf = U.parts.HumanoidRootPart.CFrame * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi, 0)
+	bot:setState("free")
+	key(Enum.KeyCode.G)
+	frames(w, "idle", 6)
+	T.eq(bot.state, "victim", "a glory kill grabs the dummy in front of you")
+	frames(w, "idle", 400)
+	T.ok(bot.state == "dead" or bot.state == "spawn" or bot.state == "free", "and finishes it: " .. bot.state)
+	T.eq(U.Blade.frozen, 0)
+	noWarns("glory kill on the dummy")
+
+	practice.run(nil, { state = false })
+	T.eq(Dummy.bot(), nil, "turning Practice dummy off removes it")
+	stopAll(w)
+	T.eq(L.binding, nil, "stopping the blade lets the dummy go")
+	genv.AtsukoHub = hubWas
+	Dummy.destroy()
+end

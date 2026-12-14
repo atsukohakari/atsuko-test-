@@ -5953,6 +5953,14 @@ end
 
 Core.API = {
 	Version = HUB_VERSION,
+	Dummy = function()
+		local mod = Core.loadModule("dummy")
+		return type(mod) == "table" and mod.api() or nil
+	end,
+	DummyIfLoaded = function()
+		local slot = Core.mods.dummy
+		return slot and type(slot.mod) == "table" and slot.mod.api() or nil
+	end,
 	Run = function(q)
 		local e = findEntry(q)
 		if e then Runner.run(e) end
@@ -25216,6 +25224,14 @@ function Chat.isOwner(p)
 	return ok and good == true
 end
 Core.verifyOwner = function(p) return Chat.isOwner(p) end
+function Core.ownerSignText(text)
+	local hex = Core.ownerKeyHex()
+	if not hex then return nil end
+	return Sec.sign(tostring(text), hex, Core.OWNER_KEY)
+end
+function Core.ownerVerifyText(text, sig)
+	return Sec.verify(tostring(text), sig, Core.OWNER_KEY) == true
+end
 
 function Chat.flooding(u)
 	local f = Chat.flood[u]
@@ -26993,5 +27009,6 @@ if not Core.Boot.safe then
 		local mod = Core.loadModule("relay")
 		if type(mod) == "table" then Core.Relay = mod end
 		Bus.fire("relay")
+		if Core.ownerKeyPresent() then Core.API.Dummy() end
 	end)
 end

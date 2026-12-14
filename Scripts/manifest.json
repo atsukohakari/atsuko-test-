@@ -309,6 +309,17 @@
       "credit": [
         "Atsuko"
       ]
+    },
+    "Scripts/Hat/Dummy.lua": {
+      "name": "Dummy",
+      "kind": "hat",
+      "reanim": [
+        "atsuko",
+        "fdless"
+      ],
+      "credit": [
+        "Atsuko"
+      ]
     }
   }
 }

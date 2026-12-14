@@ -856,3 +856,56 @@ do
 	genv.AtsukoAlignment.match, genv.AtsukoAlignment.weapon = savedMatch, savedWeapon
 	T.eq(head[2].Part1, w2.api.V.Head, "and goes back when the script stops")
 end
+
+T.section("movesets: Dummy turns your alt into a sparring dummy")
+do
+	local calls = { started = 0, frames = 0, stopped = 0 }
+	local Moves = loadmodule("Hub/modules/dummy_moves.lua")
+	local pl = Moves.player()
+	pl.play("relaxed", { fade = 0 })
+	local target = nil
+	local fakeApi = {
+		moves = function()
+			return Moves
+		end,
+		dummyStart = function(opts)
+			calls.started += 1
+			calls.look = opts.look
+			calls.cf = opts.cf
+			return { paired = false, player = pl }
+		end,
+		dummyFrame = function(dt, rootCF)
+			calls.frames += 1
+			calls.root = rootCF
+			return pl.step(dt), target
+		end,
+		dummyStop = function()
+			calls.stopped += 1
+		end,
+	}
+	local hubWas = genv.AtsukoHub
+	genv.AtsukoHub = setmetatable({ Dummy = function()
+		return fakeApi
+	end }, { __index = type(hubWas) == "table" and hubWas or nil })
+	local w = start("Scripts/Hat/Dummy.lua")
+	frames(w, "idle", 10)
+	T.eq(w.ended and w.ended[1], true, "Dummy starts without an error: " .. tostring(w.ended and w.ended[2]))
+	local U = genv.AtsukoDummy
+	T.ok(U ~= nil, "it publishes itself")
+	T.eq(calls.started, 1, "it tells the hub this account is a dummy")
+	T.ok(typeof(calls.cf) == "CFrame", "with where it stands")
+	T.ok(type(calls.look) == "table" and type(calls.look.hats) == "table", "and what its hats look like")
+	T.ok(calls.frames > 3, "it asks for a pose every frame")
+	pl.play("slash1", { fade = 0 })
+	frames(w, "idle", 8)
+	local motor = U.parts.Torso:FindFirstChild("Right Shoulder")
+	T.ok(motor ~= nil and motor.Transform ~= CFrame.new(), "the moves reach the rig's joints")
+	target = U.parts.HumanoidRootPart.CFrame * CFrame.new(0, 0, -6)
+	frames(w, "idle", 40)
+	local last = w.api.moved[#w.api.moved]
+	T.ok(last ~= nil and (last.Position - target.Position).Magnitude < 1.5, "it walks to where your main says it is")
+	stopAll(w)
+	T.eq(calls.stopped, 1, "stopping it tells the hub")
+	genv.AtsukoHub = hubWas
+	noWarns("Dummy")
+end

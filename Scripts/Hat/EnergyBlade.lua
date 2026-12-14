@@ -7581,6 +7581,8 @@ local Settings = {
 	StompBoxForward = 3.5,
 	StompCooldown = 0.9,
 	Damage = 43,
+	DummyFight = true,
+	DummyHard = false,
 }
 
 local touchOnly = false
@@ -7600,6 +7602,8 @@ local Blade = {
 	frozen = 0,
 	busy = false,
 }
+
+local EBDummy = nil
 
 local MaterialSoundNames = { Concrete = "Concrete", Slate = "Concrete", Brick = "Concrete", Cobblestone = "Concrete", Granite = "Concrete", Basalt = "Concrete", Rock = "Concrete", Pavement = "Concrete" }
 
@@ -7850,6 +7854,18 @@ local function charactersNear(position, radius)
 end
 
 function Blade.explosionGore(position, radius, maxDamage)
+	if typeof(position) == "Vector3" and EBDummy.api and not (Blade.executing and Blade.executing.dummy) then
+		local okB, cf = pcall(EBDummy.api.botCFrame)
+		if okB and typeof(cf) == "CFrame" then
+			local d = (cf.Position - position).Magnitude
+			if d <= (radius or 10) then
+				local dmg = math.floor((maxDamage or 50) * (1 - math.clamp(d / math.max(radius or 10, 0.1), 0, 1)) * 0.5)
+				if dmg > 1 then
+					EBDummy.hit("blast", dmg, cf.Position - position, cf.Position, true, true)
+				end
+			end
+		end
+	end
 	if not Settings.Gore or typeof(position) ~= "Vector3" then
 		return
 	end
@@ -8208,6 +8224,341 @@ local function stopHitbox()
 	end
 end
 
+EBDummy = { api = nil, bound = nil, checkAt = 0, hp = 100, player = nil, chain = nil, frozen = false, push = nil, pushLeft = 0, safeUntil = 0, bar = nil, practice = false }
+EBDummy.MAX_HP = 100
+EBDummy.JOINTS = { root = { "HumanoidRootPart", "RootJoint" }, neck = { "Torso", "Neck" }, rarm = { "Torso", "Right Shoulder" }, larm = { "Torso", "Left Shoulder" }, rleg = { "Torso", "Right Hip" }, lleg = { "Torso", "Left Hip" } }
+
+function EBDummy.get()
+	if genv.AtsukoEnergyBlade ~= U then
+		return nil
+	end
+	if EBDummy.api then
+		return EBDummy.api
+	end
+	local t = os.clock()
+	if t < EBDummy.checkAt then
+		return nil
+	end
+	EBDummy.checkAt = t + 1
+	local hub = genv.AtsukoHub
+	local fn = type(hub) == "table" and hub.DummyIfLoaded or nil
+	if type(fn) ~= "function" then
+		return nil
+	end
+	local ok, api = pcall(fn)
+	if ok and type(api) == "table" then
+		EBDummy.api = api
+		EBDummy.bind()
+	end
+	return EBDummy.api
+end
+
+function EBDummy.bind()
+	local api = EBDummy.api
+	if not api then
+		return
+	end
+	EBDummy.bound = {
+		fight = Settings.DummyFight,
+		handlesHits = true,
+		target = function()
+			return U.parts.HumanoidRootPart.CFrame
+		end,
+		onPlayerHit = function(info)
+			return EBDummy.onPlayerHit(info)
+		end,
+		state = function()
+			local since = os.clock() - (EBDummy.swingAt or -10)
+			return {
+				attacking = Blade.swinging == true,
+				recovering = Blade.swinging == true and since > Settings.HitStart + Settings.HitTime,
+				parrying = U.model:GetAttribute("CWParrying") == true,
+				frozen = EBDummy.player ~= nil,
+				executing = Blade.executing ~= nil,
+			}
+		end,
+		ignore = function()
+			return { U.model, Blade.model }
+		end,
+	}
+	pcall(api.bind, EBDummy.bound)
+	pcall(api.setLevel, Settings.DummyHard and "hard" or "normal")
+end
+
+function EBDummy.unbind()
+	local api = EBDummy.api
+	if api and EBDummy.bound then
+		pcall(api.unbind, EBDummy.bound)
+	end
+	if api and EBDummy.practice then
+		pcall(api.remove)
+		EBDummy.practice = false
+	end
+	EBDummy.bound = nil
+end
+
+function EBDummy.isDummy(model)
+	local api = EBDummy.get()
+	if not api or not model then
+		return false
+	end
+	local ok, yes = pcall(api.isDummy, model)
+	return ok and yes == true
+end
+
+function EBDummy.model()
+	local api = EBDummy.api
+	if not api then
+		return nil
+	end
+	local ok, m = pcall(api.botModel)
+	return ok and m or nil
+end
+
+function EBDummy.hit(kind, dmg, delta, point, heavy, launch)
+	local api = EBDummy.get()
+	if not api then
+		return nil
+	end
+	local ok, res = pcall(api.hit, { kind = kind, dmg = dmg, dir = delta, from = U.parts.HumanoidRootPart.CFrame, heavy = heavy == true, launch = launch == true })
+	res = ok and res or nil
+	local bot = EBDummy.model()
+	if bot and typeof(point) == "Vector3" then
+		if res == "blocked" or res == "guardbreak" then
+			EBFire("ParryEvent", "Block", bot, point)
+		elseif res == "parried" then
+			EBFire("ParryEvent", "Hit", bot, EBChar(), point)
+			EBDummy.react("parried")
+			Blade.attackId += 1
+			Blade.swinging = false
+		elseif res == "hurt" or res == "dead" then
+			EBFire("GoreEvent", "Hit", point, delta and delta.Magnitude > 0.001 and delta.Unit or nil, dmg, bot:FindFirstChild("Torso"), bot, Player)
+			if heavy or res == "dead" then
+				EBFire("GoreEvent", "Feedback", dmg, nil)
+			end
+		end
+	end
+	return res
+end
+
+function EBDummy.incoming(kind)
+	EBDummy.swingAt = os.clock()
+	local api = EBDummy.get()
+	if api then
+		pcall(api.incoming, kind)
+	end
+end
+
+function EBDummy.exec(kind, offset)
+	local api = EBDummy.get()
+	if not api then
+		return false
+	end
+	local ok, got = pcall(api.victim, kind, U.parts.HumanoidRootPart.CFrame, offset, 16)
+	return ok and got == true
+end
+
+function EBDummy.execHit(name)
+	local exec = Blade.executing
+	local api = EBDummy.api
+	if exec and exec.dummy and api then
+		pcall(api.react, name)
+	end
+end
+
+function EBDummy.execEnd(exec)
+	local api = EBDummy.api
+	if exec and exec.dummy and api then
+		pcall(api.victimEnd)
+	end
+end
+
+function EBDummy.moves()
+	local api = EBDummy.api
+	if not api then
+		return nil
+	end
+	local ok, m = pcall(api.moves)
+	return ok and m or nil
+end
+
+function EBDummy.react(name)
+	local Moves = EBDummy.moves()
+	if not Moves then
+		return
+	end
+	local pl = Moves.player()
+	if not pl.play(name, { fade = 0 }) then
+		return
+	end
+	EBDummy.player = pl
+	EBDummy.playerName = name
+	EBDummy.weight = 0
+	if not EBDummy.frozen then
+		EBDummy.frozen = true
+		Blade.frozen += 1
+	end
+end
+
+function EBDummy.healthBar()
+	if not EBDummy.bar then
+		local head = U.parts.Head
+		local bill = Instance.new("BillboardGui")
+		bill.Name = "EBHealth"
+		bill.Size = UDim2.fromOffset(90, 8)
+		bill.StudsOffset = Vector3.new(0, 2.2, 0)
+		bill.AlwaysOnTop = true
+		bill.Adornee = head
+		local back = Instance.new("Frame")
+		back.Size = UDim2.fromScale(1, 1)
+		back.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+		back.BorderSizePixel = 0
+		back.Parent = bill
+		local fill = Instance.new("Frame")
+		fill.Name = "Fill"
+		fill.Size = UDim2.fromScale(1, 1)
+		fill.BackgroundColor3 = Color3.fromRGB(120, 200, 255)
+		fill.BorderSizePixel = 0
+		fill.Parent = back
+		for _, f in ipairs({ back, fill }) do
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(1, 0)
+			c.Parent = f
+		end
+		bill.Parent = head
+		EBDummy.bar = { gui = bill, fill = fill }
+	end
+	local k = math.clamp(EBDummy.hp / EBDummy.MAX_HP, 0, 1)
+	EBDummy.bar.fill.Size = UDim2.fromScale(k, 1)
+	EBDummy.bar.gui.Enabled = k < 1
+end
+
+function EBDummy.onPlayerHit(info)
+	info = type(info) == "table" and info or {}
+	local root = U.parts.HumanoidRootPart
+	local bot = EBDummy.model()
+	if U.model:GetAttribute("CWParrying") == true then
+		if bot then
+			EBFire("ParryEvent", "Hit", EBChar(), bot, root.Position + root.CFrame.LookVector * 2)
+		end
+		return "parried"
+	end
+	if os.clock() < EBDummy.safeUntil then
+		return "miss"
+	end
+	local dmg = math.max(1, tonumber(info.dmg) or 8)
+	EBDummy.hp = math.max(0, EBDummy.hp - dmg)
+	EBDummy.healthBar()
+	local from = typeof(info.from) == "CFrame" and info.from or root.CFrame * CFrame.new(0, 0, -4)
+	local rel = root.CFrame:PointToObjectSpace(from.Position)
+	EBFire("GoreEvent", "Hit", root.Position + Vector3.new(0, 0.6, 0), from.LookVector, dmg, U.parts.Torso, EBChar(), bot)
+	stopHitbox()
+	Blade.attackId += 1
+	Blade.swinging = false
+	local name
+	if EBDummy.hp <= 0 then
+		name = "knockdown"
+		EBDummy.chain = "getup"
+		EBDummy.safeUntil = os.clock() + 3
+	elseif info.launch then
+		name = "launched"
+		EBDummy.chain = "getup"
+		EBDummy.safeUntil = os.clock() + 2.6
+	elseif info.heavy then
+		name = "stagger"
+	elseif rel.X > 1.2 then
+		name = "hurtRight"
+	elseif rel.X < -1.2 then
+		name = "hurtLeft"
+	else
+		name = "hurtFront"
+	end
+	EBDummy.react(name)
+	EBDummy.push = from.LookVector * ((info.heavy or info.push) and 10 or 4)
+	EBDummy.pushLeft = (info.heavy or info.push) and 0.3 or 0.15
+	return "hit"
+end
+
+function EBDummy.step(dt)
+	EBDummy.get()
+	local pl = EBDummy.player
+	if pl then
+		local Moves = EBDummy.moves()
+		local pose = pl.step(dt)
+		local len = pl.anim and Moves and Moves.length(pl.anim) or 0.4
+		local w = math.min(1, pl.t / 0.04)
+		if pl.done then
+			w = 0
+		elseif len - pl.t < 0.15 and not EBDummy.chain then
+			w = math.clamp((len - pl.t) / 0.15, 0, 1)
+		end
+		if Moves and w > 0 then
+			for j, spec in pairs(EBDummy.JOINTS) do
+				local parent = U.parts[spec[1]]
+				local motor = parent and parent:FindFirstChild(spec[2])
+				if motor then
+					local want = Moves.transform(j, pose[j])
+					motor.Transform = w >= 1 and want or motor.Transform:Lerp(want, w)
+				end
+			end
+		end
+		if pl.done then
+			if EBDummy.chain then
+				local nextName = EBDummy.chain
+				EBDummy.chain = nil
+				EBDummy.player = nil
+				if nextName == "getup" and EBDummy.hp <= 0 then
+					EBDummy.hp = EBDummy.MAX_HP
+					EBDummy.healthBar()
+				end
+				EBDummy.react(nextName)
+			else
+				EBDummy.player = nil
+				if EBDummy.frozen then
+					EBDummy.frozen = false
+					Blade.frozen = math.max(Blade.frozen - 1, 0)
+				end
+			end
+		end
+	end
+	if EBDummy.push and EBDummy.pushLeft > 0 then
+		local root = U.parts.HumanoidRootPart
+		local d = math.min(dt, EBDummy.pushLeft)
+		EBDummy.pushLeft -= d
+		local p = EBDummy.push
+		root.CFrame = root.CFrame + Vector3.new(p.X, 0, p.Z) * d
+	end
+end
+
+function EBDummy.practiceToggle(on)
+	local api = EBDummy.get() or EBDummy.loadApi()
+	if not api then
+		return false
+	end
+	if on then
+		local cf = U.parts.HumanoidRootPart.CFrame * CFrame.new(0, 0, -10) * CFrame.Angles(0, math.pi, 0)
+		local ok = pcall(api.spawnLocal, cf)
+		EBDummy.practice = ok
+		return ok
+	end
+	pcall(api.remove)
+	EBDummy.practice = false
+	return true
+end
+
+function EBDummy.loadApi()
+	local hub = genv.AtsukoHub
+	if type(hub) == "table" and type(hub.Dummy) == "function" then
+		local ok, api = pcall(hub.Dummy)
+		if ok and type(api) == "table" then
+			EBDummy.api = api
+			EBDummy.bind()
+			return api
+		end
+	end
+	return nil
+end
+
 local function drawRay(from, to, hit)
 	local length = (to - from).Magnitude
 	if length < 0.01 then
@@ -8285,9 +8636,18 @@ local function openHitbox(id)
 						if not hits[model] then
 							hits[model] = true
 							accepted = true
-							hitOverlay("start", result, result.Instance.Color, materialName(result))
-							playSound(soundIn(EBSounds, "Hits"), Blade.handle)
-							goreHit(model, result, delta)
+							if EBDummy.isDummy(model) then
+								local heavy = Blade.flourishAttack == id
+								local res = EBDummy.hit(heavy and "flourish" or "slash", heavy and 16 or 10, delta, result.Position, heavy, false)
+								if res == "hurt" or res == "dead" then
+									hitOverlay("start", result, result.Instance.Color, materialName(result))
+									playSound(soundIn(EBSounds, "Hits"), Blade.handle)
+								end
+							else
+								hitOverlay("start", result, result.Instance.Color, materialName(result))
+								playSound(soundIn(EBSounds, "Hits"), Blade.handle)
+								goreHit(model, result, delta)
+							end
 						end
 					elseif not hitParts[result.Instance] then
 						hitParts[result.Instance] = true
@@ -8446,45 +8806,56 @@ local function gkDash(from, to)
 end
 
 function Effects.GKDash()
+	EBDummy.execHit("GKDash")
 	local from = rootCF()
 	gkDash(from, from * CFrame.new(0, 0, -8))
 end
 function Effects.GKDash2()
+	EBDummy.execHit("GKDash2")
 	local from = rootCF() * CFrame.new(0, 0, -8) * CFrame.Angles(0, math.pi, 0)
 	gkDash(from, from * CFrame.new(0, 0, -8))
 end
 function Effects.GKStab()
+	EBDummy.execHit("GKStab")
 	airHit()
 end
 function Effects.GKStabKick()
+	EBDummy.execHit("GKStabKick")
 	airHit()
 	local general = EBGeneral:FindFirstChild("GeneralSounds")
 	playSound(soundIn(general and general:FindFirstChild("Kick"), "1") or soundIn(general, "Kick"), U.parts.Torso)
 end
 function Effects.GKHit()
+	EBDummy.execHit("GKHit")
 	airHit()
 end
 function Effects.GKLightningHit()
+	EBDummy.execHit("GKLightningHit")
 	airHit()
 end
 function Effects.GKArmCut()
+	EBDummy.execHit("GKArmCut")
 	airHit(CFrame.new(1, 0.5, 0))
 end
 function Effects.GKLeftArmCut()
+	EBDummy.execHit("GKLeftArmCut")
 	airHit(CFrame.new(-1, 0.5, 0))
 end
 function Effects.GKFinalHit()
+	EBDummy.execHit("GKFinalHit")
 	airHit(CFrame.new(0, 1.5, 0))
 	local ground = groundCFrame(airTarget(), 0)
 	EBFire("GKEffectEvent", "explosion", ground * CFrame.Angles(0, math.pi, 0), Settings.GKBlastRadius, Settings.GKBlastPressure, true, U.model)
 	Blade.explosionGore(ground.Position, Settings.GKBlastRadius, 85)
 end
 function Effects.FinishExplosion()
+	EBDummy.execHit("FinishExplosion")
 	local ground = groundCFrame(rootCF(), 4)
 	EBFire("GKEffectEvent", "explosion", ground, Settings.FinishBlastRadius, Settings.FinishBlastPressure, false, U.model)
 	Blade.explosionGore(ground.Position, Settings.FinishBlastRadius, 60)
 end
 function Effects.FinishPullOut()
+	EBDummy.execHit("FinishPullOut")
 	local ground = groundCFrame(rootCF(), 4)
 	EBFire("GKEffectEvent", "pullOut", ground, Settings.FinishPullOutRadius, Settings.FinishPullOutPressure, U.model)
 	Blade.explosionGore(ground.Position, Settings.FinishPullOutRadius, 60)
@@ -8493,12 +8864,14 @@ function Effects.FinishTeleport()
 	EBFire("GKEffectEvent", "teleport", rootCF(), U.model)
 end
 function Effects.FinishDash()
+	EBDummy.execHit("FinishDash")
 	gkDash(U.parts.Torso.CFrame, rootCF() * CFrame.new(0, 0, -2.5))
 end
 function Effects.KillTarget() end
 function Effects.ExecutionEnd(context)
 	if context and context.execution and not context.execution.ended then
 		context.execution.ended = true
+		EBDummy.execEnd(context.execution)
 		Blade.frozen = math.max(Blade.frozen - 1, 0)
 		Blade.executing = nil
 		U.model:SetAttribute("CWBodyRotationDisabled", nil)
@@ -8659,6 +9032,7 @@ function Blade.slash()
 	end, { id = myId }, { HitboxOn = Settings.HitStart, HitboxOff = Settings.HitStart + Settings.HitTime })
 	comboUntil = now + Settings.ComboWindow
 	slashReadyAt = now + Settings.SlashCooldown
+	EBDummy.incoming("slash")
 	task.delay(Settings.SlashCooldown, function()
 		if Blade.attackId == myId then
 			Blade.swinging = false
@@ -8730,6 +9104,7 @@ function Blade.flourish()
 	Blade.attackId += 1
 	local myId = Blade.attackId
 	flourishId = myId
+	Blade.flourishAttack = myId
 	Blade.swinging = true
 	setTrails(false)
 	stopHitbox()
@@ -8772,6 +9147,7 @@ local function beginExecution(kind)
 	local exec = { Kind = kind, Id = Blade.attackId }
 	Blade.executing = exec
 	Blade.frozen += 1
+	exec.dummy = EBDummy.exec(kind, kind == "finish" and 4 or (Settings.GKOffset + 1))
 	if Settings.ExecutionCamera then
 		U.model:SetAttribute("CWExecutionKind", kind)
 		U.model:SetAttribute("CWBodyRotationDisabled", true)
@@ -11743,7 +12119,7 @@ U.add(function()
 	m.ModuleType = "MOVESET"
 	m.Name = TITLE
 	m.InternalName = "ENERGYBLADE"
-	m.Description = "Lolbitter's Energy Blade, all on your side.\n1 - Blade\nM1 - Slash combo\nF - Parry\nX - Flourish\nG - Glory Kill\nT - Finish\nQ - Stomp\nR - Ball Slam\nY - Ball Shot\nB - Thunder Strikes\nV - Zig Zag\nE - Dash\nShift - Run\nC - Crouch\nHold Y, B or V, or tap once to start and tap again to let go. Shift turns running on and off. C while running slides."
+	m.Description = "Lolbitter's Energy Blade, all on your side.\n1 - Blade\nM1 - Slash combo\nF - Parry\nX - Flourish\nG - Glory Kill\nT - Finish\nQ - Stomp\nR - Ball Slam\nY - Ball Shot\nB - Thunder Strikes\nV - Zig Zag\nE - Dash\nShift - Run\nC - Crouch\nHold Y, B or V, or tap once to start and tap again to let go. Shift turns running on and off. C while running slides.\nDummy: run Dummy on your alt, or turn on Practice dummy in the settings. It fights with its fists: it blocks, dodges, slips and punishes your misses."
 	m.Assets = {}
 	m.Config = function(parent)
 		Util_CreateSwitch(parent, "Sounds", Settings.Sounds).Changed:Connect(function(val)
@@ -11784,6 +12160,23 @@ U.add(function()
 			Settings.Lighter = val
 			Blade.applyLighter()
 		end)
+		Util_CreateSwitch(parent, "Dummy fights back", Settings.DummyFight).Changed:Connect(function(val)
+			Settings.DummyFight = val
+			local api = EBDummy.get()
+			if api then
+				pcall(api.setFight, val)
+			end
+		end)
+		Util_CreateSwitch(parent, "Tough dummy", Settings.DummyHard).Changed:Connect(function(val)
+			Settings.DummyHard = val
+			local api = EBDummy.get()
+			if api then
+				pcall(api.setLevel, val and "hard" or "normal")
+			end
+		end)
+		Util_CreateSwitch(parent, "Practice dummy (no alt needed)", EBDummy.practice).Changed:Connect(function(val)
+			EBDummy.practiceToggle(val)
+		end)
 	end
 	m.LoadConfig = function(save)
 		Settings.Sounds = not save.Muted
@@ -11797,13 +12190,15 @@ U.add(function()
 		Settings.ScreenShake = save.NoShake ~= true
 		Settings.Gore = save.NoGore ~= true
 		Settings.ExecutionCamera = save.NoExecCam ~= true
+		Settings.DummyFight = save.DummyCalm ~= true
+		Settings.DummyHard = save.DummyHard == true
 		local lighterKey = Blade.touchOnly and "LighterPhone" or "Lighter"
 		if save[lighterKey] ~= nil then
 			Settings.Lighter = save[lighterKey] == true
 		end
 	end
 	m.SaveConfig = function()
-		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, NoLedgeGrab = not Settings.LedgeGrab, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera }
+		return { Muted = not Settings.Sounds, ShowHitbox = Settings.HitboxVisual, ClientBlade = Settings.ClientBlade, NoLedgeGrab = not Settings.LedgeGrab, BladeCloses = not Settings.StayOpen, FlipBladeHat = Settings.FlipBladeHat, NoCooldown = Settings.NoCooldown, NoShake = not Settings.ScreenShake, [Blade.touchOnly and "LighterPhone" or "Lighter"] = Settings.Lighter, NoGore = not Settings.Gore, NoExecCam = not Settings.ExecutionCamera, DummyCalm = not Settings.DummyFight, DummyHard = Settings.DummyHard }
 	end
 	m.Init = function(figure)
 		Blade.applyLighter()
@@ -11871,6 +12266,7 @@ U.add(function()
 		if EBSkills then
 			EBSkills.update(dt, hum, root)
 		end
+		EBDummy.step(dt)
 		local _, limb, offset = Blade.handleCFrame()
 		bladeHat.Limb = limb
 		bladeHat.Offset = offset
@@ -11882,6 +12278,13 @@ U.add(function()
 		ignoreEffectsForGround(false)
 	end
 	m.Destroy = function(figure)
+		EBDummy.unbind()
+		if EBDummy.bar then
+			pcall(function()
+				EBDummy.bar.gui:Destroy()
+			end)
+			EBDummy.bar = nil
+		end
 		for _, b in ipairs(BINDINGS) do
 			ContextActions:UnbindAction(b[1])
 		end
