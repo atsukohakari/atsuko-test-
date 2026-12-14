@@ -324,7 +324,7 @@ Core.MOVE_CACHE = { ["cache/art"] = true, ["cache/art_thumb"] = true }
 Core.MOVE_SKIP = { ["boot.json"] = true, ["moved.txt"] = true }
 Core.SAVE_NAMES = {
 	["settings.json"] = true, ["boot.json"] = true, ["moved.txt"] = true, ["servers.json"] = true, ["player.json"] = true,
-	["owner.key"] = true, ["check.txt"] = true, ["ai.json"] = true, ["ai_module.lua"] = true, ["editor_draft.lua"] = true,
+	["owner.key"] = true, ["tester.key"] = true, ["check.txt"] = true, ["ai.json"] = true, ["ai_module.lua"] = true, ["editor_draft.lua"] = true,
 	["spotify.json"] = true, ["spotify_free.json"] = true, ["emotes.json"] = true, ["alignment_user.lua"] = true,
 	["alignment_user_broken.lua"] = true, cache = true, data = true, assets = true, videos = true, spotify = true,
 	myscripts = true, music = true, images = true, icons = true, sounds = true, emotes = true, movesets = true,
@@ -678,6 +678,227 @@ end
 function Core.ownerKeyPresent()
 	return Core.ownerKeyHex() ~= nil
 end
+local Sec = (function()
+	local Sec = {}
+	local band, bxor, bnot, rrot, rsh = bit32.band, bit32.bxor, bit32.bnot, bit32.rrotate, bit32.rshift
+	local W32 = 4294967296
+	local K = {
+		0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+		0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+		0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+		0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+		0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+		0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+		0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+		0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+	}
+
+	function Sec.sha256(msg)
+		local len = #msg
+		local pad = (55 - len) % 64
+		local bits = len * 8
+		local tail = {}
+		for i = 7, 0, -1 do
+			tail[#tail + 1] = string.char(math.floor(bits / 2 ^ (8 * i)) % 256)
+		end
+		msg = msg .. "\128" .. string.rep("\0", pad) .. table.concat(tail)
+		local h0, h1, h2, h3, h4, h5, h6, h7 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+		local w = {}
+		for chunk = 1, #msg, 64 do
+			for i = 0, 15 do
+				local a, b, c, d = string.byte(msg, chunk + i * 4, chunk + i * 4 + 3)
+				w[i] = ((a * 256 + b) * 256 + c) * 256 + d
+			end
+			for i = 16, 63 do
+				local x, y = w[i - 15], w[i - 2]
+				local s0 = bxor(rrot(x, 7), rrot(x, 18), rsh(x, 3))
+				local s1 = bxor(rrot(y, 17), rrot(y, 19), rsh(y, 10))
+				w[i] = (w[i - 16] + s0 + w[i - 7] + s1) % W32
+			end
+			local a, b, c, d, e, f, g, h = h0, h1, h2, h3, h4, h5, h6, h7
+			for i = 0, 63 do
+				local S1 = bxor(rrot(e, 6), rrot(e, 11), rrot(e, 25))
+				local ch = bxor(band(e, f), band(bnot(e), g))
+				local t1 = (h + S1 + ch + K[i + 1] + w[i]) % W32
+				local S0 = bxor(rrot(a, 2), rrot(a, 13), rrot(a, 22))
+				local maj = bxor(band(a, b), band(a, c), band(b, c))
+				local t2 = (S0 + maj) % W32
+				h, g, f, e, d, c, b, a = g, f, e, (d + t1) % W32, c, b, a, (t1 + t2) % W32
+			end
+			h0, h1, h2, h3 = (h0 + a) % W32, (h1 + b) % W32, (h2 + c) % W32, (h3 + d) % W32
+			h4, h5, h6, h7 = (h4 + e) % W32, (h5 + f) % W32, (h6 + g) % W32, (h7 + h) % W32
+		end
+		local out = {}
+		for _, v in ipairs({ h0, h1, h2, h3, h4, h5, h6, h7 }) do
+			out[#out + 1] = string.format("%08x", v)
+		end
+		return table.concat(out)
+	end
+
+	local BASE = 16777216
+	function Sec.fromHex(hex, k)
+		hex = string.lower(string.gsub(tostring(hex), "[^%x]", ""))
+		hex = string.rep("0", (6 - #hex % 6) % 6) .. hex
+		local n = #hex // 6
+		local out = {}
+		for i = 1, n do
+			out[i] = tonumber(string.sub(hex, #hex - i * 6 + 1, #hex - (i - 1) * 6), 16)
+		end
+		for i = n + 1, k or n do
+			out[i] = 0
+		end
+		return out
+	end
+	function Sec.toHex(a)
+		local out = {}
+		for i = #a, 1, -1 do
+			out[#out + 1] = string.format("%06x", a[i])
+		end
+		return table.concat(out)
+	end
+	local function less(a, b, k)
+		for i = k, 1, -1 do
+			local x, y = a[i] or 0, b[i] or 0
+			if x ~= y then return x < y end
+		end
+		return false
+	end
+	Sec.less = less
+	function Sec.mont(a, b, M)
+		local n, k, ninv = M.n, M.k, M.ninv
+		local t = {}
+		for i = 1, k + 2 do
+			t[i] = 0
+		end
+		for i = 1, k do
+			local ai = a[i]
+			local c = 0
+			for j = 1, k do
+				local x = t[j] + ai * b[j] + c
+				c = x // BASE
+				t[j] = x - c * BASE
+			end
+			local x = t[k + 1] + c
+			c = x // BASE
+			t[k + 1] = x - c * BASE
+			t[k + 2] = c
+			local m = (t[1] * ninv) % BASE
+			x = t[1] + m * n[1]
+			c = x // BASE
+			for j = 2, k do
+				x = t[j] + m * n[j] + c
+				c = x // BASE
+				t[j - 1] = x - c * BASE
+			end
+			x = t[k + 1] + c
+			c = x // BASE
+			t[k] = x - c * BASE
+			t[k + 1] = t[k + 2] + c
+			t[k + 2] = 0
+		end
+		if t[k + 1] > 0 or not less(t, n, k) then
+			local borrow = 0
+			for j = 1, k do
+				local x = t[j] - n[j] - borrow
+				if x < 0 then
+					t[j] = x + BASE
+					borrow = 1
+				else
+					t[j] = x
+					borrow = 0
+				end
+			end
+		end
+		t[k + 1], t[k + 2] = nil, nil
+		return t
+	end
+	function Sec.powmod(base, expHex, M, slow)
+		local k = M.k
+		local one = { 1 }
+		for i = 2, k do
+			one[i] = 0
+		end
+		local x = Sec.mont(base, M.r2, M)
+		local acc = Sec.mont(one, M.r2, M)
+		local steps = 0
+		expHex = string.gsub(string.lower(expHex), "^0+", "")
+		for i = 1, #expHex do
+			local digit = tonumber(string.sub(expHex, i, i), 16)
+			for bit = 3, 0, -1 do
+				acc = Sec.mont(acc, acc, M)
+				if math.floor(digit / 2 ^ bit) % 2 == 1 then acc = Sec.mont(acc, x, M) end
+				steps += 1
+				if slow and steps % 48 == 0 then task.wait() end
+			end
+		end
+		return Sec.mont(acc, one, M)
+	end
+	function Sec.key(nHex, ninv, r2Hex, k)
+		return { n = Sec.fromHex(nHex, k), k = k, ninv = ninv, r2 = Sec.fromHex(r2Hex, k) }
+	end
+	function Sec.encode(text, M)
+		local hex = "0001" .. string.rep("ff", 128 - 3 - 32) .. "00" .. Sec.sha256(text)
+		return Sec.fromHex(hex, M.k)
+	end
+	function Sec.verify(text, sigHex, M)
+		if type(sigHex) ~= "string" or #sigHex < 64 or #sigHex > 300 or string.find(sigHex, "[^%x]") then return false end
+		local s = Sec.fromHex(sigHex, M.k)
+		if #s > M.k or not less(s, M.n, M.k) then return false end
+		local got = Sec.powmod(s, "10001", M)
+		local want = Sec.encode(text, M)
+		for i = 1, M.k do
+			if got[i] ~= want[i] then return false end
+		end
+		return true
+	end
+	function Sec.sign(text, dHex, M)
+		return Sec.toHex(Sec.powmod(Sec.encode(text, M), dHex, M, true))
+	end
+	return Sec
+end)()
+Core.OWNER_KEY = Sec.key("bea14880a4e1911d0b2a998d2f960c6dd6f901c08bda4ee48e9b6250e3604839cc86a1aed8b4a3ce40c1125a9e609ee32a03f6369f224f861fabab9daa7ce94295bb74dec2d7a1af8b5050abf4bd2e5143d439e6b206dd82db7a7b8aa6f2d9a160c9fd229c77929598200a011219448bfc0374c87943afd780646c3c496e29d3", 10152357, "b873f7a6dd76fa890b989bcfac81a22520e8ff094d6e0167f73a15ffac68ac902fd90e56af910f15883aa471e25ab3e779f1bc54eca32807f93bbf7517182a266265ed18acac549d2e9d649c1990b397f358e82cb98ab696e9159cb202f20e7ae343d3ffcbe5b327bcd5c5961b657672faff8c7651c406fbad0126e36ba290d1", 43)
+Core.TESTER_FILE = LOCAL_DIR .. "/tester.key"
+Core.TESTER_GEN = 1
+Core.OWNER_ONLY = { atadmin = true, atbring = true, admin = true, hina = true }
+function Core.testerText(uid)
+	return "atsuko-tester-key\n" .. Core.TESTER_GEN .. "\n" .. tostring(uid)
+end
+function Core.testerParse(raw)
+	local uid, sig = string.match(tostring(raw or ""), "atsuko%-tester%-key:v1:(%d+):(%x+)")
+	if not uid or #sig < 200 then return nil end
+	return tonumber(uid), sig
+end
+function Core.testerKeyRaw()
+	local raw = FS.read(Core.TESTER_FILE)
+	if (not raw or raw == "") and type(GENV.__AtsukoTesterKey) == "string" then raw = GENV.__AtsukoTesterKey end
+	return raw or ""
+end
+function Core.testerCheck(raw, uidWanted)
+	local uid, sig = Core.testerParse(raw)
+	if not uid then return false, "That isn't a tester key" end
+	local who = tonumber(uidWanted) or LP.UserId
+	if uid ~= 0 and uid ~= who then return false, "That key was made for someone else" end
+	local ok, good = pcall(Sec.verify, Core.testerText(uid), sig, Core.OWNER_KEY)
+	if not (ok and good == true) then return false, "That key isn't signed by Atsuko or it was turned off" end
+	return true, uid
+end
+function Core.testerKeyPresent()
+	if Core.testerHere == nil then Core.testerHere = Core.testerCheck(Core.testerKeyRaw()) == true end
+	return Core.testerHere
+end
+function Core.canUse(feature)
+	if Core.ownerKeyPresent() then return true end
+	if Core.OWNER_ONLY[feature] then return false end
+	return Core.testerKeyPresent()
+end
+function Core.makeTesterKey(uid)
+	uid = math.max(0, math.floor(tonumber(uid) or 0))
+	local hex = Core.ownerKeyHex()
+	if not hex then return nil end
+	local ok, sig = pcall(Sec.sign, Core.testerText(uid), hex, Core.OWNER_KEY)
+	if not ok or type(sig) ~= "string" then return nil end
+	return "atsuko-tester-key:v1:" .. uid .. ":" .. sig
+end
 Core.DESIGN_SHAPES = {
 	original = { mode = "original" },
 	tiles = { mode = "window", rail = 52, iconsOnly = true, winW = 4000, winH = 4000, winGap = 8, winRound = 12, opener = "grid",
@@ -830,7 +1051,7 @@ local FONT_SETS = {
 local S = {}
 
 function Core.designOwner()
-	if Core.ownerHere == nil then Core.ownerHere = Core.ownerKeyPresent() end
+	if Core.ownerHere == nil then Core.ownerHere = Core.canUse("designs") end
 	return Core.ownerHere
 end
 Core.PHONE_SHAPES = {}
@@ -4618,7 +4839,7 @@ function Repo.isScript(path)
 		if c == "_" or c == "." then return false end
 	end
 	local top = string.match(path, "^([^/]+)/")
-	if top and Core.HIDDEN_TOP[string.lower(top)] then return false end
+	if not top or string.lower(top) ~= "scripts" or Core.HIDDEN_TOP[string.lower(top)] then return false end
 	local file = string.lower(string.match(path, "([^/]+)$") or "")
 	if file == "license.txt" or file == "readme.txt" or file == "requirements.txt" or file == "robots.txt" then return false end
 	return true
@@ -4817,7 +5038,7 @@ function Repo.set(list)
 	local mod = Repo.manifestModule()
 	if mod then mod.apply(list, Repo.manifest) end
 	for i = #list, 1, -1 do
-		if list[i].owner and not Core.ownerKeyPresent() then table.remove(list, i) end
+		if (list[i].owner and not Core.ownerKeyPresent()) or (list[i].tester and not Core.canUse("scripts")) then table.remove(list, i) end
 	end
 	Core.sortEntries(list)
 	local parts = table.create(#list)
@@ -5953,6 +6174,7 @@ end
 
 Core.API = {
 	Version = HUB_VERSION,
+	CanUse = function(feature) return Core.canUse(tostring(feature or "")) end,
 	Dummy = function()
 		local mod = Core.loadModule("dummy")
 		return type(mod) == "table" and mod.api() or nil
@@ -16695,6 +16917,31 @@ do
 		end,
 	})
 
+	Cmd.add({
+		id = "testerkey", name = "Make a tester key", icon = "key", cat = "Utility", kind = "action",
+		usage = "testerkey [player]", hidden = not Core.ownerKeyPresent(),
+		desc = "Only Atsuko. Copies a tester key. Name a player and it only works for them, leave it empty and anyone can use it. Testers get everything except atadmin and Hina.",
+		run = function(arg)
+			if not Core.ownerKeyPresent() then return false, "Only Atsuko can make tester keys" end
+			local uid, who = 0, "anyone"
+			arg = Util.trim(tostring(arg or ""))
+			if arg ~= "" then
+				local p = Cmd.findPlayer(arg)
+				if p then
+					uid, who = p.UserId, p.DisplayName
+				elseif tonumber(arg) then
+					uid, who = math.floor(tonumber(arg)), "user " .. arg
+				else
+					return false, "No player called " .. arg
+				end
+			end
+			local key = Core.makeTesterKey(uid)
+			if not key then return false, "Couldn't sign the key" end
+			copyText(key, "Tester key for " .. who)
+			return true, "Tester key for " .. who .. " copied"
+		end,
+	})
+
 	local function lightLock(id, values)
 		local st = {}
 		return function()
@@ -21434,8 +21681,30 @@ do
 	Ctl.info(v, 7, "Roblox user id", LP.UserId, function(x) copyText(x, "User ID") end)
 	Settings.exInfo = Ctl.info(v, 8, "Executor", "-")
 
-	section(v, "Your settings", 9)
-	Ctl.action(v, 10, "Copy my settings", "upload", false, function()
+	if Core.ownerKeyPresent() then
+		Ctl.info(v, 9, "Access", "Owner")
+		Ctl.action(v, 10, "Make a tester key", "key", false, function()
+			local key = Core.makeTesterKey(0)
+			if key then copyText(key, "Tester key for anyone") else notify("Couldn't make a key", "Your owner key didn't sign it", "error") end
+		end)
+	else
+		Ctl.info(v, 9, "Access", Core.testerKeyPresent() and "Tester" or "Everyone")
+		Ctl.input(v, 10, "Tester key", Core.testerKeyPresent() and "you're a tester" or "paste the key Atsuko gave you", function() return "" end, function(x)
+			x = Util.trim(tostring(x or ""))
+			if x == "" then return end
+			local ok, why = Core.testerCheck(x)
+			if not ok then
+				notify("That key didn't work", why, "error")
+				return
+			end
+			FS.write(Core.TESTER_FILE, x)
+			Core.testerHere, Core.ownerHere = true, nil
+			notify("You're a tester", "Reloading so the tester features show up", "ok", 3)
+			Core.reload()
+		end, { raw = true })
+	end
+	section(v, "Your settings", 11)
+	Ctl.action(v, 12, "Copy my settings", "upload", false, function()
 		local copy = {}
 		for k, val in pairs(S) do
 			if k ~= "lastVersion" and not Core.SECRET_SETTINGS[k] then copy[k] = val end
@@ -21444,8 +21713,8 @@ do
 		if s then copyText(s, "Settings") end
 	end)
 	local imp
-	imp = Ctl.input(v, 11, "Paste settings to load them", "paste here, then tap Load", function() return "" end, nil, { raw = true })
-	Ctl.buttons(v, 12, { { "download", "Load", function()
+	imp = Ctl.input(v, 13, "Paste settings to load them", "paste here, then tap Load", function() return "" end, nil, { raw = true })
+	Ctl.buttons(v, 14, { { "download", "Load", function()
 		local data = jsonDecode(Util.trim(imp.box.Text))
 		if type(data) ~= "table" then
 			notify("Couldn't load that", "Paste the text from Copy my settings", "error")
@@ -21466,7 +21735,7 @@ do
 		notify("Settings loaded", n .. " settings applied", "ok")
 	end } })
 
-	Ctl.action(v, 13, "Copy diagnostics", "copy", false, function()
+	Ctl.action(v, 15, "Copy diagnostics", "copy", false, function()
 		local text, why = Core.diagnostics()
 		if text then
 			copyText(text, "Diagnostics")
@@ -21475,8 +21744,8 @@ do
 		end
 	end)
 
-	section(v, "Reset", 14)
-	Ctl.action(v, 15, "Reset all settings", "rotate-ccw", true, function()
+	section(v, "Reset", 16)
+	Ctl.action(v, 17, "Reset all settings", "rotate-ccw", true, function()
 		local keep = { favorites = S.favorites, recent = S.recent, perScript = S.perScript, cmd = S.cmd, lastVersion = S.lastVersion, sbSaved = S.sbSaved, themes = S.themes }
 		for k, d in pairs(DEFAULTS) do
 			S[k] = (type(d) == "table") and {} or d
@@ -21490,11 +21759,11 @@ do
 		Settings.applyAll()
 		notify("Settings reset", "Favorites and command settings were kept", "ok", 2)
 	end, true)
-	Ctl.action(v, 16, "Close the hub", "power", true, function()
+	Ctl.action(v, 18, "Close the hub", "power", true, function()
 		HUB.Destroy()
 	end, true)
-	section(v, "Credits", 17)
-	Core.creditsHost = UI.new("Frame", { Name = "CreditsHost", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 18 }, v)
+	section(v, "Credits", 19)
+	Core.creditsHost = UI.new("Frame", { Name = "CreditsHost", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 20 }, v)
 	UI.list(Core.creditsHost, 6)
 	Ctl.note(Core.creditsHost, 1, "Loading the credits...")
 	Settings.footer = UI.label(v, {
@@ -21504,7 +21773,7 @@ do
 		TextColor3 = T.dim,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 26),
-		LayoutOrder = 20,
+		LayoutOrder = 22,
 	})
 end
 
@@ -24899,185 +25168,6 @@ hubConn(Core.LogService.MessageOut:Connect(function(msg, kind)
 	if name then Log.add("error", name, msg) end
 end))
 
-local Sec = (function()
-	local Sec = {}
-	local band, bxor, bnot, rrot, rsh = bit32.band, bit32.bxor, bit32.bnot, bit32.rrotate, bit32.rshift
-	local W32 = 4294967296
-	local K = {
-		0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-		0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-		0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-		0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-		0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-		0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-		0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-		0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-	}
-
-	function Sec.sha256(msg)
-		local len = #msg
-		local pad = (55 - len) % 64
-		local bits = len * 8
-		local tail = {}
-		for i = 7, 0, -1 do
-			tail[#tail + 1] = string.char(math.floor(bits / 2 ^ (8 * i)) % 256)
-		end
-		msg = msg .. "\128" .. string.rep("\0", pad) .. table.concat(tail)
-		local h0, h1, h2, h3, h4, h5, h6, h7 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-		local w = {}
-		for chunk = 1, #msg, 64 do
-			for i = 0, 15 do
-				local a, b, c, d = string.byte(msg, chunk + i * 4, chunk + i * 4 + 3)
-				w[i] = ((a * 256 + b) * 256 + c) * 256 + d
-			end
-			for i = 16, 63 do
-				local x, y = w[i - 15], w[i - 2]
-				local s0 = bxor(rrot(x, 7), rrot(x, 18), rsh(x, 3))
-				local s1 = bxor(rrot(y, 17), rrot(y, 19), rsh(y, 10))
-				w[i] = (w[i - 16] + s0 + w[i - 7] + s1) % W32
-			end
-			local a, b, c, d, e, f, g, h = h0, h1, h2, h3, h4, h5, h6, h7
-			for i = 0, 63 do
-				local S1 = bxor(rrot(e, 6), rrot(e, 11), rrot(e, 25))
-				local ch = bxor(band(e, f), band(bnot(e), g))
-				local t1 = (h + S1 + ch + K[i + 1] + w[i]) % W32
-				local S0 = bxor(rrot(a, 2), rrot(a, 13), rrot(a, 22))
-				local maj = bxor(band(a, b), band(a, c), band(b, c))
-				local t2 = (S0 + maj) % W32
-				h, g, f, e, d, c, b, a = g, f, e, (d + t1) % W32, c, b, a, (t1 + t2) % W32
-			end
-			h0, h1, h2, h3 = (h0 + a) % W32, (h1 + b) % W32, (h2 + c) % W32, (h3 + d) % W32
-			h4, h5, h6, h7 = (h4 + e) % W32, (h5 + f) % W32, (h6 + g) % W32, (h7 + h) % W32
-		end
-		local out = {}
-		for _, v in ipairs({ h0, h1, h2, h3, h4, h5, h6, h7 }) do
-			out[#out + 1] = string.format("%08x", v)
-		end
-		return table.concat(out)
-	end
-
-	local BASE = 16777216
-	function Sec.fromHex(hex, k)
-		hex = string.lower(string.gsub(tostring(hex), "[^%x]", ""))
-		hex = string.rep("0", (6 - #hex % 6) % 6) .. hex
-		local n = #hex // 6
-		local out = {}
-		for i = 1, n do
-			out[i] = tonumber(string.sub(hex, #hex - i * 6 + 1, #hex - (i - 1) * 6), 16)
-		end
-		for i = n + 1, k or n do
-			out[i] = 0
-		end
-		return out
-	end
-	function Sec.toHex(a)
-		local out = {}
-		for i = #a, 1, -1 do
-			out[#out + 1] = string.format("%06x", a[i])
-		end
-		return table.concat(out)
-	end
-	local function less(a, b, k)
-		for i = k, 1, -1 do
-			local x, y = a[i] or 0, b[i] or 0
-			if x ~= y then return x < y end
-		end
-		return false
-	end
-	Sec.less = less
-	function Sec.mont(a, b, M)
-		local n, k, ninv = M.n, M.k, M.ninv
-		local t = {}
-		for i = 1, k + 2 do
-			t[i] = 0
-		end
-		for i = 1, k do
-			local ai = a[i]
-			local c = 0
-			for j = 1, k do
-				local x = t[j] + ai * b[j] + c
-				c = x // BASE
-				t[j] = x - c * BASE
-			end
-			local x = t[k + 1] + c
-			c = x // BASE
-			t[k + 1] = x - c * BASE
-			t[k + 2] = c
-			local m = (t[1] * ninv) % BASE
-			x = t[1] + m * n[1]
-			c = x // BASE
-			for j = 2, k do
-				x = t[j] + m * n[j] + c
-				c = x // BASE
-				t[j - 1] = x - c * BASE
-			end
-			x = t[k + 1] + c
-			c = x // BASE
-			t[k] = x - c * BASE
-			t[k + 1] = t[k + 2] + c
-			t[k + 2] = 0
-		end
-		if t[k + 1] > 0 or not less(t, n, k) then
-			local borrow = 0
-			for j = 1, k do
-				local x = t[j] - n[j] - borrow
-				if x < 0 then
-					t[j] = x + BASE
-					borrow = 1
-				else
-					t[j] = x
-					borrow = 0
-				end
-			end
-		end
-		t[k + 1], t[k + 2] = nil, nil
-		return t
-	end
-	function Sec.powmod(base, expHex, M, slow)
-		local k = M.k
-		local one = { 1 }
-		for i = 2, k do
-			one[i] = 0
-		end
-		local x = Sec.mont(base, M.r2, M)
-		local acc = Sec.mont(one, M.r2, M)
-		local steps = 0
-		expHex = string.gsub(string.lower(expHex), "^0+", "")
-		for i = 1, #expHex do
-			local digit = tonumber(string.sub(expHex, i, i), 16)
-			for bit = 3, 0, -1 do
-				acc = Sec.mont(acc, acc, M)
-				if math.floor(digit / 2 ^ bit) % 2 == 1 then acc = Sec.mont(acc, x, M) end
-				steps += 1
-				if slow and steps % 48 == 0 then task.wait() end
-			end
-		end
-		return Sec.mont(acc, one, M)
-	end
-	function Sec.key(nHex, ninv, r2Hex, k)
-		return { n = Sec.fromHex(nHex, k), k = k, ninv = ninv, r2 = Sec.fromHex(r2Hex, k) }
-	end
-	function Sec.encode(text, M)
-		local hex = "0001" .. string.rep("ff", 128 - 3 - 32) .. "00" .. Sec.sha256(text)
-		return Sec.fromHex(hex, M.k)
-	end
-	function Sec.verify(text, sigHex, M)
-		if type(sigHex) ~= "string" or #sigHex < 64 or #sigHex > 300 or string.find(sigHex, "[^%x]") then return false end
-		local s = Sec.fromHex(sigHex, M.k)
-		if #s > M.k or not less(s, M.n, M.k) then return false end
-		local got = Sec.powmod(s, "10001", M)
-		local want = Sec.encode(text, M)
-		for i = 1, M.k do
-			if got[i] ~= want[i] then return false end
-		end
-		return true
-	end
-	function Sec.sign(text, dHex, M)
-		return Sec.toHex(Sec.powmod(Sec.encode(text, M), dHex, M, true))
-	end
-	return Sec
-end)()
-Core.OWNER_KEY = Sec.key("bea14880a4e1911d0b2a998d2f960c6dd6f901c08bda4ee48e9b6250e3604839cc86a1aed8b4a3ce40c1125a9e609ee32a03f6369f224f861fabab9daa7ce94295bb74dec2d7a1af8b5050abf4bd2e5143d439e6b206dd82db7a7b8aa6f2d9a160c9fd229c77929598200a011219448bfc0374c87943afd780646c3c496e29d3", 10152357, "b873f7a6dd76fa890b989bcfac81a22520e8ff094d6e0167f73a15ffac68ac902fd90e56af910f15883aa471e25ab3e779f1bc54eca32807f93bbf7517182a266265ed18acac549d2e9d649c1990b397f358e82cb98ab696e9159cb202f20e7ae343d3ffcbe5b327bcd5c5961b657672faff8c7651c406fbad0126e36ba290d1", 43)
 local Chat = {
 	msgs = { s = {}, g = {} },
 	seen = {},
@@ -27009,6 +27099,6 @@ if not Core.Boot.safe then
 		local mod = Core.loadModule("relay")
 		if type(mod) == "table" then Core.Relay = mod end
 		Bus.fire("relay")
-		if Core.ownerKeyPresent() then Core.API.Dummy() end
+		if Core.canUse("dummy") then Core.API.Dummy() end
 	end)
 end

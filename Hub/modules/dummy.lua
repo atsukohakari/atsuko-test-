@@ -491,7 +491,7 @@ function Bot:play(name, opts)
 	end
 	self.acting = true
 	if self.send then
-		self.send({ t = "a", n = name, m = opts.mirror and 1 or 0, sp = opts.speed or 1, f = opts.fade })
+		self.send({ t = "a", n = name, m = opts.mirror and 1 or 0, sp = opts.speed or 1, f = opts.fade, at = opts.at })
 	end
 	return true
 end
@@ -1034,6 +1034,17 @@ function Bot:hit(info)
 	if self.state == "dead" or self.state == "victim" or self.state == "spawn" then
 		return "ignored"
 	end
+	if self.state == "dragged" or self.state == "flying" then
+		self.hp -= math.max(1, math.floor(info.dmg or 8))
+		self:healthBar()
+		if self.hp <= 0 then
+			self.drag = nil
+			self.flight = nil
+			self:die(info)
+			return "dead"
+		end
+		return "hurt"
+	end
 	local from = info.from
 	local fromPos = typeof(from) == "CFrame" and from.Position or (typeof(from) == "Vector3" and from or nil)
 	local ang = 0
@@ -1129,10 +1140,124 @@ function Bot:respawn()
 	self:setState("spawn")
 end
 
+function Bot:canGrab()
+	local st = self.state
+	return self.alive and st ~= "dead" and st ~= "victim" and st ~= "spawn" and st ~= "dragged" and st ~= "flying" and st ~= "falling"
+end
+
+function Bot:grab(anchor)
+	if type(anchor) ~= "function" or not self:canGrab() then
+		return false
+	end
+	local D = Moves.DRAG
+	local lying = self.state == "down"
+	self.combo = nil
+	self.flight = nil
+	self.drag = { anchor = anchor, at = now(), len0 = nil, nextStruggle = now() + D.struggleEvery * rng(0.8, 1.2), breakAt = now() + D.breakAfter * rng(0.85, 1.15) }
+	self:play("grabbed", { fade = lying and 0.2 or 0.03, at = lying and 0.3 or nil })
+	self:setState("dragged")
+	return true
+end
+
+function Bot:release(kind, fromCF)
+	if self.state ~= "dragged" then
+		return false
+	end
+	self.drag = nil
+	if kind == "throw" then
+		local D = Moves.DRAG
+		local here = self.cf.Position
+		local origin = typeof(fromCF) == "CFrame" and fromCF.Position or here
+		local dir = Vector3.new(here.X - origin.X, 0, here.Z - origin.Z)
+		if dir.Magnitude < 0.1 then
+			dir = typeof(fromCF) == "CFrame" and fromCF.LookVector or self.cf.LookVector
+			dir = Vector3.new(dir.X, 0, dir.Z)
+		end
+		dir = dir.Magnitude > 1e-3 and dir.Unit or Vector3.new(0, 0, -1)
+		local land = origin + dir * D.throw
+		local gy = self:groundAt(land)
+		local look = self.cf.LookVector
+		self.flight = {
+			from = here,
+			to = Vector3.new(land.X, gy and (gy + Mod.HIP) or here.Y, land.Z),
+			t = 0,
+			dur = D.flight,
+			h = D.arc,
+			yaw0 = math.atan2(-look.X, -look.Z),
+		}
+		self:play("thrown", { fade = 0.03 })
+		self:setState("flying")
+	else
+		self:play("dropped", { fade = 0.04 })
+		self:setState("falling")
+	end
+	return true
+end
+
+function Bot:breakFree()
+	self.drag = nil
+	self:play("breakFree", { fade = 0.04 })
+	self:setState("escape")
+	local b = L.binding
+	if b and type(b.onDragBreak) == "function" then
+		pcall(b.onDragBreak)
+	end
+end
+
+function Bot:dragStep(dt, t)
+	local d = self.drag
+	local D = Moves.DRAG
+	local ok, a = pcall(d.anchor)
+	if not ok or typeof(a) ~= "Vector3" then
+		self:release("drop")
+		return
+	end
+	local name = self.player.name
+	local grabbing = name == "grabbed"
+	local here = self.cf.Position
+	if not d.len0 then
+		d.len0 = Vector3.new(here.X - a.X, 0, here.Z - a.Z).Magnitude
+	end
+	local len = D.length
+	local rate = D.turn
+	if grabbing then
+		local k = math.min(1, (t - d.at) / D.yank)
+		k = k * k * (3 - 2 * k)
+		len = d.len0 + (D.length - d.len0) * k
+		rate = self.player.t < D.flip and 0 or D.grabTurn
+	end
+	self.cf = Moves.dragPlace(self.cf, a, dt, rate, len)
+	if self.player.done and (grabbing or name == "dragStruggle") then
+		self:play("dragged", { fade = 0.12 })
+		return
+	end
+	if L.fight and name == "dragged" then
+		if t >= d.breakAt then
+			self:breakFree()
+		elseif t >= d.nextStruggle then
+			d.nextStruggle = t + D.struggleEvery * rng(0.8, 1.3)
+			self:play("dragStruggle", { fade = 0.06 })
+		end
+	end
+end
+
+function Bot:flightStep(dt)
+	local f = self.flight
+	f.t = math.min(f.dur, f.t + dt)
+	local k = f.t / f.dur
+	local p = f.from:Lerp(f.to, k) + Vector3.new(0, 4 * f.h * k * (1 - k), 0)
+	self.cf = CFrame.new(p) * CFrame.Angles(0, f.yaw0 + k * math.pi * 2, 0)
+	if f.t >= f.dur then
+		self.flight = nil
+	end
+end
+
 function Bot:victim(kind, attackerCF, offset)
 	if not self.alive or self.state == "dead" then
 		return false
 	end
+	self.drag = nil
+	self.flight = nil
 	self.combo = nil
 	self.victimOf = { kind = kind, offset = offset or 6 }
 	if typeof(attackerCF) == "CFrame" then
@@ -1322,6 +1447,16 @@ function Bot:update(dt)
 			if self.until_ and t >= self.until_ then
 				self:respawn()
 			end
+		elseif st == "dragged" then
+			if self.drag then
+				self:dragStep(dt, t)
+			else
+				self:setState("free")
+			end
+		elseif st == "flying" then
+			if self.flight then
+				self:flightStep(dt)
+			end
 		elseif st == "victim" then
 			local b = L.binding
 			if b and type(b.target) == "function" and self.victimOf then
@@ -1350,10 +1485,11 @@ function Bot:update(dt)
 		self.fadeT += dt
 		pose = Moves.lerp(self.fadeFrom, pose, Moves.ease("inout", self.fadeT / Mod.LOCO_FADE))
 	end
-	if st ~= "victim" and (moved[1] ~= 0 or moved[3] ~= 0 or moved[4] ~= 0) then
+	local held = self.state == "dragged" or self.state == "flying"
+	if st ~= "victim" and not held and (moved[1] ~= 0 or moved[3] ~= 0 or moved[4] ~= 0) then
 		self.cf = self.cf * CFrame.new(moved[3], 0, -moved[1]) * CFrame.Angles(0, math.rad(moved[4]), 0)
 	end
-	if st ~= "victim" and tcf then
+	if st ~= "victim" and not held and tcf then
 		local here = self.cf.Position
 		local away = Vector3.new(here.X - tcf.Position.X, 0, here.Z - tcf.Position.Z)
 		local gap = away.Magnitude
@@ -1374,9 +1510,9 @@ function Bot:update(dt)
 				self:setState("free")
 				self.nextThink = t + self:level().think * rng(0.4, 0.9)
 			end
-		elseif self.state == "hurt" or self.state == "act" or self.state == "spawn" or self.state == "evade" then
+		elseif self.state == "hurt" or self.state == "act" or self.state == "spawn" or self.state == "evade" or self.state == "escape" then
 			self:setState("free")
-		elseif self.state == "falling" then
+		elseif self.state == "falling" or (self.state == "flying" and not self.flight) then
 			self:play("down", { fade = 0.06 })
 			self:setState("down", t + Mod.DOWN)
 		end
@@ -1387,10 +1523,10 @@ function Bot:update(dt)
 			end
 		end
 	end
-	if self.state ~= "victim" then
+	if self.state ~= "victim" and self.state ~= "flying" then
 		self:settle(dt, moved[2] or 0)
 	end
-	local lookable = self.state ~= "down" and self.state ~= "dead" and self.state ~= "victim" and self.state ~= "falling"
+	local lookable = self.state ~= "down" and self.state ~= "dead" and self.state ~= "victim" and self.state ~= "falling" and not held
 	if lookable and tcf then
 		local rel = self.cf:PointToObjectSpace(tcf.Position + Vector3.new(0, 1.5, 0))
 		local yaw = math.deg(math.atan2(rel.X, -rel.Z))
@@ -1562,18 +1698,37 @@ local function sendTo(u)
 	end
 end
 
-function Mod.pairWith(u, msg)
-	if not (ctx and ctx.Core and type(ctx.Core.ownerSignText) == "function") then
-		return false
+function Mod.proof(u, ts)
+	local Core = ctx and ctx.Core
+	if not Core then
+		return nil
 	end
+	if Core.ownerKeyPresent and Core.ownerKeyPresent() and type(Core.ownerSignText) == "function" then
+		local ok, sig = pcall(Core.ownerSignText, Mod.pairText(u, lp().UserId, ts))
+		if ok and type(sig) == "string" then
+			return { s = sig }
+		end
+		return nil
+	end
+	if Core.testerKeyPresent and Core.testerKeyPresent() and type(Core.testerKeyRaw) == "function" then
+		local raw = Core.testerKeyRaw()
+		local key = string.match(tostring(raw), "atsuko%-tester%-key:v1:%d+:%x+")
+		if key then
+			return { tk = key }
+		end
+	end
+	return nil
+end
+
+function Mod.pairWith(u, msg)
 	local ts = os.time()
-	local ok, sig = pcall(ctx.Core.ownerSignText, Mod.pairText(u, lp().UserId, ts))
-	if not ok or type(sig) ~= "string" then
+	local proof = Mod.proof(u, ts)
+	if not proof then
 		return false
 	end
 	L.alt = u
-	L.pairTs, L.pairSig = ts, sig
-	Mod.send({ t = "pair", to = u, ts = ts, s = sig })
+	L.pairTs, L.pairProof = ts, proof
+	Mod.send({ t = "pair", to = u, ts = ts, s = proof.s, tk = proof.tk })
 	local cf = cfIn(msg and msg.c)
 	local p = playerOf(u)
 	Mod.spawn({ cf = cf, look = msg and msg.look, name = (p and p.DisplayName) or (msg and msg.n) or "Dummy", send = sendTo(u), char = p and p.Character or nil })
@@ -1590,7 +1745,7 @@ local function hostMessage(m, u)
 			return
 		end
 		if L.alt == u and L.bot then
-			Mod.send({ t = "pair", to = u, ts = L.pairTs, s = L.pairSig })
+			Mod.send({ t = "pair", to = u, ts = L.pairTs, s = L.pairProof.s, tk = L.pairProof.tk })
 			return
 		end
 		Mod.pairWith(u, m)
@@ -1611,15 +1766,29 @@ local function dummyMessage(m, u)
 		if math.abs(os.time() - ts) > Mod.FRESH then
 			return
 		end
-		local verify = ctx and ctx.Core and ctx.Core.ownerVerifyText
-		if type(verify) ~= "function" then
-			return
+		local Core = ctx and ctx.Core
+		local owner = false
+		if type(m.s) == "string" and Core and type(Core.ownerVerifyText) == "function" then
+			local ok, good = pcall(Core.ownerVerifyText, Mod.pairText(me, u, ts), m.s)
+			owner = ok and good == true
 		end
-		local ok, good = pcall(verify, Mod.pairText(me, u, ts), m.s)
-		if not ok or good ~= true then
-			return
+		if not owner then
+			if L.host and L.host ~= u then
+				return
+			end
+			if type(m.tk) ~= "string" or not (Core and type(Core.testerCheck) == "function") then
+				return
+			end
+			local ok, good = pcall(Core.testerCheck, m.tk, u)
+			if not ok or good ~= true then
+				return
+			end
+		end
+		if L.host and L.host ~= u then
+			Mod.send({ t = "bye", to = L.host })
 		end
 		L.host = u
+		L.hostOwner = owner
 		Mod.send({ t = "ok", to = u })
 		if L.mirror then
 			L.mirror.paired = true
@@ -1643,7 +1812,7 @@ local function dummyMessage(m, u)
 			end
 		else
 			mi.player.last = mi.lastPose
-			if mi.player.play(m.n, { mirror = m.m == 1, speed = tonumber(m.sp) or 1, fade = tonumber(m.f) }) then
+			if mi.player.play(m.n, { mirror = m.m == 1, speed = tonumber(m.sp) or 1, fade = tonumber(m.f), at = tonumber(m.at) }) then
 				mi.loco = false
 			end
 		end
@@ -1803,10 +1972,21 @@ function Mod.dummyStop()
 	end
 	L.host = nil
 	L.mirror = nil
-	L.role = (ctx and ctx.Core and ctx.Core.ownerKeyPresent and ctx.Core.ownerKeyPresent()) and "host" or nil
+	L.role = Mod.canHost() and "host" or nil
 	if not L.role then
 		Mod.disconnect()
 	end
+end
+
+function Mod.canHost()
+	local Core = ctx and ctx.Core
+	if not Core then
+		return false
+	end
+	if type(Core.canUse) == "function" then
+		return Core.canUse("dummy") == true
+	end
+	return Core.ownerKeyPresent ~= nil and Core.ownerKeyPresent() == true
 end
 
 function Mod.bind(handlers)
@@ -1884,6 +2064,21 @@ function Mod.react(name)
 	return L.bot ~= nil and L.bot:react(name)
 end
 
+function Mod.grab(anchor)
+	local b = L.bot
+	return b ~= nil and b:grab(anchor) == true
+end
+
+function Mod.release(kind, fromCF)
+	local b = L.bot
+	return b ~= nil and b:release(kind, fromCF) == true
+end
+
+function Mod.botState()
+	local b = L.bot
+	return b and b.alive and b.state or nil
+end
+
 function Mod.victimEnd()
 	return L.bot ~= nil and L.bot:victimEnd()
 end
@@ -1927,6 +2122,9 @@ function Mod.api()
 		victim = Mod.victim,
 		react = Mod.react,
 		victimEnd = Mod.victimEnd,
+		grab = Mod.grab,
+		release = Mod.release,
+		botState = Mod.botState,
 		hasBot = function()
 			return L.bot ~= nil
 		end,
@@ -1946,7 +2144,7 @@ function Mod.init(c)
 	if type(Moves) ~= "table" then
 		error("couldn't load the dummy moves")
 	end
-	if ctx.Core and ctx.Core.ownerKeyPresent and ctx.Core.ownerKeyPresent() then
+	if Mod.canHost() then
 		L.role = "host"
 		Mod.connect()
 	end

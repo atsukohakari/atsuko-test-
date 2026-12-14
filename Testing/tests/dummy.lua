@@ -225,6 +225,56 @@ T.eq(Dummy2.status().host, 11, "a fake pairing is ignored")
 strangerWs:Send(jsonencode({ k = "dm", t = "a", to = 22, n = "death" }))
 T.ok(mi.player.name ~= "death", "and the stranger can't make it move")
 
+T.section("dummy: a tester can host a dummy too, but never steals the owner's")
+local TKEY = "atsuko-tester-key:v1:44:" .. string.rep("ab", 129)
+local function testerCore(isTester)
+	local c = core(false)
+	c.canUse = function(feature)
+		return isTester and feature ~= "atadmin" and feature ~= "hina"
+	end
+	c.testerKeyPresent = function()
+		return isTester
+	end
+	c.testerKeyRaw = function()
+		return isTester and TKEY or ""
+	end
+	c.testerCheck = function(raw, u)
+		return raw == TKEY and tonumber(u) == 44
+	end
+	return c
+end
+altCtx.Core.testerCheck = function(raw, u)
+	return raw == TKEY and tonumber(u) == 33
+end
+strangerWs:Send(jsonencode({ k = "dm", t = "pair", to = 22, ts = os.time(), tk = TKEY }))
+T.eq(Dummy2.status().host, 11, "even a good tester key can't take an alt that's already the owner's")
+altCtx.Core.testerCheck = nil
+local TesterHost = fresh("Hub/modules/dummy.lua")
+local TesterAlt = fresh("Hub/modules/dummy.lua")
+TesterHost.init({ Core = testerCore(true), LP = { UserId = 44, DisplayName = "Tester", Name = "Tester" }, X = { wsConnect = function()
+	return fakeWs(44)
+end }, jsonEncode = jsonencode, jsonDecode = hostCtx.jsonDecode, notify = function() end })
+env.run(0.2)
+T.eq(TesterHost.status().role, "host", "a tester's hub listens for a dummy")
+TesterAlt.init({ Core = testerCore(false), LP = { UserId = 55, DisplayName = "TesterAlt", Name = "TesterAlt" }, X = { wsConnect = function()
+	return fakeWs(55)
+end }, jsonEncode = jsonencode, jsonDecode = hostCtx.jsonDecode })
+TesterAlt.dummyStart({ cf = CFrame.new(-30, 3, 0), look = { hats = {} } })
+env.run(0.4)
+local tpair = nil
+for _, d in ipairs(room.log) do
+	if d.t == "pair" and d.u == 44 and d.to == 55 then
+		tpair = d
+	end
+end
+T.ok(tpair ~= nil and tpair.tk == TKEY and tpair.s == nil, "the tester pairs with their tester key, not an owner signature")
+T.eq(TesterAlt.status().host, 44, "the alt checks the tester key and pairs")
+T.eq(TesterHost.status().alt, 55)
+T.eq(Dummy.status().alt, 22, "the owner keeps their own alt")
+TesterAlt.destroy()
+TesterHost.destroy()
+env.run(0.1)
+
 T.section("dummy: hits on your screen are instant, the alt copies them")
 room.log = {}
 local result = Dummy.hit({ kind = "slash", dmg = 10, from = bot.cf * CFrame.new(-3, 0, -3) })
@@ -505,6 +555,129 @@ T.eq(jumps, 0, "and glides there without teleporting")
 T.eq(mi.loco, true, "walking plays the walk cycle on the alt too")
 Dummy.unbind(binding)
 T.eq(Dummy.status().fight, false, "leaving the Energy Blade stops the fight")
+
+T.section("dummy: you can grab it and drag it around")
+local DR = Dummy.moves().DRAG
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+local function waitFree(limit)
+	for _ = 1, limit or 60 do
+		if bot.state == "free" then
+			return true
+		end
+		env.run(0.2)
+	end
+	return bot.state == "free"
+end
+Dummy.setFight(false)
+T.ok(waitFree(), "it's ready")
+bot.hp = 100
+room.log = {}
+local hand = bot.cf.Position + Vector3.new(0, -0.8, -2.5)
+local anchor = function()
+	return hand
+end
+T.eq(Dummy.api().grab(anchor), true, "your hand grabs its collar")
+T.eq(Dummy.api().botState(), "dragged")
+T.eq(Dummy.api().grab(anchor), false, "it can't be grabbed twice")
+env.run(0.9)
+local gap = (flat(bot.cf.Position) - flat(hand)).Magnitude
+T.ok(math.abs(gap - DR.length) < 0.25, "it hangs off your hand: " .. gap)
+local maxJump, last = 0, bot.cf.Position
+for _ = 1, 45 do
+	hand = hand + Vector3.new(0.32, 0, 0)
+	env.frame(1 / 30)
+	local p = bot.cf.Position
+	maxJump = math.max(maxJump, (p - last).Magnitude)
+	last = p
+end
+T.ok(bot.cf.Position.X < hand.X - 1, "it trails behind your hand")
+T.ok(maxJump < 0.5, "and slides along smoothly: " .. maxJump)
+local away = (flat(bot.cf.Position) - flat(hand)).Unit
+T.ok(bot.cf.LookVector:Dot(away) > 0.8, "feet first, head toward you")
+for _ = 1, 30 do
+	hand = hand + Vector3.new(0.16, 0, 0.2)
+	env.frame(1 / 30)
+end
+away = (flat(bot.cf.Position) - flat(hand)).Unit
+T.ok(bot.cf.LookVector:Dot(away) > 0.8, "it swings around behind you when you turn")
+local sawGrab, sawDragged = false, false
+for _, d in ipairs(room.log) do
+	if d.t == "a" and d.n == "grabbed" then
+		sawGrab = true
+	elseif d.t == "a" and d.n == "dragged" then
+		sawDragged = true
+	end
+end
+T.ok(sawGrab and sawDragged, "the alt gets yanked and dragged too")
+local hpWas = bot.hp
+T.eq(Dummy.hit({ kind = "slash", dmg = 5, from = CFrame.new(hand) }), "hurt", "you can still hit it")
+T.eq(bot.hp, hpWas - 5)
+T.eq(bot.state, "dragged", "and it stays in your hand")
+
+T.section("dummy: you can throw it")
+local thrower = CFrame.new(hand - Vector3.new(1.7, 0, 0))
+local startY = bot.cf.Position.Y
+T.eq(Dummy.api().release("throw", thrower), true)
+T.eq(bot.state, "flying")
+local peak = startY
+for _ = 1, 15 do
+	env.frame(1 / 30)
+	peak = math.max(peak, bot.cf.Position.Y)
+end
+T.ok(peak > startY + 2, "it flies through the air: " .. (peak - startY))
+env.run(0.6)
+local far = (flat(bot.cf.Position) - flat(thrower.Position)).Magnitude
+T.ok(far > DR.throw - 1.5, "and lands far away: " .. far)
+T.ok(math.abs(bot.cf.Position.Y - 3) < 0.3, "on the ground")
+T.eq(bot.state, "down", "flat on its back")
+T.ok(waitFree(), "then it gets back up")
+
+T.section("dummy: you can drop it, even when it's down")
+hand = bot.cf.Position + Vector3.new(0, -0.8, -2.5)
+T.eq(Dummy.api().grab(anchor), true)
+env.run(0.8)
+T.eq(Dummy.api().release("drop"), true)
+T.eq(bot.state, "falling")
+env.run(0.7)
+T.eq(bot.state, "down", "it drops to the floor")
+T.eq(Dummy.api().grab(anchor), true, "you can pick it up off the floor")
+T.eq(bot.player.name, "grabbed")
+T.ok(bot.player.t >= 0.29, "starting from lying down, not standing up")
+env.run(0.8)
+T.eq(Dummy.api().release("drop"), true)
+T.ok(waitFree(), "it gets up again")
+
+T.section("dummy: it struggles and breaks free when it fights back")
+local broke = 0
+binding.onDragBreak = function()
+	broke += 1
+end
+Dummy.bind(binding)
+room.log = {}
+hand = bot.cf.Position + Vector3.new(0, -0.8, -2.5)
+T.eq(Dummy.api().grab(anchor), true)
+local struggled = false
+for _ = 1, 50 do
+	env.run(0.2)
+	if bot.player.name == "dragStruggle" then
+		struggled = true
+	end
+	if broke > 0 then
+		break
+	end
+end
+T.ok(struggled, "it kicks and pulls at your arm")
+T.eq(broke, 1, "and gets loose after a while")
+T.eq(bot.state, "escape")
+T.eq(bot.player.name, "breakFree")
+local escapeFrom = flat(bot.cf.Position)
+env.run(1.2)
+T.ok((flat(bot.cf.Position) - flat(hand)).Magnitude > (escapeFrom - flat(hand)).Magnitude, "rolling away from you")
+T.eq(bot.state, "free", "back on its feet")
+binding.onDragBreak = nil
+Dummy.unbind(binding)
 
 T.section("dummy: levels")
 T.eq(Dummy.setLevel("easy"), "easy")

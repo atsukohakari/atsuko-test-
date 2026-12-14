@@ -62,6 +62,7 @@ function Mod.item(raw)
 		reanim = strings(raw.reanim, 8, 24),
 		needsfd = raw.needsfd == true or nil,
 		owner = raw.owner == true or nil,
+		tester = raw.tester == true or nil,
 		credit = strings(raw.credit, 8, 60),
 		desc = clean(raw.desc, 400),
 	}
@@ -113,6 +114,7 @@ function Mod.apply(entries, scripts)
 			entry.reanim = item.reanim
 			entry.needsfd = item.needsfd
 			entry.owner = item.owner
+			entry.tester = item.tester
 			entry.credit = item.credit
 			changed += 1
 		end

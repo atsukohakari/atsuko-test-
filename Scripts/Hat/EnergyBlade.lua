@@ -8267,6 +8267,9 @@ function EBDummy.bind()
 		onPlayerHit = function(info)
 			return EBDummy.onPlayerHit(info)
 		end,
+		onDragBreak = function()
+			EBDummy.onDragBreak()
+		end,
 		state = function()
 			local since = os.clock() - (EBDummy.swingAt or -10)
 			return {
@@ -8286,6 +8289,8 @@ function EBDummy.bind()
 end
 
 function EBDummy.unbind()
+	EBDummy.dragRelease("drop")
+	EBDummy.setButton(false)
 	local api = EBDummy.api
 	if api and EBDummy.bound then
 		pcall(api.unbind, EBDummy.bound)
@@ -8435,6 +8440,9 @@ end
 
 function EBDummy.onPlayerHit(info)
 	info = type(info) == "table" and info or {}
+	if EBDummy.drag then
+		EBDummy.dragRelease("drop")
+	end
 	local root = U.parts.HumanoidRootPart
 	local bot = EBDummy.model()
 	if U.model:GetAttribute("CWParrying") == true then
@@ -8479,14 +8487,306 @@ function EBDummy.onPlayerHit(info)
 	return "hit"
 end
 
+EBDummy.MOTION = { dragGrab = true, dragThrow = true, gripLost = true }
+EBDummy.BLEND = { dragGrab = 0.12, dragThrow = 0.08, gripLost = 0.05 }
+EBDummy.drag = nil
+EBDummy.holdW = 0
+EBDummy.holdT = 0
+
+function EBDummy.hand()
+	local arm = U.parts["Left Arm"]
+	if not arm then
+		return nil
+	end
+	return (arm.CFrame * CFrame.new(0, -1, 0)).Position
+end
+
+function EBDummy.dragBusy()
+	local mv = U.Move
+	return Blade.swinging == true or Blade.executing ~= nil or U.model:GetAttribute("CWEBSkillBusy") == true or U.model:GetAttribute("CWParrying") == true or (mv ~= nil and (mv.slide or mv.dash) and true or false)
+end
+
+function EBDummy.setDragSpeed(on)
+	if on then
+		local Moves = EBDummy.moves()
+		local k = Moves and Moves.DRAG and Moves.DRAG.walk or 0.6
+		local mv = U.Move
+		EBDummy.speedSet = (mv and mv.WalkSpeed or 16) * k
+		U.model:SetAttribute("CWEBSkillSpeed", EBDummy.speedSet)
+	elseif EBDummy.speedSet then
+		local mine = EBDummy.speedSet
+		EBDummy.speedSet = nil
+		if U.model:GetAttribute("CWEBSkillSpeed") == mine then
+			U.model:SetAttribute("CWEBSkillSpeed", nil)
+		end
+	end
+end
+
+function EBDummy.dragPress()
+	local d = EBDummy.drag
+	if d then
+		if d.phase == "hold" then
+			EBDummy.throw()
+		end
+		return false
+	end
+	if Blade.frozen > 0 or EBDummy.dragBusy() then
+		return false
+	end
+	local api = EBDummy.get()
+	local bot = EBDummy.model()
+	if not (api and bot) then
+		return false
+	end
+	local okS, st = pcall(api.botState)
+	if not okS or st == nil or st == "dead" or st == "victim" or st == "spawn" or st == "dragged" or st == "flying" or st == "falling" then
+		return false
+	end
+	local torso = bot:FindFirstChild("Torso") or bot.PrimaryPart
+	local root = U.parts.HumanoidRootPart
+	if not torso then
+		return false
+	end
+	local Moves = EBDummy.moves()
+	local reach = Moves and Moves.DRAG and Moves.DRAG.reach or 6.5
+	local flat = Vector3.new(torso.Position.X - root.Position.X, 0, torso.Position.Z - root.Position.Z)
+	if flat.Magnitude > reach then
+		U.K.say("Get closer to the dummy to grab it", "warn", 2)
+		return false
+	end
+	if flat.Magnitude > 0.1 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+	end
+	EBDummy.drag = { phase = "grab", gripped = false }
+	EBDummy.react("dragGrab")
+	if not EBDummy.player then
+		EBDummy.drag = nil
+		return false
+	end
+	return true
+end
+
+function EBDummy.throw()
+	local d = EBDummy.drag
+	if not d or d.phase ~= "hold" then
+		return false
+	end
+	d.phase = "throw"
+	EBDummy.holdW = 0
+	EBDummy.setDragSpeed(false)
+	EBDummy.react("dragThrow")
+	if not EBDummy.player then
+		EBDummy.dragRelease("drop")
+		return false
+	end
+	return true
+end
+
+function EBDummy.dragRelease(kind)
+	local d = EBDummy.drag
+	EBDummy.drag = nil
+	EBDummy.setDragSpeed(false)
+	local api = EBDummy.api
+	if d and d.gripped and api then
+		pcall(api.release, kind or "drop", U.parts.HumanoidRootPart.CFrame)
+	end
+end
+
+function EBDummy.onDragBreak()
+	if not EBDummy.drag then
+		return
+	end
+	EBDummy.drag = nil
+	EBDummy.holdW = 0
+	EBDummy.setDragSpeed(false)
+	if not EBDummy.player then
+		EBDummy.react("gripLost")
+	end
+end
+
+function EBDummy.dragEvent(e)
+	local d = EBDummy.drag
+	local api = EBDummy.api
+	if not d or not api then
+		return
+	end
+	if e == "grip" and d.phase == "grab" then
+		local ok, got = pcall(api.grab, EBDummy.hand)
+		d.gripped = ok and got == true
+	elseif e == "release" and d.phase == "throw" and d.gripped then
+		d.gripped = false
+		pcall(api.release, "throw", U.parts.HumanoidRootPart.CFrame)
+	end
+end
+
+function EBDummy.dragTail(name, left)
+	local d = EBDummy.drag
+	if not d then
+		return
+	end
+	if name == "dragGrab" and d.phase == "grab" and left < 0.16 then
+		if d.gripped then
+			d.phase = "hold"
+			EBDummy.holdW = 1
+			EBDummy.setDragSpeed(true)
+		end
+	end
+end
+
+function EBDummy.finished(name)
+	local d = EBDummy.drag
+	if not d then
+		return
+	end
+	if name == "dragGrab" and d.phase == "grab" then
+		EBDummy.drag = nil
+	elseif name == "dragThrow" and d.phase == "throw" then
+		EBDummy.drag = nil
+	end
+end
+
+function EBDummy.holdStep(dt)
+	local d = EBDummy.drag
+	local holding = d ~= nil and d.phase == "hold"
+	if holding then
+		local api = EBDummy.api
+		local okS, st = false, nil
+		if api then
+			okS, st = pcall(api.botState)
+		end
+		if not okS or st ~= "dragged" then
+			EBDummy.drag = nil
+			EBDummy.setDragSpeed(false)
+			holding = false
+		elseif EBDummy.dragBusy() then
+			EBDummy.dragRelease("drop")
+			holding = false
+		end
+	end
+	if holding then
+		EBDummy.holdW = 1
+	else
+		EBDummy.holdW = math.max(0, EBDummy.holdW - dt / 0.2)
+	end
+	local w = EBDummy.holdW
+	local Moves = EBDummy.moves()
+	if w <= 0 or not Moves then
+		EBDummy.unlayer()
+		return
+	end
+	EBDummy.holdT += dt
+	local mv = U.state and U.state.move
+	local spd = typeof(mv) == "Vector3" and mv.Magnitude or 0
+	local sway = math.sin(EBDummy.holdT * 7.8) * math.clamp(spd / 10, 0, 1)
+	local torso = U.parts.Torso
+	local hrp = U.parts.HumanoidRootPart
+	EBDummy.layer(torso and torso:FindFirstChild("Left Shoulder"), "larm", Moves.transform("larm", { -25 + sway * 7, 14, 0 }), w, true)
+	if EBDummy.player then
+		return
+	end
+	EBDummy.layer(hrp and hrp:FindFirstChild("RootJoint"), "root", Moves.transform("root", { 10, 0, -8, 0, 0, 0 }), w, false)
+	EBDummy.layer(torso and torso:FindFirstChild("Neck"), "neck", Moves.transform("neck", { -4, 0, 8 + math.sin(EBDummy.holdT * 1.3) * 12 }), w, false)
+end
+
+EBDummy.layers = {}
+
+local function sameCF(a, b)
+	if not a or not b then
+		return false
+	end
+	return (a.Position - b.Position).Magnitude < 1e-4 and a.LookVector:Dot(b.LookVector) > 0.99999 and a.UpVector:Dot(b.UpVector) > 0.99999
+end
+
+function EBDummy.layer(motor, key, cf, w, absolute)
+	if not motor then
+		return
+	end
+	local cur = motor.Transform
+	local last = EBDummy.layers[key]
+	local base = cur
+	if last and last.motor == motor and sameCF(last.wrote, cur) then
+		base = last.base
+	end
+	local goal = absolute and cf or base * cf
+	local out = base:Lerp(goal, w)
+	motor.Transform = out
+	EBDummy.layers[key] = { motor = motor, base = base, wrote = out }
+end
+
+function EBDummy.unlayer()
+	for key, last in pairs(EBDummy.layers) do
+		local ok, cur = pcall(function()
+			return last.motor.Transform
+		end)
+		if ok and sameCF(last.wrote, cur) then
+			pcall(function()
+				last.motor.Transform = last.base
+			end)
+		end
+		EBDummy.layers[key] = nil
+	end
+end
+
+function EBDummy.setButton(on)
+	local CA = U.ContextActions
+	if not CA then
+		return
+	end
+	if on == (EBDummy.buttonOn == true) then
+		return
+	end
+	EBDummy.buttonOn = on
+	if on then
+		pcall(function()
+			CA:BindAction("EB_Drag", function(_, state)
+				if state == Enum.UserInputState.Begin then
+					EBDummy.dragPress()
+				end
+			end, true, Enum.KeyCode.H)
+			CA:SetTitle("EB_Drag", "Drag")
+			CA:SetPosition("EB_Drag", UDim2.new(1, -330, 1, -230))
+		end)
+		EBDummy.buttonTitle = "Drag"
+	else
+		pcall(function()
+			CA:UnbindAction("EB_Drag")
+		end)
+		EBDummy.buttonTitle = nil
+	end
+end
+
+function EBDummy.button()
+	local on = EBDummy.model() ~= nil
+	EBDummy.setButton(on)
+	if on then
+		local title = (EBDummy.drag and EBDummy.drag.phase == "hold") and "Throw" or "Drag"
+		if title ~= EBDummy.buttonTitle and U.ContextActions then
+			EBDummy.buttonTitle = title
+			pcall(function()
+				U.ContextActions:SetTitle("EB_Drag", title)
+			end)
+		end
+	end
+end
+
 function EBDummy.step(dt)
 	EBDummy.get()
+	EBDummy.button()
 	local pl = EBDummy.player
 	if pl then
 		local Moves = EBDummy.moves()
-		local pose = pl.step(dt)
+		local name = EBDummy.playerName
+		local pose, events, moved = pl.step(dt)
+		if type(moved) == "table" and EBDummy.MOTION[name] and (moved[1] ~= 0 or moved[3] ~= 0 or moved[4] ~= 0) then
+			local hrp = U.parts.HumanoidRootPart
+			hrp.CFrame = hrp.CFrame * CFrame.new(moved[3], 0, -moved[1]) * CFrame.Angles(0, math.rad(moved[4]), 0)
+		end
+		for _, ev in ipairs(type(events) == "table" and events or {}) do
+			EBDummy.dragEvent(ev.e)
+		end
 		local len = pl.anim and Moves and Moves.length(pl.anim) or 0.4
-		local w = math.min(1, pl.t / 0.04)
+		EBDummy.dragTail(name, len - pl.t)
+		local w = math.min(1, pl.t / (EBDummy.BLEND[name] or 0.04))
 		if pl.done then
 			w = 0
 		elseif len - pl.t < 0.15 and not EBDummy.chain then
@@ -8518,9 +8818,11 @@ function EBDummy.step(dt)
 					EBDummy.frozen = false
 					Blade.frozen = math.max(Blade.frozen - 1, 0)
 				end
+				EBDummy.finished(name)
 			end
 		end
 	end
+	EBDummy.holdStep(dt)
 	if EBDummy.push and EBDummy.pushLeft > 0 then
 		local root = U.parts.HumanoidRootPart
 		local d = math.min(dt, EBDummy.pushLeft)
@@ -12119,7 +12421,7 @@ U.add(function()
 	m.ModuleType = "MOVESET"
 	m.Name = TITLE
 	m.InternalName = "ENERGYBLADE"
-	m.Description = "Lolbitter's Energy Blade, all on your side.\n1 - Blade\nM1 - Slash combo\nF - Parry\nX - Flourish\nG - Glory Kill\nT - Finish\nQ - Stomp\nR - Ball Slam\nY - Ball Shot\nB - Thunder Strikes\nV - Zig Zag\nE - Dash\nShift - Run\nC - Crouch\nHold Y, B or V, or tap once to start and tap again to let go. Shift turns running on and off. C while running slides.\nDummy: run Dummy on your alt, or turn on Practice dummy in the settings. It fights with its fists: it blocks, dodges, slips and punishes your misses."
+	m.Description = "Lolbitter's Energy Blade, all on your side.\n1 - Blade\nM1 - Slash combo\nF - Parry\nX - Flourish\nG - Glory Kill\nT - Finish\nQ - Stomp\nR - Ball Slam\nY - Ball Shot\nB - Thunder Strikes\nV - Zig Zag\nE - Dash\nShift - Run\nC - Crouch\nHold Y, B or V, or tap once to start and tap again to let go. Shift turns running on and off. C while running slides.\nDummy: run Dummy on your alt, or turn on Practice dummy in the settings. It fights with its fists: it blocks, dodges, slips and punishes your misses.\nH - Drag: grab the dummy by the collar and drag it, press again to throw it. Attacking drops it."
 	m.Assets = {}
 	m.Config = function(parent)
 		Util_CreateSwitch(parent, "Sounds", Settings.Sounds).Changed:Connect(function(val)
@@ -12220,7 +12522,7 @@ U.add(function()
 		if EBSkills then
 			EBSkills.start()
 		end
-		U.Blade, U.Skills, U.Move = Blade, EBSkills, Move
+		U.Blade, U.Skills, U.Move, U.EBDummy = Blade, EBSkills, Move, EBDummy
 		local AL = U.K and U.K.AL
 		if AL then
 			AL.optTitle = "Energy Blade"

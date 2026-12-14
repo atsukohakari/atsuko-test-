@@ -976,6 +976,266 @@ A.respawn = {
 	events = { { t = 0.78, e = "ready" } },
 }
 
+P.dragged = {
+	root = { -55, 4, -10, 0, -1.4, 0 },
+	neck = { -20, 10, 14 },
+	rarm = { 165, 18, 0 },
+	larm = { 30, 50, 0 },
+	rleg = { 4, 6, 0 },
+	lleg = { 12, 12, 0 },
+}
+
+A.grabbed = {
+	lag = { larm = 0.06, rarm = 0.03, neck = 0.08, lleg = 0.04 },
+	keys = {
+		{ 0, P.stance, "snap" },
+		{ 0.1, {
+			root = { 30, 0, 0, 0, -0.4, 0.6 },
+			neck = { -25, 0, 0 },
+			rarm = { 80, 70, 0 },
+			larm = { 60, 80, 0 },
+			rleg = { -20, 8, 0 },
+			lleg = { 30, 8, 0 },
+		} },
+		{ 0.32, {
+			root = { -40, 0, 30, 0, -1.0, 0 },
+			neck = { -10, 0, 20 },
+			rarm = { 150, 30, 0 },
+			larm = { 50, 70, 0 },
+			rleg = { 40, 8, 0 },
+			lleg = { -10, 12, 0 },
+		}, "inq" },
+		{ 0.5, Moves.add(P.dragged, { root = { -6, 0, 0, 0, -0.15, 0 }, neck = { -14, 0, 0 }, larm = { 16, 10, 0 } }), "back" },
+		{ 0.66, P.dragged },
+	},
+}
+
+A.dragged = {
+	loop = true,
+	lag = { larm = 0.12, neck = 0.16, lleg = 0.05, rleg = 0.03 },
+	keys = {
+		{ 0, P.dragged },
+		{ 0.2, Moves.add(P.dragged, { root = { -3, 4, 6, 0, 0.06, 0 }, neck = { 6, -6, -14 }, larm = { 12, -10, 0 }, rleg = { 8, 0, 0 }, lleg = { -8, 0, 0 } }) },
+		{ 0.4, Moves.add(P.dragged, { root = { 1, 0, 0, 0, -0.02, 0 }, neck = { -2, 0, -6 }, larm = { 4, 4, 0 } }) },
+		{ 0.6, Moves.add(P.dragged, { root = { -3, -4, -6, 0, 0.06, 0 }, neck = { 6, 6, 8 }, larm = { 14, -12, 0 }, rleg = { -8, 0, 0 }, lleg = { 8, 0, 0 } }) },
+		{ 0.8, P.dragged },
+	},
+}
+
+A.dragStruggle = {
+	lag = { larm = 0.04, neck = 0.06, lleg = 0.03 },
+	keys = {
+		{ 0, P.dragged, "out" },
+		{ 0.14, Moves.add(P.dragged, { root = { 8, -6, -18, 0, 0.1, 0 }, neck = { 30, 0, -14 }, rarm = { 5, -10, 0 }, larm = { 130, -40, 0 }, rleg = { 46, -4, 0 }, lleg = { -14, 0, 0 } }) },
+		{ 0.32, Moves.add(P.dragged, { root = { 10, 6, 18, 0, 0.12, 0 }, neck = { 32, 0, 16 }, rarm = { 0, -14, 0 }, larm = { 128, -44, 0 }, rleg = { -10, 0, 0 }, lleg = { 52, -6, 0 } }) },
+		{ 0.5, Moves.add(P.dragged, { root = { 6, -4, -12, 0, 0.08, 0 }, neck = { 24, 0, -8 }, larm = { 120, -40, 0 }, rleg = { 50, -4, 0 }, lleg = { -6, 0, 0 } }), "inout" },
+		{ 0.9, P.dragged },
+	},
+}
+
+A.dropped = {
+	lag = { larm = 0.05, rarm = 0.05, neck = 0.08 },
+	keys = {
+		{ 0, P.dragged, "inq" },
+		{ 0.18, Moves.add(P.lying, { root = { 4, 0, 0, 0, -0.08, 0 }, neck = { -16, 0, 0 }, rarm = { 40, 20, 0 }, larm = { 16, 24, 0 }, rleg = { 10, 0, 0 } }), "back" },
+		{ 0.46, P.lying },
+	},
+	events = { { t = 0.18, e = "land" } },
+}
+
+A.thrown = {
+	lag = { larm = 0.05, rarm = 0.04, neck = 0.06, lleg = 0.05, rleg = 0.03 },
+	keys = {
+		{ 0, P.dragged, "out" },
+		{ 0.12, {
+			root = { -68, -20, 30, 0, -0.6, 0 },
+			neck = { -30, 0, 10 },
+			rarm = { 160, 60, 0 },
+			larm = { 120, 80, 0 },
+			rleg = { -30, 10, 0 },
+			lleg = { -10, 16, 0 },
+		} },
+		{ 0.36, {
+			root = { -130, 20, 60, 0, -0.6, 0 },
+			neck = { -20, 10, -10 },
+			rarm = { 40, 90, 0 },
+			larm = { 170, 20, 0 },
+			rleg = { 50, 30, 0 },
+			lleg = { -20, 10, 0 },
+		} },
+		{ 0.52, {
+			root = { -100, 6, 20, 0, -1.4, -0.4 },
+			neck = { 10, 0, 0 },
+			rarm = { 120, 50, 0 },
+			larm = { 110, 60, 0 },
+			rleg = { 30, 8, 0 },
+			lleg = { 10, 12, 0 },
+		}, "inq" },
+		{ 0.62, Moves.add(P.lying, { root = { 4, 0, 0, 0, -0.1, 0 }, neck = { -18, 0, 0 }, rarm = { 30, 10, 0 }, rleg = { 24, 0, 0 }, lleg = { 18, 0, 0 } }), "back" },
+		{ 0.86, P.lying },
+	},
+	events = { { t = 0.62, e = "land" } },
+}
+
+A.breakFree = {
+	lag = { larm = 0.05, rarm = 0.04, neck = 0.06 },
+	keys = {
+		{ 0, P.dragged, "out" },
+		{ 0.15, Moves.add(P.dragged, { root = { 12, 0, -20, 0, 0.1, 0 }, neck = { 30, 0, 0 }, rarm = { 5, -16, 0 }, larm = { 130, -48, 0 }, rleg = { 56, -4, 0 } }) },
+		{ 0.35, {
+			root = { -40, 30, 60, 0.5, -1.5, 0 },
+			neck = { 10, 10, 20 },
+			rarm = { 90, 30, 0 },
+			larm = { 80, 40, 0 },
+			rleg = { 60, 10, 0 },
+			lleg = { 20, 14, 0 },
+		} },
+		{ 0.6, {
+			root = { 20, 0, 20, 0, -1.2, 0 },
+			neck = { 10, 0, 6 },
+			rarm = { 20, 10, -10 },
+			larm = { 50, -8, 20 },
+			rleg = { 85, 4, 0 },
+			lleg = { -40, 10, 0 },
+		} },
+		{ 0.82, Moves.add(P.stance, { root = { 10, 0, 0, 0, -0.18, 0 }, larm = { -16, 0, 0 }, rarm = { -16, 0, 0 } }) },
+		{ 0.98, P.stance },
+	},
+	move = { { 0, 0, 0, 0, 0, "out" }, { 0.35, 1.3, 0, 0.5, 40, "inout" }, { 0.82, 2.4, 0, 0.6, 180 } },
+	events = { { t = 0.9, e = "ready" } },
+}
+
+P.blade = {
+	root = { 3, 0, 0, 0, -0.05, 0 },
+	neck = { -2, 0, 0 },
+	rarm = { 24, 6, 0 },
+	larm = { 6, 6, 0 },
+	rleg = { 3, 2, 0 },
+	lleg = { -3, 2, 0 },
+}
+P.dragHold = {
+	root = { 14, 0, -10, 0, -0.18, 0 },
+	neck = { -6, 0, 8 },
+	rarm = { 20, 10, 0 },
+	larm = { -25, 14, 0 },
+	rleg = { 6, 2, 0 },
+	lleg = { -4, 2, 0 },
+}
+Moves.HOLD_JOINTS = { larm = 1, root = 0.6, neck = 0.5 }
+
+A.dragGrab = {
+	lag = { larm = 0.03, rarm = 0.06, neck = 0.06 },
+	keys = {
+		{ 0, P.blade, "out" },
+		{ 0.15, {
+			root = { 26, 0, 6, 0, -0.45, 0.3 },
+			neck = { 10, 0, 0 },
+			rarm = { -24, 18, 0 },
+			larm = { 74, 8, 0 },
+			rleg = { 34, 4, 0 },
+			lleg = { -22, 6, 0 },
+		} },
+		{ 0.38, {
+			root = { 12, 0, -30, 0, -0.3, 0 },
+			neck = { -4, 0, 20 },
+			rarm = { 10, 20, 0 },
+			larm = { 10, 20, 0 },
+			rleg = { 10, 6, 0 },
+			lleg = { 20, 6, 0 },
+		}, "inout" },
+		{ 0.62, P.dragHold },
+	},
+	move = { { 0, 0, 0, 0, 0, "out" }, { 0.16, 0.5, 0, 0, 0, "inout" }, { 0.58, 0.5, 0, 0, -180 } },
+	events = { { t = 0.16, e = "grip" } },
+}
+
+A.dragWalk = {
+	loop = true,
+	lag = { larm = 0.1, rarm = 0.06, neck = 0.12 },
+	keys = {
+		{ 0, Moves.add(P.dragHold, { rleg = { 26, 0, 0 }, lleg = { -26, 0, 0 }, rarm = { -16, 0, 0 } }) },
+		{ 0.4, Moves.add(P.dragHold, { root = { 2, 0, 4, 0, -0.08, 0 }, rleg = { -26, 0, 0 }, lleg = { 26, 0, 0 }, rarm = { 14, 0, 0 }, larm = { 4, 0, 0 } }) },
+		{ 0.8, Moves.add(P.dragHold, { rleg = { 26, 0, 0 }, lleg = { -26, 0, 0 }, rarm = { -16, 0, 0 } }) },
+	},
+}
+
+A.dragThrow = {
+	lag = { larm = 0.02, rarm = 0.06, neck = 0.07 },
+	keys = {
+		{ 0, P.dragHold },
+		{ 0.14, {
+			root = { 18, 0, 30, 0, -0.42, 0 },
+			neck = { -6, 0, -20 },
+			rarm = { 30, 30, 0 },
+			larm = { -66, 30, 0 },
+			rleg = { 20, 10, 0 },
+			lleg = { -24, 10, 0 },
+		}, "inq" },
+		{ 0.3, {
+			root = { -6, 0, -36, 0, -0.3, 0.2 },
+			neck = { 4, 0, 16 },
+			rarm = { -30, 20, 0 },
+			larm = { 100, 46, 0 },
+			rleg = { -20, 12, 0 },
+			lleg = { 30, 14, 0 },
+		}, "out" },
+		{ 0.46, {
+			root = { 12, 0, -20, 0, -0.34, 0.2 },
+			neck = { 6, 0, 10 },
+			rarm = { 10, 16, 0 },
+			larm = { 60, 14, 0 },
+			rleg = { -4, 6, 0 },
+			lleg = { 16, 8, 0 },
+		} },
+		{ 0.66, P.blade },
+	},
+	move = { { 0, 0, 0, 0, 0, "inout" }, { 0.1, 0, 0, 0, 20, "inq" }, { 0.3, 0.4, 0, 0, -150, "out" }, { 0.5, 0.6, 0, 0, -180 } },
+	events = { { t = 0.28, e = "release" } },
+}
+
+A.dragDrop = {
+	lag = { larm = 0.05, neck = 0.06 },
+	keys = {
+		{ 0, P.dragHold, "out" },
+		{ 0.14, Moves.add(P.dragHold, { larm = { 16, 10, 0 }, root = { -6, 0, 6, 0, 0.06, 0 } }) },
+		{ 0.34, P.blade },
+	},
+}
+
+A.gripLost = {
+	lag = { larm = 0.03, neck = 0.05 },
+	keys = {
+		{ 0, P.dragHold, "snap" },
+		{ 0.1, {
+			root = { -14, 0, -20, 0, -0.24, -0.2 },
+			neck = { -16, 0, 14 },
+			rarm = { 40, 30, 0 },
+			larm = { -70, 34, 0 },
+			rleg = { -16, 6, 0 },
+			lleg = { 20, 6, 0 },
+		} },
+		{ 0.34, Moves.add(P.blade, { root = { -6, 0, -8, 0, -0.1, 0 }, larm = { 10, 20, 0 } }), "inout" },
+		{ 0.6, P.blade },
+	},
+	move = { { 0, 0, 0, 0, 0, "out" }, { 0.3, -1.2, 0, 0, 0 } },
+}
+
+Moves.DRAG = { hand = Vector3.new(-1.7, -0.73, 1.03), length = 1.5, turn = 12, grabTurn = 14, flip = 0.12, yank = 0.5, walk = 0.6, reach = 6.5, struggleEvery = 2.2, breakAfter = 7, throw = 11, flight = 0.62, arc = 3.5 }
+
+function Moves.dragPlace(prevCF, anchor, dt, turnRate, length)
+	local D = Moves.DRAG
+	local pos = prevCF.Position
+	local rel = Vector3.new(pos.X - anchor.X, 0, pos.Z - anchor.Z)
+	local dir = rel.Magnitude > 1e-3 and rel.Unit or prevCF.LookVector
+	local L = length or D.length
+	local look = prevCF.LookVector
+	local curYaw = math.atan2(-look.X, -look.Z)
+	local want = math.atan2(-dir.X, -dir.Z)
+	local diff = (want - curYaw + math.pi) % (2 * math.pi) - math.pi
+	local yaw = curYaw + diff * (1 - math.exp(-(turnRate or D.turn) * dt))
+	return CFrame.new(anchor.X + dir.X * L, pos.Y, anchor.Z + dir.Z * L) * CFrame.Angles(0, yaw, 0)
+end
+
 Moves.ATTACKS = { "jab", "cross", "hook", "uppercut", "frontKick", "roundhouse", "dashPunch" }
 Moves.HURTS = { front = "hurtFront", left = "hurtLeft", right = "hurtRight" }
 Moves.LOCO = { "walkF", "walkB", "strafeL", "strafeR" }

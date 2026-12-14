@@ -208,9 +208,15 @@ for _, path in ipairs({
 	"AikoAI/persona.lua",
 	"AikoAI/knowledge/hub.lua",
 	"AikoAI/knowledge/luau.lua",
+	"Miko AI.lua",
+	"ai/Miko AI.lua",
+	"halo/notes.txt",
+	"Relay/test.lua",
+	"Atsuko Hub/thing.lua",
 }) do
 	T.eq(Repo.isScript(path), false, path)
 end
+T.eq(Repo.isScript("scripts/Hat/R6.lua"), true, "the Scripts folder is matched without caring about capitals")
 T.eq(Repo.isScript("reanimation/Hat/FDless.lua"), false, "folder names are matched without caring about capitals")
 T.eq(Repo.isScript("ALIGNMENT/alignment.lua"), false)
 
