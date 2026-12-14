@@ -319,6 +319,9 @@ local function loadShared(opts)
 		return nil, "FDless did not give its API"
 	end
 	wrap(fd)
+	pcall(function()
+		fd.AtsukoFDless = true
+	end)
 	state.fd = fd
 	state.shared = fd
 	state.loadedOpts = copy(opts)

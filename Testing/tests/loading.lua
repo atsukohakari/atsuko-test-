@@ -44,6 +44,7 @@ local function boot(opts)
 		end
 	end
 	local mod = loadmodule("Hub/modules/loading.lua")
+	mod.SAME_INTRO = opts.ownIntro ~= true
 	mod.init(ctx)
 	return env, mod, ctx
 end
@@ -269,16 +270,27 @@ T.eq(#off.errors, 0)
 T.eq(off.hub.Gui.Enabled, true)
 T.eq(henv.hub.Pages.settings.tabs[6], nil)
 
-T.section("loading: every UI design has its own intro")
+T.section("loading: for now every UI design uses the original intro")
 do
-	local e, L2, c2 = boot({ design = "pocket", owner = false })
+	for _, id in ipairs({ "original", "pocket", "strip", "drawers", "island", "shade", "radial", "tiles", "deck", "carousel", "pause" }) do
+		local e, L2 = boot({ design = id })
+		T.eq(L2.state().look, "original", id .. " shows the original intro")
+		local q = L2.parts()
+		T.eq(q.island.AnchorPoint.X, 0.5, id .. " starts in the middle")
+		L2.destroy()
+	end
+end
+
+T.section("loading: the own intros are still there for later")
+do
+	local e, L2, c2 = boot({ design = "pocket", owner = false, ownIntro = true })
 	T.eq(L2.state().look, "original", "someone without the owner key always gets the normal intro")
 	L2.destroy()
-	e, L2, c2 = boot({ design = "nope" })
+	e, L2, c2 = boot({ design = "nope", ownIntro = true })
 	T.eq(L2.state().look, "original", "an unknown design uses the normal intro")
 	L2.destroy()
 
-	e, L2, c2 = boot({ design = "pocket" })
+	e, L2, c2 = boot({ design = "pocket", ownIntro = true })
 	local q = L2.parts()
 	T.eq(L2.state().look, "pocket")
 	T.eq(q.island.AnchorPoint.X, 0, "Pocket: a small window in the bottom left corner")
@@ -298,7 +310,7 @@ do
 	T.eq(L2.state().alive, false)
 	T.eq(c2.HUB.gui.Enabled, true, "the hub shows again")
 
-	e, L2, c2 = boot({ design = "strip" })
+	e, L2, c2 = boot({ design = "strip", ownIntro = true })
 	q = L2.parts()
 	T.eq(L2.state().look, "strip")
 	T.eq(q.island.AnchorPoint.X, 0, "Strip: it starts as a thin bar on the left")
@@ -311,7 +323,7 @@ do
 	e.advance(0.5)
 	T.eq(L2.state().alive, false)
 
-	e, L2, c2 = boot({ design = "drawers" })
+	e, L2, c2 = boot({ design = "drawers", ownIntro = true })
 	q = L2.parts()
 	T.eq(L2.state().look, "drawers")
 	T.eq(q.island.Size.Y.Scale, 1, "Drawers: a full height drawer")
@@ -331,7 +343,7 @@ end
 T.section("loading: the other designs have their own intros too")
 do
 	local function look(id)
-		local e, L2 = boot({ design = id })
+		local e, L2 = boot({ design = id, ownIntro = true })
 		return e, L2, L2.parts()
 	end
 	local e, L2, q = look("island")
@@ -381,7 +393,7 @@ end
 T.section("loading: on a phone the intros come from the phone buttons")
 do
 	local function look(id)
-		local e, L2 = boot({ design = id })
+		local e, L2 = boot({ design = id, ownIntro = true })
 		L2.destroy()
 		e.ctx.Core.mobile = function()
 			return true

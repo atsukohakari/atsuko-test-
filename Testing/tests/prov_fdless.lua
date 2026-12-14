@@ -132,6 +132,7 @@ do
 	_G.TEST_SETSCRIPTABLE = function() end
 	local fd = Provider.prepare({ name = "Last Star", fdless = "shared" }, run(defaults()))
 	T.eq(fd, true)
+	T.eq(rawget(_G.GenesisFDless, "AtsukoFDless"), true, "the hub marks the FDless it loads as its own")
 	local cfg = _G.GenesisFDless.config
 	for _, def in ipairs(Provider.settings) do
 		T.eq(cfg[def.key], def.default, "FDless's own default for " .. def.key .. " equals the hub's default")

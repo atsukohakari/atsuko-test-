@@ -84,7 +84,8 @@
       "usedIn": [
         "Reanimation / FDless",
         "Main Scripts",
-        "Reanimation / Gelatek"
+        "Reanimation / Gelatek",
+        "Main Scripts / Lightning Cannon"
       ],
       "links": {
         "github": "",
@@ -603,6 +604,37 @@
       "description": "Made Dubstep Gun.",
       "license": "",
       "source": "README credits table; the DubstepGun.lua header",
+      "verified": false,
+      "picture": ""
+    },
+    {
+      "id": "genesis-fe",
+      "section": "Scripts",
+      "name": "Genesis FE",
+      "handle": "",
+      "kind": "team",
+      "roles": [
+        "Lightning Cannon"
+      ],
+      "usedIn": [
+        "Main Scripts / Lightning Cannon"
+      ],
+      "links": {
+        "github": "",
+        "discord": "https://discord.gg/aEZpBEHgMT",
+        "youtube": "",
+        "website": "",
+        "roblox": "",
+        "other": []
+      },
+      "roblox": {
+        "username": "",
+        "userId": null
+      },
+      "profileStyle": "full",
+      "description": "Made the Lightning Cannon.",
+      "license": "",
+      "source": "the Lightning Cannon launcher ('Genesis FE [VERSION 3]', '(c) Genesis FE. All rights reserved.', and its link to the official Genesis Discord)",
       "verified": false,
       "picture": ""
     },

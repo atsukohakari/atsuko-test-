@@ -155,26 +155,14 @@ local pw, ph = St.cardSize(9 / 16)
 T.eq(pw, 136, "a tall one opens tall")
 T.eq(ph, 232)
 
-T.section("sticker: your own")
-T.eq(St.parse("123456789").image, "rbxassetid://123456789", "an image ID")
-T.eq(St.parse("dance.mp4").path, "Atsuko Hub/stickers/dance.mp4", "a video in the stickers folder")
-T.eq(St.parse("Atsuko Hub/stickers/cat.png").path, "Atsuko Hub/stickers/cat.png")
-local nope, why = St.parse("cat.gif")
-T.eq(nope, nil)
-T.ok(string.find(why, "MP4", 1, true) ~= nil, "a gif says to save it as a video")
-T.eq((St.parse("../secret.png")), nil, "no going outside the folder")
-env, St, ctx = boot({ S = { sticker = "own", stickerOwn = "dance.mp4" }, files = { ["Atsuko Hub/stickers/dance.mp4"] = "video" } })
-local vf = St.parts().media[1]
-T.eq(vf.ClassName, "VideoFrame", "a video file plays as a moving sticker")
-T.eq(vf.Video, "asset://Atsuko Hub/stickers/dance.mp4")
-T.eq(vf.Looped, true)
-T.eq(vf.Volume, 0, "with no sound")
-T.eq(St.state().shown, true)
-ctx.S.stickerOwn = "gone.png"
-St.reload()
-St.step(0.016)
-T.ok(string.find(env.notes[1] or "", "Atsuko Hub/stickers", 1, true) ~= nil, "a missing file says where to put it")
-T.eq(St.state().shown, false)
+T.section("sticker: there's no own sticker anymore")
+env, St, ctx = boot({ S = { sticker = "own", stickerOwn = "dance.mp4" } })
+T.eq(St.pick(), St.LIST[1].id, "an old own sticker setting falls back to the first sticker")
+T.eq(St.state().media.def.id, St.LIST[1].id, "and shows it")
+T.eq(St.parse, nil, "the own sticker code is gone")
+for _, c in ipairs(St.choices()) do
+	T.ok(c[1] ~= "own" and c[2] ~= "Your own", "no Your own choice: " .. tostring(c[2]))
+end
 
 T.section("sticker: settings")
 local rows = {}
@@ -199,17 +187,15 @@ local cells = {}
 for _, c in ipairs(made.choice.cells) do
 	cells[#cells + 1] = c.btn
 end
-T.eq(#cells, 9, "eight stickers and your own")
+T.eq(#cells, 8, "just the eight stickers")
 for i = 1, 8 do
 	T.eq(cells[i].Text, tostring(i), "sticker " .. i .. " is just a number")
 end
-T.eq(cells[9].Text, "Your own")
 T.eq(cells[1].BackgroundColor3, ctx.T.tabSel, "the first one is picked")
 T.eq(cells[5].Position.Y.Offset, 0, "five on the first line")
 T.eq(cells[6].Position.Y.Offset, St.CELL + 6, "the rest on the second")
-T.eq(cells[9].Size.X.Scale, 2 / 5, "your own is wider")
-local own = rows["Your own sticker"]
-T.eq(own.row.Visible, false, "the file box only shows for your own")
+T.eq(cells[8].Size.X.Scale, 1 / 5, "every cell is the same size")
+T.eq(rows["Your own sticker"], nil, "no box for your own sticker")
 cells[2].Activated:Fire()
 St.step(0.016)
 env.advance(0.3)
@@ -221,11 +207,6 @@ cells[8].Activated:Fire()
 St.step(0.016)
 T.eq(St.state().media.def.id, "s8", "the new ones work too")
 T.eq(St.state().media.def.sheets[1], "sticker8.png")
-own.set("123456789")
-T.eq(ctx.S.sticker, "own", "typing your own picks it")
-T.eq(own.row.Visible, true)
-St.step(0.016)
-T.eq(St.state().media.image, "rbxassetid://123456789")
 rows["Sticker next to the island"].set(false)
 T.eq(ctx.S.stickerOn, false)
 

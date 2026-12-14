@@ -27,8 +27,6 @@ Mod.LIST = {
 }
 Mod.COLS = 5
 Mod.CELL = 34
-Mod.VIDEO = { mp4 = true, webm = true, mov = true }
-Mod.PICTURE = { png = true, jpg = true, jpeg = true }
 
 local ctx
 local st = { alive = false, conns = {}, ids = {} }
@@ -64,7 +62,7 @@ end
 function Mod.pick()
 	local S = ctx and ctx.S or {}
 	local v = S.sticker
-	if v == "own" or Mod.find(v) then
+	if Mod.find(v) then
 		return v
 	end
 	return Mod.LIST[1].id
@@ -75,41 +73,7 @@ function Mod.choices()
 	for _, e in ipairs(Mod.LIST) do
 		out[#out + 1] = { e.id, e.name }
 	end
-	out[#out + 1] = { "own", "Your own" }
 	return out
-end
-
-function Mod.ownDir()
-	local Core = ctx and ctx.Core
-	return ((Core and Core.LOCAL_DIR) or "Atsuko Hub") .. "/stickers"
-end
-
-function Mod.parse(text)
-	text = trim(text)
-	if text == "" then
-		return nil
-	end
-	local id = string.match(text, "^rbxassetid://(%d+)$") or string.match(text, "^(%d%d%d%d%d+)$")
-	if id then
-		return { kind = "image", image = "rbxassetid://" .. id }
-	end
-	local name = string.gsub(text, "\\", "/")
-	if string.find(name, "..", 1, true) or string.find(name, "%c") or #name > 200 then
-		return nil, "That file name isn't allowed"
-	end
-	local dir = Mod.ownDir()
-	local path = string.sub(name, 1, #dir + 1) == dir .. "/" and name or dir .. "/" .. name
-	local ext = string.lower(string.match(name, "%.(%w+)$") or "")
-	if ext == "gif" then
-		return nil, "GIFs can't move in Roblox. Save it as an MP4 or WebM instead"
-	end
-	if Mod.VIDEO[ext] then
-		return { kind = "video", path = path, ext = ext }
-	end
-	if Mod.PICTURE[ext] then
-		return { kind = "picture", path = path, ext = ext }
-	end
-	return nil, "Use a PNG, JPG, MP4 or WebM file"
 end
 
 function Mod.cardSize(aspect)
@@ -502,78 +466,17 @@ function Mod.setMedia(m)
 	end
 end
 
-local function pictureAspect(data)
-	local Core = ctx.Core
-	local Sniff = Core.loadModule and Core.loadModule("imgsniff")
-	if Sniff and type(Sniff.sniff) == "function" then
-		local ok, info = pcall(Sniff.sniff, data)
-		if ok and type(info) == "table" and info.width and info.height and info.height > 0 then
-			return info.width / info.height
-		end
-	end
-	return 1
-end
-
-local function watchVideo(vf, my)
-	task.spawn(function()
-		local t0 = os.clock()
-		while os.clock() - t0 < 10 do
-			task.wait(0.25)
-			if not st.alive or st.loadTk ~= my or not vf.Parent then
-				return
-			end
-			local ok, res = pcall(function()
-				return vf.Resolution
-			end)
-			if ok and typeof(res) == "Vector2" and res.X > 0 and res.Y > 0 then
-				st.aspect = res.X / res.Y
-				if st.media then
-					st.media.aspect = st.aspect
-				end
-				return
-			end
-		end
-	end)
-end
-
 function Mod.resolve()
-	local S = ctx.S
-	local pick = Mod.pick()
-	if pick ~= "own" then
-		local def = Mod.find(pick)
-		local ids = {}
-		for i, file in ipairs(def.sheets) do
-			local id, err = Mod.sheet(file)
-			if not id then
-				return nil, err
-			end
-			ids[i] = id
+	local def = Mod.find(Mod.pick())
+	local ids = {}
+	for i, file in ipairs(def.sheets) do
+		local id, err = Mod.sheet(file)
+		if not id then
+			return nil, err
 		end
-		return { kind = "sheet", def = def, ids = ids }
+		ids[i] = id
 	end
-	local p, err = Mod.parse(S.stickerOwn)
-	if not p then
-		return nil, err
-	end
-	if p.kind == "image" then
-		return p
-	end
-	local FS = ctx.FS
-	if not (ctx.HAS_FS and FS) then
-		return nil, "Your executor can't load files"
-	end
-	local data = FS.read(p.path)
-	if type(data) ~= "string" or data == "" then
-		return nil, "Put the file in " .. Mod.ownDir() .. " first"
-	end
-	local id, aerr = customAsset(p.path)
-	if not id then
-		return nil, aerr
-	end
-	if p.kind == "video" then
-		return { kind = "video", video = id, aspect = 1 }
-	end
-	return { kind = "image", image = id, aspect = pictureAspect(data) }
+	return { kind = "sheet", def = def, ids = ids }
 end
 
 function Mod.reload(quiet)
@@ -591,9 +494,6 @@ function Mod.reload(quiet)
 			m, err = nil, tostring(m)
 		end
 		Mod.setMedia(m)
-		if m and m.kind == "video" and st.mediaParts[1] then
-			watchVideo(st.mediaParts[1], my)
-		end
 		if not m and err and not quiet and ctx.notify then
 			ctx.notify("Sticker", err, "error", 3)
 		end
@@ -620,11 +520,10 @@ function Mod.picker(v, order, set)
 	end
 	for i, o in ipairs(list) do
 		local col, line = (i - 1) % cols, math.floor((i - 1) / cols)
-		local span = i == #list and cols - col or 1
 		local b = UI.button(grid, {
 			Name = o[1],
 			BackgroundColor3 = T.card2,
-			Size = UDim2.new(span / cols, -4, 0, cell),
+			Size = UDim2.new(1 / cols, -4, 0, cell),
 			Position = UDim2.new(col / cols, 2, 0, line * (cell + 6)),
 			Text = o[2],
 			TextSize = 12,
@@ -661,37 +560,12 @@ function Mod.settings(v, order)
 		S.stickerOn = x
 		save()
 	end))
-	local own
 	local choice = reg(Mod.picker(v, order, function(x)
 		S.sticker = x
 		save()
-		Mod.reload(x == "own" and trim(S.stickerOwn) == "")
-		if own then
-			own.render()
-		end
+		Mod.reload(false)
 	end))
-	own = reg(Ctl.input(v, order, "Your own sticker", "Image ID, or a file in " .. Mod.ownDir(), function()
-		return S.stickerOwn or ""
-	end, function(x)
-		if x == (S.stickerOwn or "") and Mod.pick() == "own" then
-			return
-		end
-		S.stickerOwn = x
-		if x ~= "" then
-			S.sticker = "own"
-		end
-		save()
-		Mod.reload(x == "")
-		choice.render(true)
-		own.render()
-	end))
-	local drawOwn = own.render
-	own.render = function(...)
-		own.row.Visible = Mod.pick() == "own"
-		return drawOwn(...)
-	end
-	own.render()
-	st.rows = { choice = choice, own = own }
+	st.rows = { choice = choice }
 	return st.rows
 end
 
@@ -742,9 +616,6 @@ function Mod.init(c)
 	local RS = c.RunService
 	if RS and RS.Heartbeat then
 		st.conns[#st.conns + 1] = RS.Heartbeat:Connect(Mod.step)
-	end
-	if c.HAS_FS and c.FS and c.FS.folder then
-		pcall(c.FS.folder, Mod.ownDir())
 	end
 	if c.view and c.Ctl then
 		Mod.settings(c.view, c.order or 39)

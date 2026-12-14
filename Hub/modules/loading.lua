@@ -49,6 +49,7 @@ Mod.STAGE_OF = { files = 1, reanim = 2, commands = 3, packs = 3, pack = 3, hook 
 Mod.EASE = 0.35
 Mod.START = 0.15
 Mod.SEG_GAP = 4
+Mod.SAME_INTRO = true
 Mod.LOOKS = { original = true, strip = true, drawers = true, pocket = true, tiles = true, island = true, radial = true, shade = true, deck = true, pause = true, carousel = true }
 Mod.CORNERS = { pocket = "bl", radial = "br", deck = "br", tiles = "tl", carousel = "bottom", pause = "left" }
 Mod.ENDS = { pocket = { 48, 48, 24 }, radial = { 52, 52, 26 }, tiles = { 44, 44, 12 } }
@@ -792,6 +793,9 @@ local function content(t, on)
 end
 
 function Mod.lookName()
+	if Mod.SAME_INTRO then
+		return "original"
+	end
 	local Core, S = ctx.Core, ctx.S or {}
 	local owner = Core and Core.designOwner and Core.designOwner()
 	local id = owner and S.uiDesign or "original"

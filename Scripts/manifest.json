@@ -133,6 +133,18 @@
         "MyWorld & rqz"
       ]
     },
+    "Scripts/Hat/LightningCannon.lua": {
+      "name": "Lightning Cannon",
+      "kind": "hat",
+      "reanim": [
+        "fdless"
+      ],
+      "needsfd": true,
+      "credit": [
+        "Genesis FE",
+        "MyWorld & rqz"
+      ]
+    },
     "Scripts/Hat/MasterChief.lua": {
       "name": "Master Chief",
       "kind": "hat",

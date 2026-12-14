@@ -986,7 +986,7 @@ local DEFAULTS = {
 	playerNextKey = "",
 	quickCmds = {},
 	barPos = "top",
-	stickerOn = true, sticker = "bell", stickerOwn = "",
+	stickerOn = true, sticker = "bell",
 	dockPos = "bottom",
 	edgeMode = "auto",
 	dockLabels = true,

@@ -12,6 +12,10 @@ return {
 		Description = "Made FDless.",
 	},
 	{
+		Name = "Genesis FE",
+		Description = "Made the Lightning Cannon.",
+	},
+	{
 		Name = "STEVETHEREALONE",
 		Description = "Made Uhhhhhh.",
 	},
