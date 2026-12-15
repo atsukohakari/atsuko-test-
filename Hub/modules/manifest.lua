@@ -63,6 +63,7 @@ function Mod.item(raw)
 		needsfd = raw.needsfd == true or nil,
 		owner = raw.owner == true or nil,
 		tester = raw.tester == true or nil,
+		quiet = raw.quiet == true or nil,
 		credit = strings(raw.credit, 8, 60),
 		desc = clean(raw.desc, 400),
 	}
@@ -115,6 +116,7 @@ function Mod.apply(entries, scripts)
 			entry.needsfd = item.needsfd
 			entry.owner = item.owner
 			entry.tester = item.tester
+			entry.quiet = item.quiet
 			entry.credit = item.credit
 			changed += 1
 		end

@@ -54,6 +54,10 @@ HOME_REPO = "https://raw.githubusercontent.com/atsukohakari/atsuko-test-/main/"
 SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
 Core = { SCRIPT_EXT = { lua = true, luau = true, txt = true }, mods = {}, ctx = {}, OWNER_ID = 10959525032 }
 Core.ownerKeyPresent = function() return LP.UserId == Core.OWNER_ID end
+Core.tester = true
+Core.canUse = function(feature)
+	return Core.ownerKeyPresent() or (Core.tester and feature ~= "hina")
+end
 LP = { UserId = 1 }
 Util = {}
 Origin = { root = nil }
@@ -343,6 +347,29 @@ Repo.set(Repo.withManifest(listOf({ REAL })))
 T.ok(Repo.byPath["Scripts/Hat/HinaMoves.lua"] ~= nil, "and shows once the owner key is in the workspace")
 T.eq(#Repo.entries, LISTED + OWNED, "the owner key adds the owner-only scripts")
 LP.UserId = 1
+local TESTERS = {}
+for path, item in pairs(jsondecode(readsource("Scripts/manifest.json")).scripts) do
+	if Repo.isScript(path) and item.tester then
+		TESTERS[#TESTERS + 1] = path
+	end
+end
+T.ok(#TESTERS >= 12, "the tester scripts are marked in the manifest: " .. #TESTERS)
+Core.tester = false
+Repo.set(Repo.withManifest(listOf({ REAL })))
+local leaked = {}
+for _, path in ipairs(TESTERS) do
+	if Repo.byPath[path] then
+		leaked[#leaked + 1] = path
+	end
+end
+T.eq(#leaked, 0, "someone without a tester key doesn't see the tester scripts: " .. table.concat(leaked, ", "))
+T.eq(#Repo.entries, LISTED - #TESTERS, "everything else still shows")
+T.ok(Repo.byPath["Scripts/Hat/EnergyBlade.lua"] ~= nil, "Energy Blade stays for everyone")
+T.ok(Repo.byPath["Scripts/Hat/LightningCannon.lua"] ~= nil, "and the Lightning Cannon")
+Core.tester = true
+Repo.set(Repo.withManifest(listOf({ REAL })))
+T.ok(Repo.byPath["Scripts/Hat/R6.lua"] ~= nil and Repo.byPath["Scripts/Hat/BookReader.lua"] ~= nil, "a tester sees them again")
+T.eq(Repo.byPath["Scripts/Hat/HinaMoves.lua"], nil, "but still not Hina")
 Repo.set(Repo.withManifest(listOf({ REAL })))
 local seen = {}
 local twice = 0

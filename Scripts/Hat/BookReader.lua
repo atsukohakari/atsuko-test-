@@ -740,4 +740,3 @@ conns[#conns + 1] = RunService.Heartbeat:Connect(function()
 end)
 
 findBook()
-say(BOOK.e and ("Reading " .. (BOOK.name ~= "" and BOOK.name or "your book")) or "On", "ok", 3)

@@ -1,6 +1,6 @@
 --- a/InternalWar.lua
 +++ b/InternalWar.lua
-@@ -1,80 +1,20 @@
+@@ -1,80 +1,19 @@
 ---[[
 -   Credits:
 -   MelonScripter - Converted and Aligned (the og hat version)
@@ -69,7 +69,6 @@
 -pcall(function()
 -	game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Internal War", Text = "Loading...", Duration = 3})
 -end)
-+hubNotify("Internal War", "Loading...", "info", 3)
  local FD = (function()
  --!optimize 2
 ---no need to load the whole thing cuz u can use the last one
@@ -90,7 +89,7 @@
  local osclock=os.clock
  local tspawn=task.spawn
  local tdelay=task.delay
-@@ -100,8 +40,6 @@
+@@ -100,8 +39,6 @@
  local vmagnitude=(type(vector)=="table" and vector.magnitude) or function(v) return v.Magnitude end
  local vnormalize=(type(vector)=="table" and vector.normalize) or function(v) return v.Unit end
  
@@ -99,7 +98,7 @@
  local next=next
  local pcall=pcall
  local xpcall=xpcall
-@@ -118,7 +56,7 @@
+@@ -118,7 +55,7 @@
  local c3=Color3.new 
  local cf=CFrame.new
  local cfl=CFrame.lookAt
@@ -108,7 +107,7 @@
  local u2=UDim2.new 
  local e=Enum 
  local rp=RaycastParams.new 
-@@ -148,7 +86,6 @@
+@@ -148,7 +85,6 @@
  table.remove(humstatesbl,tfind(humstatesbl,enumrunning))
  table.remove(humstatesbl,tfind(humstatesbl,e.HumanoidStateType.None))
  
@@ -116,7 +115,7 @@
  local rs=function()
  	local s=""
  	for i=1,mrandom(8,15) do
-@@ -161,7 +98,6 @@
+@@ -161,7 +97,6 @@
  	return s
  end
  
@@ -124,7 +123,7 @@
  local getMetamethodFromErrorStack=function(userdata,f,test)
  	local ret=nil
  	xpcall(f,function()
-@@ -179,10 +115,7 @@
+@@ -179,10 +114,7 @@
  local cfAdd=getMetamethodFromErrorStack(cf_0,function(a,b) return a+b end,function(f) return cf(1,2,3)+v3(1,2,3)==f(cf(1,2,3),v3(1,2,3)) end)
  local v3Get=getMetamethodFromErrorStack(v3_0,function(a,b) return a[b] end,function(f) return v3(1,2,3).Unit==f(v3(1,2,3),"Unit") end)
  local v2Get=getMetamethodFromErrorStack(v2(),function(a,b) return a[b] end,function(f) return f(v2(1,2),"Y")==2 end)
@@ -135,7 +134,7 @@
  local Clone=insGet(game,"Clone")
  local ClearAllChildren=insGet(game,"ClearAllChildren")
  local Destroy=insGet(game,"Destroy")
-@@ -217,7 +150,6 @@
+@@ -217,7 +149,6 @@
  end
  local GetPropertyChangedSignal=insGet(game,"GetPropertyChangedSignal")
  
@@ -143,7 +142,7 @@
  local plrs=FindFirstChildOfClass(game,"Players")
  local rus=FindFirstChildOfClass(game,"RunService")
  local ws=FindFirstChildOfClass(game,"Workspace")
-@@ -254,37 +186,16 @@
+@@ -254,37 +185,16 @@
  local Lerp=cfGet(cf_0,"Lerp")
  
  local aligns={
@@ -181,7 +180,7 @@
  	{PartName="Torso",meshid="14768666349"},
  	{PartName="Torso",meshid="14241018198"},
  	{PartName="Torso",meshid="13421774668"},
-@@ -293,7 +204,6 @@
+@@ -293,7 +203,6 @@
  	{PartName="Left Arm",meshid="14768684979",C0=angles(0,0,1.5707963267948966)},
  	{PartName="Right Arm",meshid="14768684979",C0=angles(0,0,1.5707963267948966)},
  
@@ -189,7 +188,7 @@
  	{PartName="Head",meshid="13953154391"},
  	{PartName="Torso",meshid="13778226115"},
  	{PartName="Left Leg",meshid="11159370334",textureid="11159284657",C0=angles(1.5707963267948966,0,1.5707963267948966)},
-@@ -301,28 +211,22 @@
+@@ -301,28 +210,22 @@
  	{PartName="Left Arm",meshid="12344207333",C0=angles(2,0,0)},
  	{PartName="Right Arm",meshid="12344206657",C0=angles(2,0,0)},
  
@@ -218,7 +217,7 @@
  	{PartName="Head",meshid="13953094351"},
  	{PartName="Torso",meshid="127552124837034",C0=angles(0,0,1.5707963267948966)},
  	{PartName="Left Leg",meshid="121304376791439"},
-@@ -330,32 +234,26 @@
+@@ -330,32 +233,26 @@
  	{PartName="Left Arm",meshid="117287001096396"},
  	{PartName="Right Arm",meshid="117287001096396"},
  
@@ -251,7 +250,7 @@
  	{PartName="Head",AccessoryName="Accessory (autorig_Head)"},
  	{PartName="Torso",AccessoryName="Accessory (autorig_Torso)"},
  	{PartName="Left Leg",AccessoryName="Accessory (autorig_LeftLeg)"},
-@@ -363,16 +261,6 @@
+@@ -363,16 +260,6 @@
  	{PartName="Left Arm",AccessoryName="Accessory (autorig_LeftArm)"},
  	{PartName="Right Arm",AccessoryName="Accessory (autorig_RightArm)"},
  
@@ -268,7 +267,7 @@
  	{PartName="Torso",meshid="4819720316",textureid="4819722776",C0=angles(0,0,0.2617993877991494)},
  	{PartName="Left Leg",meshid="4094864753",textureid="4094881938",C0=angles(0,0,-1.5707963267948966)},
  	{PartName="Right Leg",meshid="4154474745",textureid="4154474807",C0=angles(0,0,1.5707963267948966)},
-@@ -406,8 +294,6 @@
+@@ -406,8 +293,6 @@
  local fling=fling~=false
  local allowshiftlock=allowshiftlock~=false
  local ctrltp=ctrltp~=false
@@ -277,7 +276,7 @@
  local placeholders=placeholders~=false
  local clickfling=false
  local flingdirection=(type(flingdirection)=="number" and flingdirection) or 0
-@@ -435,14 +321,13 @@
+@@ -435,14 +320,13 @@
  	flingtargetting=0
  end	
  local highlightflingtargets=highlightflingtargets~=false
@@ -293,7 +292,7 @@
  	breakjointsmethod=1
  end
  local simrad=simrad~=false
-@@ -472,7 +357,7 @@
+@@ -472,7 +356,7 @@
  			hrpcon0=nil
  		end
  		for i,v in next,flingtable do
@@ -302,7 +301,7 @@
  				Destroy(v)
  			end
  		end
-@@ -492,26 +377,20 @@
+@@ -492,26 +376,20 @@
  	return false
  end
  local reanimate=function()
@@ -337,7 +336,7 @@
  	local refcam=function()
  		local newcam=insGet(ws,"CurrentCamera")
  		while not newcam do
-@@ -972,7 +851,7 @@
+@@ -972,7 +850,7 @@
  	tinsert(cons,Connect(insGet(plrs,"PlayerAdded"),onplayer))
  	if disguiscripts then
  		tinsert(cons,Connect(insGet(pg,"DescendantAdded"),function(v)
@@ -346,7 +345,7 @@
  				insSet(v,"Disabled",true) 
  			end
  		end))
-@@ -1327,7 +1206,6 @@
+@@ -1327,7 +1205,6 @@
  	refreshKeyboardMovement()
  
  	local keyShift=KeyCode.LeftShift
@@ -354,7 +353,7 @@
  	tinsert(cons,Connect(insGet(uis,"InputBegan"),function(a)
  		if insGet(gs,"MenuIsOpen") or GetFocusedTextBox(uis) then
  			return
-@@ -1349,8 +1227,6 @@
+@@ -1349,8 +1226,6 @@
  			jumpingInput=true
  		elseif a==keyShift then
  			shiftlock=allowshiftlock and not shiftlock
@@ -363,7 +362,7 @@
  		elseif modes[a] then
  			local modeLeft=modes[mode].modeLeft
  			if modeLeft then
-@@ -1582,15 +1458,6 @@
+@@ -1582,15 +1457,6 @@
  			end
  			return true
  		end
@@ -379,7 +378,7 @@
  	else
  		fling=emptyfunction
  	end
-@@ -1969,7 +1836,7 @@
+@@ -1969,7 +1835,7 @@
  
  		local sine15=sine*15
  		local idlerv=v3(sin(sine15),sin(sine15+1.0471975511965976),sin(sine15+2.0943951023931953))
@@ -388,7 +387,7 @@
  		local netY=25.01
  		local idleav=idlerv
  		if smoothNet then
-@@ -1996,9 +1863,6 @@
+@@ -1996,9 +1862,6 @@
  
  		for i,v in next,cframes do
  			local part=i.p
@@ -398,7 +397,7 @@
  			if part then
  				if (insGet(part,"ReceiveAge")==0) and not GetJoints(part)[1] then
  					local placeholder=i.v
-@@ -2009,7 +1873,7 @@
+@@ -2009,7 +1872,7 @@
  					local lastpos=i.l
  					local vel=(vpos-lastpos)/delta
  					local mag=vmagnitude(vel)
@@ -407,7 +406,7 @@
  						if placeholder and i.b then
  							insSet(placeholder,"Parent",nil)
  							i.b=false
-@@ -2040,9 +1904,9 @@
+@@ -2040,9 +1903,9 @@
  						if (sine-claimtime)<retVelTime then
  							local offsetToPrimaryPart=claimpos-cfGet(v,"Position")
  							local a=625.5001+wsGravity*-2*v3Get(offsetToPrimaryPart,"Y")
@@ -419,7 +418,7 @@
  								insSet(part,"AssemblyLinearVelocity",v3_net+offsetToPrimaryPart*v3_101/(30.010999900019996/wsGravity))
  							end
  						else
-@@ -2086,15 +1950,15 @@
+@@ -2086,15 +1949,15 @@
  	tinsert(cons,Connect(heartbeat,mainFunction))
  	mainFunction()
  
@@ -438,7 +437,7 @@
  		local rY=Raycast(ws,cfGet(cfMul(cfr,legcfR),"Position"),raydir,raycastparams)
  		local lY=Raycast(ws,cfGet(cfMul(cfr,legcfL),"Position"),raydir,raycastparams)
  		if rY then
-@@ -2110,7 +1974,7 @@
+@@ -2110,7 +1973,7 @@
  		end
  	end
  
@@ -447,7 +446,7 @@
  		local fw=cfGet(cfr,"LookVector")*xzvel/walkSpeed
  		local rt=cfGet(cfr,"RightVector")*xzvel/walkSpeed
  		return v3Get(fw,"X")+v3Get(fw,"Z"),v3Get(rt,"X")+v3Get(rt,"Z")
-@@ -2118,8 +1982,8 @@
+@@ -2118,8 +1981,8 @@
  
  	local lastvel=v3_0
  	local velchg1=v3_0
@@ -458,7 +457,7 @@
  		lastvel=xzvel
  		velchg1=velchg1-velchg1*(deltaTime/2)
  		local fw=cfGet(cfr,"LookVector")*velchg1/32
-@@ -2129,22 +1993,22 @@
+@@ -2129,22 +1992,22 @@
  
  	local lastYvel=0
  	local velYchg1=0
@@ -486,7 +485,7 @@
  			radiansFrom=radiansFrom*100
  			radiansTo=radiansTo*100
  			joint.C0=cfMul(joint.C0,angles(mrandom(radiansFrom,radiansTo)/100,mrandom(radiansFrom,radiansTo)/100,mrandom(radiansFrom,radiansTo)/100)) 
-@@ -2171,7 +2035,7 @@
+@@ -2171,7 +2034,7 @@
  		end
  		gravity=n
  	end
@@ -495,7 +494,7 @@
  		if typeof(v)=="CFrame" then
  			local newpos=cfGet(v,"Position")
  			camcf=cfAdd(camcf,newpos-pos)
-@@ -2185,22 +2049,22 @@
+@@ -2185,22 +2048,22 @@
  			pos=v
  		end
  	end
@@ -524,7 +523,7 @@
  		cameraMoveable=b
  	end
  	local isOnGround=function()
-@@ -2276,12 +2140,10 @@
+@@ -2276,12 +2139,10 @@
  	}
  end
  
@@ -537,7 +536,7 @@
  _G.GenesisFDless={reanimate=reanimate,stopreanimate=stopreanimate,gp=gp,rs=rs,insSet=insSet,insGet=insGet,cfMul=cfMul,mouse=mouse,isReanimated=function() return c end}
  return _G.GenesisFDless
  end)()
-@@ -2323,7 +2185,7 @@
+@@ -2323,7 +2184,7 @@
  	if not fd then
  		local why = fdErr or "it returned nothing. Rejoin and run it again, another FDless script can be in the way"
  		warn("[Internal War] FDless did not start: " .. why)
@@ -546,7 +545,7 @@
  		pcall(function()
  			if setclipboard then
  				setclipboard("Internal War: FDless did not start: " .. why)
-@@ -2411,7 +2273,7 @@
+@@ -2411,7 +2272,7 @@
  	end
  
  	function C.notify(title, text, dur)
@@ -555,7 +554,7 @@
  	end
  
  	local waiters = {}
-@@ -2974,16 +2836,13 @@
+@@ -2974,16 +2835,13 @@
  end
  
  
@@ -576,7 +575,7 @@
  }
  
  if not game:IsLoaded() then
-@@ -3030,7 +2889,6 @@
+@@ -3030,7 +2888,6 @@
  	return a:Lerp(b, t)
  end
  
@@ -584,7 +583,7 @@
  local Animation_Speed = 3
  local Speed = IW.WalkSpeed
  local ROOTC0 = CF(0, 0, 0) * ANGLES(RAD(-90), RAD(0), RAD(180))
-@@ -3051,7 +2909,6 @@
+@@ -3051,7 +2908,6 @@
  local KEY
  local ghostOn = false
  
@@ -592,7 +591,7 @@
  local DEFSIZE = {void = IW.TitanSizeVoid or 1, ugc = IW.TitanSizeUGC or 1.8}
  local SET = {file = "InternalWarSettings.json", void = DEFSIZE.void, ugc = DEFSIZE.ugc}
  pcall(function()
-@@ -3072,13 +2929,10 @@
+@@ -3072,13 +2928,10 @@
  		writefile(SET.file, HttpService:JSONEncode({sizeVoid = SET.void, sizeUgc = SET.ugc}))
  	end)
  end
@@ -606,7 +605,7 @@
  local JL = {}
  local function newJ(c0, c1)
  	local j = {C0 = c0, C1 = c1, pC0 = c0, pC1 = c1}
-@@ -3103,7 +2957,6 @@
+@@ -3103,7 +2956,6 @@
  local RightHip2 = newJ(CF(SIZE, -SIZE, 0) * ANGLES(0, RAD(90), 0), CF(0.5 * SIZE, SIZE, 0) * ANGLES(0, RAD(90), 0))
  local LeftHip2 = newJ(CF(-SIZE, -SIZE, 0) * ANGLES(0, RAD(-90), 0), CF(-0.5 * SIZE, SIZE, 0) * ANGLES(0, RAD(-90), 0))
  
@@ -614,7 +613,7 @@
  local T = {R2 = C.rootCF() * CF(0, -20 * TK, 5 * TK), pR2 = nil}
  T.pR2 = T.R2
  local function jv(j, a)
-@@ -3200,7 +3053,6 @@
+@@ -3200,7 +3052,6 @@
  	end,
  })
  
@@ -622,7 +621,7 @@
  local RP = {has = false, cf = IDENT, pcf = IDENT}
  local YAW = {last = nil, rate = 0}
  local function actualRoot()
-@@ -3270,12 +3122,10 @@
+@@ -3270,12 +3121,10 @@
  	fd.cframes[C.Root] = cf
  end
  
@@ -635,7 +634,7 @@
  local function AimPoint()
  	if onPhone then
  		local cam = workspace.CurrentCamera
-@@ -3314,7 +3164,6 @@
+@@ -3314,7 +3163,6 @@
  	end,
  })
  
@@ -643,7 +642,7 @@
  local function Raycast(POSITION, DIRECTION, RANGE, IGNORE)
  	return C.ray(POSITION, DIRECTION, RANGE, IGNORE)
  end
-@@ -3362,7 +3211,6 @@
+@@ -3362,7 +3210,6 @@
  	end
  end
  
@@ -651,7 +650,7 @@
  local FACE = {parts = {}, on = false}
  local function FacialShadow()
  	local SHADOWS = {}
-@@ -3385,11 +3233,9 @@
+@@ -3385,11 +3232,9 @@
  	end
  end
  
@@ -663,7 +662,7 @@
  local ALIGN2 = {{0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}}
  local TABNAME2 = {"Torso", "R Arm", "L Arm", "R Leg", "L Leg"}
  local KEYS2 = {"UTorso", "URArm", "ULArm", "URLeg", "ULLeg"}
-@@ -3441,7 +3287,6 @@
+@@ -3441,7 +3286,6 @@
  end
  loadAlign()
  
@@ -671,7 +670,7 @@
  local function idOf(s)
  	if type(s) ~= "string" then
  		return ""
-@@ -3461,7 +3306,6 @@
+@@ -3461,7 +3305,6 @@
  local function hasId(s, id)
  	return type(s) == "string" and type(id) == "string" and id ~= "" and s:find(id, 1, true) ~= nil
  end
@@ -679,7 +678,7 @@
  local RIG = {
  	{key = "head", mesh = "17375312569", pos = VT(0, 2.75, 0), rot = ANGLES(0, 3.15, 0), tab = 1, nextScan = 0},
  	{key = "torso", mesh = "17269636541", pos = VT(0, 0, 0), rot = IDENT, tab = 2, alt = {"torso"}, tab2 = 1, nextScan = 0},
-@@ -3499,7 +3343,14 @@
+@@ -3499,7 +3342,14 @@
  	end
  	return nil
  end
@@ -695,7 +694,7 @@
  local UGCMETA = {}
  local UGCIDS = {torso = "118799338103138", rarm = "132416515427938", larm = "101379144205559", rleg = "80628080423002", lleg = "121360936156823"}
  local function uniqueMetaName(key)
-@@ -3544,7 +3395,6 @@
+@@ -3544,7 +3394,6 @@
  	end
  	return nil
  end
@@ -703,7 +702,7 @@
  local function autoRot(h, s)
  	if not s then
  		return IDENT
-@@ -3605,22 +3455,23 @@
+@@ -3605,22 +3454,23 @@
  	if #need == 0 then
  		return
  	end
@@ -732,7 +731,7 @@
  							claimed[e] = true
  							break
  						end
-@@ -3685,7 +3536,6 @@
+@@ -3685,7 +3535,6 @@
  	end
  	return {name = (string.lower(acc.Name):gsub("[^%w]", "")), mesh = idOf(mesh), tex = idOf(tex), size = handle.Size}
  end
@@ -740,7 +739,7 @@
  for key, id in pairs(UGCIDS) do
  	task.spawn(function()
  		local ok, root = pcall(loadCatalog, id)
-@@ -3707,7 +3557,6 @@
+@@ -3707,7 +3556,6 @@
  		end
  	end)
  end
@@ -748,7 +747,7 @@
  local function unplacedHats()
  	local used = {}
  	for _, h in ipairs(RIG) do
-@@ -3723,7 +3572,6 @@
+@@ -3723,7 +3571,6 @@
  	end
  	return names
  end
@@ -756,7 +755,7 @@
  local function hatCount()
  	local n, u = 0, 0
  	for _, h in ipairs(RIG) do
-@@ -3736,7 +3584,6 @@
+@@ -3736,7 +3583,6 @@
  	end
  	return n, u
  end
@@ -764,7 +763,7 @@
  local function hatReport()
  	local lines = {}
  	for _, h in ipairs(RIG) do
-@@ -3763,7 +3610,6 @@
+@@ -3763,7 +3609,6 @@
  	return table.concat(lines, "\n")
  end
  
@@ -772,7 +771,7 @@
  local GHOST = {}
  do
  	local defs = {
-@@ -3788,7 +3634,6 @@
+@@ -3788,7 +3633,6 @@
  	end
  end
  applyTitanSize()
@@ -780,7 +779,7 @@
  local function wantedSet()
  	local n, u = hatCount()
  	if u > 0 then
-@@ -3798,7 +3643,6 @@
+@@ -3798,7 +3642,6 @@
  	end
  	return TS.set
  end
@@ -788,7 +787,7 @@
  do
  	pcall(scanHats)
  	TS.set = wantedSet()
-@@ -4756,7 +4600,6 @@
+@@ -4756,7 +4599,6 @@
  	Rooted = false
  end
  
@@ -796,7 +795,7 @@
  local function KeyDown(Key)
  	if Key == "z" and ATTACK == false then
  		Punch()
-@@ -4779,7 +4622,6 @@
+@@ -4779,7 +4621,6 @@
  }
  local SKILLKEY = {z = true, e = true, r = true, t = true, y = true}
  
@@ -804,7 +803,7 @@
  local function resetState()
  	ATTACK = false
  	Rooted = false
-@@ -4797,7 +4639,6 @@
+@@ -4797,7 +4638,6 @@
  	end
  end
  
@@ -812,7 +811,7 @@
  local WHITE = C3(1, 1, 1)
  local gui = inst("ScreenGui", nil, {Name = "InternalWar", ResetOnSpawn = false, DisplayOrder = 55, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
  gui.Parent = C.guiParent()
-@@ -4822,76 +4663,6 @@
+@@ -4822,76 +4662,6 @@
  	return b
  end
  
@@ -889,7 +888,7 @@
  local sizePanel = inst("Frame", gui, {
  	Name = "TitanScale", Size = UDim2.fromOffset(280, 138), Position = UDim2.new(0.5, -140, 0.2, 0), BackgroundColor3 = COL.bg, BackgroundTransparency = 0.05,
  	BorderSizePixel = 0, Visible = false, Active = true,
-@@ -4980,101 +4751,148 @@
+@@ -4980,101 +4750,148 @@
  	end
  end
  
@@ -1120,7 +1119,7 @@
  C.connect(UIS.InputBegan, function(io, gp)
  	if io.UserInputType == Enum.UserInputType.Keyboard and not gp and not UIS:GetFocusedTextBox() then
  		if string.lower(io.KeyCode.Name) == string.lower(IW.AlignKey or "p") and not (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
-@@ -5083,7 +4901,6 @@
+@@ -5083,7 +4900,6 @@
  	end
  end)
  
@@ -1128,7 +1127,7 @@
  local function sizeCmd(arg)
  	local a = string.lower(arg or ""):gsub("x$", "")
  	if a == "" then
-@@ -5119,7 +4936,6 @@
+@@ -5119,7 +4935,6 @@
  	end
  	local raw = msg:gsub("^%s+", ""):gsub("%s+$", "")
  	local body = string.lower(raw)
@@ -1136,7 +1135,7 @@
  	body = body:gsub("^/emote%s+", "")
  	body = body:gsub("^/e%s+", "")
  	body = body:gsub("^/e([%-;])", "%1")
-@@ -5172,11 +4988,8 @@
+@@ -5172,11 +4987,8 @@
  	end
  end)
  
@@ -1148,7 +1147,7 @@
  local function mainStep()
  	local vel = MV.v
  	local TORSOVELOCITY = (vel * VT(1, 0, 1)).Magnitude
-@@ -5188,7 +5001,6 @@
+@@ -5188,7 +5000,6 @@
  			HITFLOOR = true
  		end
  	end
@@ -1156,7 +1155,7 @@
  	local st = C.state
  	if st == "Walk" and TORSOVELOCITY < 1.5 then
  		TORSOVELOCITY = 1.5
-@@ -5304,7 +5116,6 @@
+@@ -5304,7 +5115,6 @@
  	end
  end
  
@@ -1164,7 +1163,7 @@
  C.snapshot = function()
  	for i = 1, #JL do
  		local j = JL[i]
-@@ -5333,7 +5144,6 @@
+@@ -5333,7 +5143,6 @@
  	YAW.last = root.Rotation
  end
  local last = {}
@@ -1172,7 +1171,7 @@
  C.tick = function()
  	SINE += CHANGE
  	local want = wantedSet()
-@@ -5368,10 +5178,6 @@
+@@ -5368,10 +5177,6 @@
  		last.g = g
  		pcall(fd.setGravity, g)
  	end
@@ -1183,7 +1182,7 @@
  end
  
  C.keyDown = function(k)
-@@ -5394,7 +5200,6 @@
+@@ -5394,7 +5199,6 @@
  	end
  end
  
@@ -1191,7 +1190,7 @@
  local function glueHats(rootInv, P2)
  	scanHats()
  	for _, h in ipairs(RIG) do
-@@ -5479,7 +5284,6 @@
+@@ -5479,7 +5283,6 @@
  	end
  end
  
@@ -1199,17 +1198,16 @@
  C.start(onFrame)
  task.spawn(function()
  	local ok, e = pcall(mainLoop)
-@@ -5495,8 +5299,7 @@
+@@ -5495,8 +5298,6 @@
  	C.music.Volume = IW.MusicVolume or 1.5
  	C.music:Play()
  end
 -updatePad()
 -note(onPhone and "Internal War: Z Punch, E Throw, R Uppercut, T Roar, Y Take On. S = Titan size" or "Internal War: Z Punch, E Throw, R Uppercut, T Roar, Y Take On. -size = Titan scale, P = hat align, -stop = stop")
-+note("Internal War: Z Punch, E Throw, R Uppercut, T Roar, Y Take On. -size = Titan scale, -stop = stop. The Titan hats line up in the hub's Alignment window")
  task.delay(4, function()
  	if C.alive then
  		local n, u = hatCount()
-@@ -5521,9 +5324,7 @@
+@@ -5521,9 +5322,7 @@
  			_G.IWFD_Stop(true)
  		end
  	end)

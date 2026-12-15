@@ -5234,5 +5234,3 @@ C.afterFrame = function()
 		MUS.frame()
 	end
 end
-
-hubNotify("Commander V2", "Loaded", "ok", 3)

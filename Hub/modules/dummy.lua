@@ -1733,9 +1733,6 @@ function Mod.pairWith(u, msg)
 	local p = playerOf(u)
 	Mod.spawn({ cf = cf, look = msg and msg.look, name = (p and p.DisplayName) or (msg and msg.n) or "Dummy", send = sendTo(u), char = p and p.Character or nil })
 	hideAlt(true)
-	if ctx.notify then
-		pcall(ctx.notify, "Dummy", ((p and p.DisplayName) or "Your alt") .. " is your dummy now", "success", 4)
-	end
 	return true
 end
 

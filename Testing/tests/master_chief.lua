@@ -101,7 +101,7 @@ T.ok(okRun, "the adapter starts: " .. tostring(not okRun and MC or ""))
 
 T.section("master_chief: the doll takes the place of workspace.non")
 do
-	T.eq(toasts[1], "Master Chief|Master Chief by Helkern, converted by MelonScripter|info", "one hub toast instead of two pop-ups")
+	T.eq(#toasts, 0, "no start-up text pop-up at all: " .. table.concat(toasts, " / "))
 	T.eq(on, true, "it reanimated on the hub's pick")
 	T.ok(type(sawAligns) == "table" and #sawAligns == 16, "FDless saw the script's own rig hats while it started")
 	T.eq(sawAligns[2].meshid, "3030546036", "the free fedora rig is in there")

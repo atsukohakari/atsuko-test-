@@ -62,6 +62,10 @@ end
 T.section("lightning_cannon_hub: started from the hub, the Align button finds it")
 local entry = hub.Repo.byPath["Scripts/Hat/LightningCannon.lua"]
 T.ok(entry ~= nil, "the cannon is in the Hat list")
+local said = {}
+hub.Bus.on("notify", function(title, text)
+	said[#said + 1] = tostring(title) .. "|" .. tostring(text)
+end)
 hub.Runner.run(entry)
 henv.run(4)
 T.eq(read, 0, "it uses the FDless the hub handed it")
@@ -84,3 +88,43 @@ genv.GenesisFDless = nil
 _G.GenesisFDless = nil
 genv.AtsukoHatFd = nil
 genv.AtsukoHubRead = nil
+
+T.section("lightning_cannon_hub: the only start pop-up is Reanimate loaded")
+do
+	local mine = {}
+	for _, t in ipairs(said) do
+		if string.find(t, "Lightning Cannon|", 1, true) == 1 then
+			mine[#mine + 1] = t
+		end
+	end
+	T.ok(table.find(mine, "Lightning Cannon|Reanimate loaded") ~= nil, "the hub says Reanimate loaded: " .. table.concat(said, " / "))
+	T.eq(#mine, 2, "and nothing else but the stop: " .. table.concat(mine, " / "))
+	T.eq(mine[2], "Lightning Cannon|Stopped")
+end
+
+T.section("lightning_cannon_hub: a quiet script makes no pop-ups at all")
+do
+	henv.run(2)
+	local dummy = hub.Repo.byPath["Scripts/Hat/Dummy.lua"]
+	T.ok(dummy ~= nil and dummy.quiet == true, "the Dummy is marked quiet in the manifest")
+	said = {}
+	entry.quiet = true
+	on = false
+	genv.GenesisFDless = lib
+	_G.GenesisFDless = lib
+	genv.AtsukoHatFd = lib
+	hub.Runner.run(entry)
+	henv.run(3)
+	T.eq(on, true, "it still starts")
+	on = false
+	hub.Runner.stop(entry.path)
+	henv.run(1)
+	local mine = {}
+	for _, t in ipairs(said) do
+		if string.find(t, "Lightning Cannon|", 1, true) == 1 then
+			mine[#mine + 1] = t
+		end
+	end
+	T.eq(#mine, 0, "no start or stop pop-up: " .. table.concat(mine, " / "))
+	entry.quiet = nil
+end

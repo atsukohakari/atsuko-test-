@@ -5659,5 +5659,3 @@ function NEP.cleanup()
 	if NEP.alignStop then pcall(NEP.alignStop) end
 	pcall(function() FD.stopreanimate() end)
 end
-
-notify("Loaded - F to equip the greatsword.", 5)

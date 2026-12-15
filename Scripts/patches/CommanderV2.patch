@@ -1306,10 +1306,10 @@
  	if CMD.Aura ~= false and W.root and RND(1, 2) == 1 then
  		C.Effect({Time = 25, EffectType = "Slash", Size = Vector3.zero, Size2 = VT(0.1, 0, 0.1), Transparency = 0, Transparency2 = 1, CFrame = W.root * CF(0, -3, 0) * A(RND(-5, 5), RND(-360, 360), RND(-5, 5)), RotationY = RND(-1, 1), Material = "Neon", Color = WHITE})
  	end
-@@ -5658,11 +5235,4 @@
+@@ -5658,11 +5235,2 @@
  	end
  end
- 
+-
 -pcall(function()
 -	game:GetService("StarterGui"):SetCore("SendNotification", {
 -		Title = "Melon's (FE) Converts/Scripts",
@@ -1318,4 +1318,3 @@
 -		Duration = 3,
 -	})
 -end)
-+hubNotify("Commander V2", "Loaded", "ok", 3)

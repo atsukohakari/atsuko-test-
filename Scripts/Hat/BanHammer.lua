@@ -740,9 +740,7 @@ task.spawn(function()
 	if not alive then
 		return
 	end
-	if holding() then
-		say("Click to swing. R, E and Q change the mode", "ok", 4)
-	else
-		say("Wear the Ban Hammer (catalog " .. HAT_ID .. ") to hold it. Click to swing, R, E and Q change the mode", "warn", 6)
+	if not holding() then
+		say("Wear the Ban Hammer (catalog " .. HAT_ID .. ") to hold it", "warn", 6)
 	end
 end)

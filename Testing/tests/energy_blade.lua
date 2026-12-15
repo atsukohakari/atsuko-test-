@@ -370,7 +370,7 @@ do
 	T.ok(type(U) == "table" and U.Blade ~= nil, "it publishes itself for the hub")
 	frames(w, "idle", 90)
 	noWarns("Energy Blade")
-	T.ok(toastHas("Lolbitter's Energy Blade"), "it shows its own description")
+	T.eq(toastHas("Lolbitter's Energy Blade"), false, "no description pop-up when it starts")
 	T.ok(toastHas("backup effects"), "it says when it can't load the model")
 	T.same(genv.AtsukoAlign.tabs, { "Blade", "Hilt" }, "a hat job for the blade and one for an optional hilt")
 	local blade, bj = hatWorld(w, w.sword[1])
@@ -575,7 +575,7 @@ do
 	local U = genv.AtsukoEnergyBlade
 	frames(w, "idle", 90)
 	T.eq(U.fromModel, true, "it loaded the model you sent")
-	T.ok(toastHas("Using the real Energy Blade model"), "and says so")
+	T.eq(toastHas("Using the real Energy Blade model"), false, "and doesn't make a pop-up about it")
 	T.ok(type(asked) == "string" and string.find(asked, "EnergyBlade2.rbxm", 1, true) ~= nil, "through the file it saved: " .. tostring(asked))
 	T.ok(files["Atsuko Hub/assets/EnergyBlade2.rbxm"] ~= nil and string.sub(files["Atsuko Hub/assets/EnergyBlade2.rbxm"], 1, 8) == "<roblox!", "and keeps that file for next time")
 	local handle = U.Blade.model and U.Blade.model:FindFirstChild("Handle")

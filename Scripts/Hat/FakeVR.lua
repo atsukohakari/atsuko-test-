@@ -2715,4 +2715,3 @@ do
 	end
 end
 
-say("On " .. (onHub and "FDless" or "Script Reanimate") .. (vrOn() and ", VR" or ""), "ok", 3)

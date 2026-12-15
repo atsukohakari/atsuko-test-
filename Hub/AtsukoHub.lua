@@ -5859,7 +5859,7 @@ function Runner.unload(path, quiet, noRespawn)
 	if not noRespawn and (policy == "always" or (policy == "auto" and not graceful)) then oldChar = Runner.respawn() end
 
 	Log.add("info", rec.name, rec.kind == "commands" and "unloaded" or "stopped")
-	if not quiet then notify(rec.name, rec.kind == "commands" and "Unloaded" or "Stopped", "info") end
+	if not quiet and not rec.quiet then notify(rec.name, rec.kind == "commands" and "Unloaded" or "Stopped", "info") end
 	Bus.fire("running")
 	return oldChar
 end
@@ -6048,6 +6048,7 @@ function Core.runNow(entry)
 		insts = {},
 		instBorn = {},
 		cleanups = {},
+		quiet = entry.quiet == true or nil,
 	}
 	local sandbox = S.smartStop and X.setfenv and not (meta.sandbox and string.lower(meta.sandbox) == "off")
 	if sandbox then
@@ -6063,7 +6064,7 @@ function Core.runNow(entry)
 	SHARED.last = rec
 	if not entry.remote then Core.pushRecent(entry.path) end
 	Log.add("ok", entry.name, "started" .. (from == "cache" and " (offline copy)" or ""))
-	notify(entry.name, from == "cache" and "Started (offline copy)" or "Started", "ok")
+	if not rec.quiet then notify(entry.name, from == "cache" and "Reanimate loaded (offline copy)" or "Reanimate loaded", "ok") end
 	Bus.fire("running")
 	Core.Boot.script(entry.path)
 

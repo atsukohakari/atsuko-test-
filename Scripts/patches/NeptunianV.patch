@@ -1786,7 +1786,7 @@
  function NEP.cleanup()
  	if not NEP.alive then return end
  	NEP.alive = false
-@@ -6187,8 +5656,7 @@
+@@ -6187,8 +5656,6 @@
  	pcall(function() kan:Destroy() end)
  	pcall(function() basgui:Destroy() end)
  	pcall(function() fx:Destroy() end)
@@ -1795,4 +1795,6 @@
 +	if NEP.alignStop then pcall(NEP.alignStop) end
  	pcall(function() FD.stopreanimate() end)
  end
- 
+-
+@@ -6195 +5661,0 @@
+-notify("Loaded - F to equip the greatsword.", 5)

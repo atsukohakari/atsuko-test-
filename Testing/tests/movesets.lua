@@ -355,7 +355,7 @@ do
 	local api = w.api
 	frames(w, "idle", 30)
 	noWarns("AK-47")
-	T.ok(toastHas("what comes before 47?") and toastHas("M1 - Shoot"), "it shows Uhhhhhh's own description")
+	T.eq(toastHas("what comes before 47?") or toastHas("M1 - Shoot"), false, "no description pop-up when it starts")
 	T.eq(U.module().Name, "AK-47")
 	T.eq(U.module().InternalName, "WHATCOMESBEFORE47")
 	local gun, gj = hatWorld(w, w.gun[1])
@@ -457,7 +457,7 @@ do
 	frames(w, "idle", 10)
 	noWarns("R6")
 	T.eq(U.module().Name, "2015 Roblox", "it is the 2015 Roblox moveset")
-	T.ok(toastHas("Li'l Programmer Timmy"), "with its own description")
+	T.eq(toastHas("Li'l Programmer Timmy"), false, "and no description pop-up")
 	T.eq(genv.AtsukoAlign and genv.AtsukoAlign.tabs[1], "Knife", "its only hat slot is an optional knife")
 	T.eq(w.gun[2].Part1, w.api.V.Head, "and leaves every hat alone")
 	T.ok(playing("180435571") or playing("180435792"), "it plays the 2015 idle animation")
@@ -644,7 +644,7 @@ do
 	local api = w.api
 	frames(w, "idle", 30)
 	noWarns("Linked Sword")
-	T.ok(toastHas("He has been fighting since 2006!"), "it shows Uhhhhhh's own description")
+	T.eq(toastHas("He has been fighting since 2006!"), false, "no description pop-up when it starts")
 	local sword, sj = hatWorld(w, w.sword[1])
 	T.eq(sj.Part1, api.V.HumanoidRootPart, "the sword hat is in use")
 	T.ok((sword.Position - U.world["Right Arm"].Position).Magnitude < 4, "in the right hand")
@@ -714,7 +714,7 @@ do
 	local api = w.api
 	frames(w, "idle", 30)
 	noWarns("Banisher")
-	T.ok(toastHas("hes a very tuff CLANKER"), "it shows Uhhhhhh's own description")
+	T.eq(toastHas("hes a very tuff CLANKER"), false, "no description pop-up when it starts")
 	T.ok(files["UhhhhhhReanim/Content/Sounds/BanisherTheme.mp3"] ~= nil, "the theme is downloaded into the Uhhhhhh folder")
 	local song = U.K.fxFolder:FindFirstChild("MovesetMusic")
 	T.ok(song ~= nil and string.find(song.SoundId, "BanisherTheme.mp3", 1, true) ~= nil and song.Looped == true, "and plays on a loop")

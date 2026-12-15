@@ -383,6 +383,11 @@
    6190,
    6191,
    "7.11 A and C: cleanup no longer destroys the two script-drawn GUIs"
+  ],
+  [
+   6194,
+   6195,
+   "the start-up pop-up is gone, the hub only says Reanimate loaded"
   ]
  ],
  "DubstepGun": [
@@ -460,6 +465,11 @@
    4459,
    4569,
    "7.11 A: touch pad, crosshair, updatePad and its C.tick call"
+  ],
+  [
+   4788,
+   4789,
+   "the start-up pop-up is gone, the hub only says Reanimate loaded"
   ]
  ],
  "TheHotline": [
@@ -542,6 +552,11 @@
    4488,
    4570,
    "7.11 A: touch pad, updatePad and its C.tick call"
+  ],
+  [
+   4636,
+   4637,
+   "the start-up pop-up is gone, the hub only says Reanimate loaded"
   ]
  ],
  "NeptunianVGun": [
@@ -614,6 +629,11 @@
    4927,
    4995,
    "7.11 A: touch pad, crosshair, updatePad and its call from C.tick"
+  ],
+  [
+   5237,
+   5238,
+   "the start-up pop-up is gone, the hub only says Reanimate loaded"
   ]
  ],
  "TheSniper": [
@@ -884,9 +904,9 @@
    "1.5.0: the updatePad call from C.tick"
   ],
   [
-   5661,
+   5660,
    5668,
-   "1.5.0: the loaded banner goes through the hub"
+   "the loaded banner is gone, the hub only says Reanimate loaded"
   ]
  ],
  "InternalWar": [

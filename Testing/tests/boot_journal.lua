@@ -2,7 +2,7 @@ local HUB_VERSION_TXT = (string.gsub(readsource("Hub/version.txt"), "%s+", ""))
 local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local boot, journal, logHas = Runner.boot, Runner.journal, Runner.logHas
 
-local SCRIPT = "Scripts/Hat/StudioDummyV4-Test.lua"
+local SCRIPT = "Scripts/Hat/LinkedSword.lua"
 
 local function settings(t)
 	return { ["Atsuko Hub/settings.json"] = jsonencode(t) }

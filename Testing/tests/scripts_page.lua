@@ -227,6 +227,9 @@ Panel = { page = "scripts" }
 
 Util = {}
 Core = { SCRIPT_EXT = { lua = true, luau = true, txt = true }, mods = {}, ctx = {}, choosers = {} }
+Core.canUse = function()
+	return true
+end
 Repo = { entries = {}, byPath = {}, meta = {}, manifest = {}, state = "ready", sig = "" }
 S = { favorites = {}, recent = {}, reanimSel = nil }
 Runner = { pending = {}, failed = {} }

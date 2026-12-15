@@ -168,7 +168,7 @@ for _, key in ipairs({ "default", "r", "e", "q" }) do
 	end
 end
 env.run(3.5)
-T.ok(toastWith("Click to swing") ~= nil, "the start notice says how to play: " .. table.concat(toasts, " / "))
+T.eq(toastWith("Click to swing"), nil, "no start-up text pop-up: " .. table.concat(toasts, " / "))
 T.eq(toastWith("Wear the Ban Hammer"), nil, "and doesn't ask for the hat it already has")
 
 T.section("ban_hammer: the poses are Tory's numbers")

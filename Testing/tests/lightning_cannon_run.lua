@@ -133,7 +133,7 @@ do
 	T.ok(api ~= nil and api.modes.default ~= nil, "it reanimated by itself, nothing to press")
 	frames(20)
 	T.eq(#guis(), 0, "there's no Genesis launcher or Discord panel")
-	T.ok(string.find(table.concat(toasts, "\n"), "Lightning Cannon|Lightning Cannon by Genesis FE, on FDless by MyWorld & rqz|info", 1, true) ~= nil, "it credits Genesis FE when it starts")
+	T.eq(string.find(table.concat(toasts, "\n"), "Genesis FE", 1, true), nil, "no credit pop-up when it starts, the credits page has it")
 end
 
 T.section("lightning_cannon_run: LC Gun 1 and 2 join like the original cannon")

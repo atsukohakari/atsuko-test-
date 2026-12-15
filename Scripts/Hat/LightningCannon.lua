@@ -1,8 +1,5 @@
 local genv = (typeof(getgenv) == "function" and getgenv()) or _G
 local TITLE = "Lightning Cannon"
-if type(genv.AtsukoNotify) == "function" then
-	pcall(genv.AtsukoNotify, TITLE, "Lightning Cannon by Genesis FE, on FDless by MyWorld & rqz", "info", 5)
-end
 local function usable(x)
 	return type(x) == "table" and type(x.reanimate) == "function" and type(x.stopreanimate) == "function"
 end

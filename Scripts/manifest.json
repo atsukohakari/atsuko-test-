@@ -21,7 +21,8 @@
       ],
       "credit": [
         "Tory"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/Banisher.lua": {
       "name": "Banisher",
@@ -44,7 +45,8 @@
       "credit": [
         "Dark Eccentric",
         "Atsuko Hub"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/DubstepGun.lua": {
       "name": "Dubstep Gun (Hub)",
@@ -55,7 +57,8 @@
       ],
       "credit": [
         "Supr14"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/Addict.lua": {
       "name": "Addict",
@@ -100,7 +103,8 @@
         "Supr14",
         "MyWorld & rqz",
         "BloxinStud10"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/InternalWar.lua": {
       "name": "InternalWar",
@@ -131,7 +135,8 @@
         "GunsForGunsKidd",
         "DangerRedile",
         "MyWorld & rqz"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/LightningCannon.lua": {
       "name": "Lightning Cannon",
@@ -158,7 +163,8 @@
         "MelonScripter",
         "Emper",
         "MyWorld & rqz"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/NeptunianV.lua": {
       "name": "Neptunian V",
@@ -172,7 +178,8 @@
         "Tory",
         "NoobyGames12",
         "MyWorld & rqz"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/NeptunianVGun.lua": {
       "name": "Neptunian V Gun",
@@ -186,7 +193,8 @@
         "NoobyGames12",
         "gObl00x (random_hacke6)",
         "MyWorld & rqz"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/RealityOrbGlitcher.lua": {
       "name": "Reality Orb Glitcher",
@@ -227,7 +235,8 @@
         "im_patrick",
         "saucekid",
         "Atsuko Hub"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/LinkedSword.lua": {
       "name": "Linked Sword",
@@ -260,7 +269,8 @@
       ],
       "credit": [
         "STEVETHEREALONE"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/SnakeBanisherV3.lua": {
       "name": "Snake Banisher V3",
@@ -272,7 +282,8 @@
       "credit": [
         "MLG Super Killer",
         "Epic"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/Hat/StudioDummyV4-Test.lua": {
       "name": "Studio Dummy V4",
@@ -284,7 +295,8 @@
       "credit": [
         "Vulnerali / padero",
         "andrfix"
-      ]
+      ],
+      "tester": true
     },
     "Scripts/_unlisted/TheSniper.lua": {
       "name": "The Sniper",
@@ -325,6 +337,7 @@
     "Scripts/Hat/Dummy.lua": {
       "name": "Dummy",
       "kind": "hat",
+      "quiet": true,
       "reanim": [
         "atsuko",
         "fdless"

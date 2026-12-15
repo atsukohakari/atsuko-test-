@@ -170,7 +170,7 @@ for _, t in ipairs(toasts) do
 		started = true
 	end
 end
-T.ok(started, "the start notice names the book: " .. table.concat(toasts, " / "))
+T.eq(started, false, "no start-up text pop-up: " .. table.concat(toasts, " / "))
 T.eq(string.find(readsource(PATH), "--", 1, true), nil, "the script is only code, no comments")
 if S.api then
 	local arm = S.api.V["Right Arm"]

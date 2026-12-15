@@ -672,7 +672,6 @@ local reanimation = (function()
 			end
 		end
 		M.live = api
-		say("Q E R T Y switch modes, Z N M attack, L mutes, B turns damage off", "ok")
 		return api
 	end
 

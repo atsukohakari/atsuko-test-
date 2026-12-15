@@ -302,10 +302,6 @@ function Controller.attach(R, d)
 				kind = kind,
 			}
 			ctl.force = forcedFor(e, kind)
-			if ctl.force then
-				local target = registry:get(ctl.force)
-				say(e.name, "This script runs on " .. (target and target.name or ctl.force), "info", 3)
-			end
 			ctl.alive = function()
 				return d.alive() and d.scriptAlive(e.path)
 			end
@@ -376,7 +372,6 @@ function Controller.attach(R, d)
 		if R.asking or R.busy or not e or not R.canSwitch(e) then
 			return false
 		end
-		local from = R.current()
 		rigSpot("keep")
 		R.select(e.path)
 		R.busy = "switching"
@@ -389,9 +384,7 @@ function Controller.attach(R, d)
 				say("Reanimation", "Couldn't switch: " .. firstLine(ok), "error", 5)
 				recover(R.reg)
 				ok = false
-			elseif ok then
-				say(e.name, "Switched from " .. (from and R.name(from) or "the last script") .. ", still reanimated", "ok", 2.5)
-			elseif why == "can't switch" then
+			elseif not ok and why == "can't switch" then
 				say("Reanimation", "Couldn't switch, deanimate first", "info", 3)
 			end
 			if not ok then

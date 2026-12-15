@@ -441,7 +441,7 @@ do
 	w.R.start(e)
 	task.wait(3)
 	T.eq(w.R.provider().id, "fdless", "a script that lists one reanimation needs no pick")
-	T.ok(toastWith(w, "Only FD|This script runs on " .. w.fdless.name .. "|info") ~= nil, flat(w.toasts))
+	T.eq(toastWith(w, "This script runs on"), nil, "no extra pop-up, it just runs there: " .. flat(w.toasts))
 end
 do
 	local w = newWorld()
@@ -472,7 +472,7 @@ do
 	T.eq(w.R.provider().id, "fdless")
 	T.eq(w.S.hatReanim, "atsuko", "the choice itself is not changed")
 	T.eq(flat(w.atsuko.calls), "")
-	T.ok(toastWith(w, "Neptunian V|This script runs on " .. w.fdless.name .. "|info") ~= nil, "the player is told: " .. flat(w.toasts))
+	T.eq(toastWith(w, "This script runs on"), nil, "no extra pop-up: " .. flat(w.toasts))
 	T.eq(w.fdless.entry.native, false)
 	T.eq(flat(w.ran), e.path)
 end
@@ -501,7 +501,7 @@ do
 	w.R.start(e)
 	task.wait(3)
 	T.eq(w.R.provider().id, "atsuko")
-	T.ok(toastWith(w, "Atsuko Only|This script runs on " .. w.atsuko.name .. "|info") ~= nil, flat(w.toasts))
+	T.eq(toastWith(w, "This script runs on"), nil, flat(w.toasts))
 end
 do
 	local w = newWorld()
@@ -638,7 +638,7 @@ do
 	task.wait(3)
 	T.eq(R.current(), w.native.path)
 	T.eq(toastWith(w, "Deanimate"), nil, flat(w.toasts))
-	T.ok(toastWith(w, "Switched from Last Star, still reanimated") ~= nil, flat(w.toasts))
+	T.eq(toastWith(w, "Switched from"), nil, "no extra text pop-up when it switches: " .. flat(w.toasts))
 	T.eq(w.S.reanimSel, w.native.path, "the switched script becomes the selected one")
 	R.toggle()
 	task.wait(3)
@@ -676,7 +676,7 @@ do
 	T.eq(w.active[w.third.path], nil)
 	T.eq(w.active[w.native.path], true)
 	T.eq(w.reg:state(), "running")
-	T.eq(#w.toasts, 1, "one toast for the switch: " .. flat(w.toasts))
+	T.eq(#w.toasts, 0, "no extra pop-up for the switch: " .. flat(w.toasts))
 	R.toggle()
 	task.wait(3)
 	T.eq(R.current(), nil, "deanimating still works afterwards")

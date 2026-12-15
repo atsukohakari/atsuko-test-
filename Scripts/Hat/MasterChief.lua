@@ -6,7 +6,6 @@ local function hubNotify(title, text, kind, dur)
 	end
 	return pcall(warn, "[" .. tostring(title) .. "] " .. tostring(text))
 end
-hubNotify("Master Chief", "Master Chief by Helkern, converted by MelonScripter", "info", 5)
 
 local MC = (function()
 	local genv = (typeof(getgenv) == "function" and getgenv()) or _G
@@ -543,7 +542,9 @@ local MC = (function()
 			bits[#bits + 1] = (slot == "rifle" and "Rifle: " or "Shotgun: ") .. (r and r.name or "none")
 		end
 		local missing = not (M.slots.rifle and M.slots.shotgun)
-		hubNotify(NAME, table.concat(bits, "  ·  ") .. (missing and ". Wear one from the list or pick yours in Main Scripts > Setup > Hats & alignment" or ""), missing and "warn" or "info", missing and 8 or 5)
+		if missing then
+			hubNotify(NAME, table.concat(bits, "  ·  ") .. ". Wear one from the list or pick yours in Main Scripts > Setup > Hats & alignment", "warn", 8)
+		end
 	end
 	function M.arm(list)
 		M.armed = os.clock()

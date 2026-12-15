@@ -149,7 +149,7 @@ do
 			said = true
 		end
 	end
-	T.ok(said, "the start message says what it runs on: " .. table.concat(toasts, " / "))
+	T.eq(said, false, "no start-up text pop-up: " .. table.concat(toasts, " / "))
 	local credits = readsource("Hub/credits.json")
 	T.ok(string.find(credits, "0866", 1, true) and string.find(credits, "Abacaxl", 1, true) and string.find(credits, "im_patrick", 1, true) and string.find(credits, "saucekid", 1, true), "its makers are on the hub's credits page")
 end

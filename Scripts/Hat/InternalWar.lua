@@ -7,7 +7,6 @@ local function hubNotify(title, text, kind, dur)
 	return pcall(warn, "[" .. tostring(title) .. "] " .. tostring(text))
 end
 local IW_OK, IW_ERR = pcall(function()
-hubNotify("Internal War", "Loading...", "info", 3)
 local FD = (function()
 --!optimize 2
 if _G.GenesisFDless then 
@@ -5299,7 +5298,6 @@ if IW.Music then
 	C.music.Volume = IW.MusicVolume or 1.5
 	C.music:Play()
 end
-note("Internal War: Z Punch, E Throw, R Uppercut, T Roar, Y Take On. -size = Titan scale, -stop = stop. The Titan hats line up in the hub's Alignment window")
 task.delay(4, function()
 	if C.alive then
 		local n, u = hatCount()

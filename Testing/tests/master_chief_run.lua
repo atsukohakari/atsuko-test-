@@ -149,8 +149,8 @@ do
 	T.ok(doll:FindFirstChild("effects lol") ~= nil, "and its effects folder")
 	env.run(3)
 	local said = table.concat(toasts, "\n")
-	T.ok(string.find(said, "Master Chief|Master Chief by Helkern, converted by MelonScripter|info", 1, true) ~= nil, "the credit toast")
-	T.ok(string.find(said, "Master Chief|Rifle: Tactical Cyberpunk Railgun  ·  Shotgun: 24k Gold Plunger|info", 1, true) ~= nil, "and which guns it found: " .. said)
+	T.eq(string.find(said, "Helkern", 1, true), nil, "no credit pop-up: " .. said)
+	T.eq(string.find(said, "Rifle:", 1, true), nil, "and no pop-up listing the guns when both are on: " .. said)
 end
 
 T.section("master_chief_run: shooting, switching, the grenade, the dash and running")

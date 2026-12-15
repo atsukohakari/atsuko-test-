@@ -5,7 +5,6 @@ local function _notify(title, text, dur)
 	end
 	pcall(warn, "[" .. tostring(title) .. "] " .. tostring(text))
 end
-_notify("Dubstep Gun", "Dubstep Gun by Supr14", 6)
 
 local customassets = {}
 local getcustomasset = getcustomasset or getsynasset

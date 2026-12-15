@@ -4211,5 +4211,3 @@ C.afterFrame = function()
 	updateGun()
 	updateRock()
 end
-
-C.notify("The Hotline", "click / tap: shoot (hold to keep firing), Z grenade, T taunt, M next song. " .. string.upper(HOTLINE.AlignKey) .. " opens the align panel (Gun / Muzzle tabs). Stop is in that panel.", 10)

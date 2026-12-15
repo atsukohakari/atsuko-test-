@@ -1,6 +1,6 @@
 --- a/MasterChief.lua
 +++ b/MasterChief.lua
-@@ -1,777 +1,1067 @@
+@@ -1,777 +1,1068 @@
 --- open sourcing fixed scripts cause they were already open sourced --
 --- converted by melon -- 
 +local function hubNotify(title, text, kind, dur)
@@ -11,7 +11,6 @@
 +	end
 +	return pcall(warn, "[" .. tostring(title) .. "] " .. tostring(text))
 +end
-+hubNotify("Master Chief", "Master Chief by Helkern, converted by MelonScripter", "info", 5)
  
 ---[[
 -   "this script was originally converted by me in 2022 (and 2023) and
@@ -926,7 +925,9 @@
 +			bits[#bits + 1] = (slot == "rifle" and "Rifle: " or "Shotgun: ") .. (r and r.name or "none")
 +		end
 +		local missing = not (M.slots.rifle and M.slots.shotgun)
-+		hubNotify(NAME, table.concat(bits, "  ·  ") .. (missing and ". Wear one from the list or pick yours in Main Scripts > Setup > Hats & alignment" or ""), missing and "warn" or "info", missing and 8 or 5)
++		if missing then
++			hubNotify(NAME, table.concat(bits, "  ·  ") .. ". Wear one from the list or pick yours in Main Scripts > Setup > Hats & alignment", "warn", 8)
++		end
 +	end
 +	function M.arm(list)
 +		M.armed = os.clock()
@@ -1787,7 +1788,7 @@
  	local AHB = Instance.new("BindableEvent")
  	
  	local FPS = 30
-@@ -781,7 +1071,7 @@
+@@ -781,7 +1072,7 @@
  	local LastFrame = tick()
  	local Frame = 1/FPS
  	
@@ -1796,7 +1797,7 @@
  		TimeFrame = TimeFrame + s
  		if(TimeFrame >= Frame)then
  			for i = 1,math.floor(TimeFrame/Frame) do
-@@ -790,7 +1080,7 @@
+@@ -790,7 +1081,7 @@
  			LastFrame=tick()
  			TimeFrame=TimeFrame-Frame*math.floor(TimeFrame/Frame)
  		end
@@ -1805,7 +1806,7 @@
  
  
  	function swait(dur)
-@@ -805,8 +1095,8 @@
+@@ -805,8 +1096,8 @@
  
  wait(1/60)	
  player = game:GetService("Players").LocalPlayer
@@ -1816,7 +1817,7 @@
  playergui = player.PlayerGui
  humanoid = character.Humanoid
  rootpart = character.HumanoidRootPart
-@@ -847,6 +1137,7 @@
+@@ -847,6 +1138,7 @@
  change = 1
  effects = Instance.new("Folder",character)
  effects.Name = "effects lol"
@@ -1824,7 +1825,7 @@
  if humanoid.Animator then humanoid.Animator:Destroy() end
  anim = "idle"
  
-@@ -859,7 +1150,7 @@
+@@ -859,7 +1151,7 @@
  tossremainder = false
  lastframe = tick()
  script.ArtificialHB:Fire()
@@ -1833,7 +1834,7 @@
  	tf = tf + s
  	if tf >= frame then
  		if allowframeloss then
-@@ -877,7 +1168,7 @@
+@@ -877,7 +1169,7 @@
  			tf = tf - frame * math.floor(tf / frame)
  		end
  	end
@@ -1842,7 +1843,7 @@
  
  
  function Swait(n)
-@@ -1114,7 +1405,6 @@
+@@ -1114,7 +1406,6 @@
  end
  
  
@@ -1850,7 +1851,7 @@
  songid = 0
  speed = 16
  riflequipped = true
-@@ -1189,22 +1479,22 @@
+@@ -1189,22 +1480,22 @@
  shotgunweldz.Parent = character
  
  local PLAYER = game.Players.LocalPlayer
@@ -1877,7 +1878,7 @@
  
  function makeafuckingtween(fuckingposition)
      local fuckingtween = game:GetService("TweenService"):Create(Bullet, TweenInfo.new(0.001, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), {Position = fuckingposition})
-@@ -1217,16 +1507,16 @@
+@@ -1217,16 +1508,16 @@
      task.wait()
      makeafuckingtween(MOUSE.Hit.Position)
      task.wait(0.225)
@@ -1898,7 +1899,7 @@
  end)
  
  seqw = weld(shg,shg.eqp,rightarm,d,d)
-@@ -1288,8 +1578,6 @@
+@@ -1288,8 +1579,6 @@
  end
  
  
@@ -1907,7 +1908,7 @@
  function cs()
  	if songid == 0 then
  		songid = 1
-@@ -1310,7 +1598,7 @@
+@@ -1310,7 +1599,7 @@
    Tween(riflejoint,{C0 = cf(-0.3,0,0.1)*angles(rad(-7.6),rad(-46.2),rad(-10.4))},Easing,Direction,Time)
    swait(Time)
  	repeat
@@ -1916,7 +1917,7 @@
  		swait(.02)
  		sound(1044434118,rifle.Hole,3,random(8,12)/10)
  		  	local Time,Easing,Direction = .075,'Linear','Out'
-@@ -1347,7 +1635,7 @@
+@@ -1347,7 +1636,7 @@
    Tween(riflejoint,{C0 = cf(-0.3,0,0.1)*angles(rad(-7.6),rad(-46.2),rad(-10.4))},Easing,Direction,Time)
    swait(Time)
  	until mousehold == false
@@ -1925,7 +1926,7 @@
  	attack = false
  end
  
-@@ -1362,7 +1650,7 @@
+@@ -1362,7 +1651,7 @@
    Tween(neck,{C0 = neckc0*cf(0,0,0)*angles(rad(0),rad(0),rad(-20.4))},Easing,Direction,Time)
    Tween(shotgunjoint,{C0 = cf(-0.3,0,0.1)*angles(rad(-7.6),rad(-46.2),rad(-10.4))},Easing,Direction,Time)
    swait(Time)
@@ -1934,7 +1935,7 @@
  		sound(2001619675,shg.Hole,3,random(8,12)/10)
  		  	local Time,Easing,Direction = .2,'Back','Out'
    Tween(rootjoint,{C0 = cf(-0.1,-0.4,0)*angles(rad(5.9),rad(20.4),rad(0))*rootc0},Easing,Direction,Time)
-@@ -1420,7 +1708,7 @@
+@@ -1420,7 +1709,7 @@
    Tween(neck,{C0 = neckc0*cf(0.1,0,0)*angles(rad(0.4),rad(0),rad(11.4))},Easing,Direction,Time)
    Tween(shotgunjoint,{C0 = cf(0.3,-0.1,0)*angles(rad(23),rad(42),rad(-18.1))},Easing,Direction,Time)
    swait(Time)
@@ -1943,7 +1944,7 @@
  	attack = false
  end
  
-@@ -1491,7 +1779,7 @@
+@@ -1491,7 +1780,7 @@
    Tween(la,{C0 = cf(-1.5,0.5,0.1)*angles(rad(7.5),rad(17.6),rad(-21.2))},Easing,Direction,Time)
    Tween(ra,{C0 = cf(0.9,0.5,-0.9)*angles(rad(93.5),rad(7.9),rad(-58.5))},Easing,Direction,Time)
    Tween(neck,{C0 = neckc0*cf(0,0,0)*angles(rad(0),rad(0),rad(-73.3))},Easing,Direction,Time)
@@ -1952,7 +1953,7 @@
  	aoe(rightleg.Position,3,10,17,0,false,true)
    swait(Time)
  aoe(rightleg.Position,7,10,17,0,false,true)
-@@ -1545,16 +1833,16 @@
+@@ -1545,16 +1834,16 @@
  	keyhold = false
  end)
  

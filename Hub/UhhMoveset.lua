@@ -2104,9 +2104,6 @@ function Uhh.new(cfg)
 				step(math.clamp(dt, 1 / 240, 1 / 15), "idle", false)
 			end
 		end)
-		if type(mod.Description) == "string" and mod.Description ~= "" then
-			K.say(mod.Description, "info", 7)
-		end
 		if cfg.need then
 			task.delay(4, function()
 				if K.alive and not firstOf(cfg.need) then

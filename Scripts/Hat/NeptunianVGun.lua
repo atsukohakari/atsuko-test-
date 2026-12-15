@@ -4815,5 +4815,3 @@ C.afterFrame = function()
 	scanHats()
 	runAnims()
 end
-
-C.notify("Neptunian V", "Q switches sword / gun. click = combo, Z X C V = skills (they change with the mode). hold " .. tostring(NEP.RunKey) .. " to run. " .. string.upper(NEP.AlignKey) .. " = align panel (Stop is in there too)", 10)

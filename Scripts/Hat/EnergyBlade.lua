@@ -8551,7 +8551,6 @@ function EBDummy.dragPress()
 	local reach = Moves and Moves.DRAG and Moves.DRAG.reach or 6.5
 	local flat = Vector3.new(torso.Position.X - root.Position.X, 0, torso.Position.Z - root.Position.Z)
 	if flat.Magnitude > reach then
-		U.K.say("Get closer to the dummy to grab it", "warn", 2)
 		return false
 	end
 	if flat.Magnitude > 0.1 then
@@ -12537,9 +12536,7 @@ U.add(function()
 				end
 			end
 		end
-		if U.fromModel then
-			U.K.say("Using the real Energy Blade model", "ok", 3)
-		else
+		if not U.fromModel then
 			U.K.say("Your executor can't load models, so the blade uses its backup effects", "warn", 5)
 		end
 		Blade.equip()

@@ -184,6 +184,15 @@ end
 T.section("add_reanim: adding a hat the running script uses restarts it so it picks the hat up")
 do
 	local R = core.Reanim
+	local realCan = core.canUse
+	core.canUse = function()
+		return true
+	end
+	local okList, list = hub.Repo.fetchList()
+	if okList then
+		hub.Repo.set(hub.Repo.withManifest(list))
+	end
+	T.ok(hub.Repo.byPath["Scripts/Hat/NeptunianV.lua"] ~= nil, "a tester has Neptunian V")
 	local live = true
 	genv.AtsukoHatFd = { isReanimated = function()
 		return live
@@ -220,6 +229,11 @@ do
 	R.current, R.name, R.restart = realCurrent, realName, realRestart
 	live = false
 	genv.AtsukoHatFd = nil
+	core.canUse = realCan
+	if okList then
+		hub.Repo.set(hub.Repo.withManifest(list))
+	end
+	T.eq(hub.Repo.byPath["Scripts/Hat/NeptunianV.lua"], nil, "and someone without a tester key doesn't")
 end
 
 T.eq(#env.errors, 0, "no error lines: " .. table.concat(env.errors, " | "))

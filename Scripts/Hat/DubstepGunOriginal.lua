@@ -4342,5 +4342,3 @@ C.afterFrame = function(dt)
 		end
 	end
 end
-
-C.notify("Dubstep Gun", "hold click / Fire to shoot. Z classical, X industrial, C god gun, V love, B vinyl, L brutal, K crimson. " .. string.upper(DUBGUN.AlignKey) .. " opens the align panel (Flip / Roll if the gun is backwards or upside down, the R / L tabs change how your arms hold it). Stop is in that panel.", 10)

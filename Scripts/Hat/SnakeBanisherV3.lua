@@ -3049,5 +3049,3 @@ C.afterFrame = function()
 		end
 	end
 end
-
-C.notify("Snake Banisher V3", "Loaded on Reanimate. Press J or tap Align in the hub to line up LC Gun 1/2.", 7)
