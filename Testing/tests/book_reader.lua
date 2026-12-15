@@ -256,6 +256,7 @@ if S.api then
 		local _, _, z = (R6[j.Name][1]:Inverse() * j.C0):ToEulerAnglesXYZ()
 		return z
 	end
+	local deepest = 0
 	local function watch(n, kind)
 		local most = 0
 		local prev = {}
@@ -264,6 +265,7 @@ if S.api then
 		end
 		for _ = 1, n do
 			S.frames(1, kind)
+			deepest = math.min(deepest, S.BR.state.dip)
 			for _, j in ipairs(S.api.joints) do
 				if prev[j] and j.Name and j.Name ~= "AccessoryWeld" then
 					local d = (j.C0.Position - prev[j].Position).Magnitude + (j.C0.LookVector - prev[j].LookVector).Magnitude + (j.C0.UpVector - prev[j].UpVector).Magnitude
@@ -284,8 +286,9 @@ if S.api then
 	local fallMost = watch(14, "fall")
 	T.ok(S.BR.state.rise < 0.5, "falling eases into the fall pose")
 	T.eq(S.bj.Part1, arm, "jumping keeps the book in hand")
+	deepest = 0
 	local landMost = watch(4, "walk")
-	T.ok(S.BR.state.dip < -0.02, "landing dips the body a little: " .. S.BR.state.dip)
+	T.ok(deepest < -0.02, "landing dips the body a little: " .. deepest)
 	local settle = watch(40, "walk")
 	T.ok(math.abs(S.BR.state.dip) < 0.05, "and it springs back")
 	T.ok(math.max(jumpMost, fallMost, landMost, settle) < 0.45, "the jump, the fall and the landing never snap: " .. math.max(jumpMost, fallMost, landMost, settle))

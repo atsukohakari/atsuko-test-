@@ -51,6 +51,24 @@ end
 local Moves = api.moves()
 local Players = game:GetService("Players")
 local LP = Players.LocalPlayer
+local link = { handle = nil, text = nil, at = 0 }
+
+local function linkText()
+	local st = type(api.status) == "function" and api.status() or {}
+	if st.paired then
+		local host = st.host and Players:GetPlayerByUserId(st.host) or nil
+		return "Paired with " .. (host and host.DisplayName or "your main")
+	end
+	local state = st.link
+	if state == "no websocket" then
+		return "Your executor can't open the link (no WebSocket support). Turn on Practice dummy in Energy Blade's settings on your main instead."
+	elseif state == "live" then
+		return "Looking for your main. Open Atsuko Hub on your main with your owner or tester key, in this same server."
+	elseif state == "offline" or state == "closed" or state == "no relay" then
+		return "Can't reach the link right now, trying again by itself."
+	end
+	return "Connecting..."
+end
 local LIMBS = { "Head", "Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg" }
 
 local function motors()
@@ -149,6 +167,14 @@ U.add(function()
 			return
 		end
 		local root = U.parts.HumanoidRootPart
+		if link.handle and os.clock() - link.at > 1 then
+			link.at = os.clock()
+			local text = linkText()
+			if text ~= link.text then
+				link.text = text
+				pcall(link.handle.changed)
+			end
+		end
 		if os.clock() - lookAt > LOOK_EVERY and not mi.paired then
 			lookAt = os.clock()
 			mi.look = lookOf()
@@ -178,3 +204,17 @@ U.add(function()
 end)
 
 U.run()
+
+if type(hub.Settings) == "table" and type(hub.Settings.register) == "function" then
+	local ok, handle = pcall(hub.Settings.register, {
+		{ name = "Status", kind = "info", get = linkText },
+		{ name = "Look for my main again", kind = "button", press = function()
+			if type(api.reconnect) == "function" then
+				api.reconnect()
+			end
+		end },
+	})
+	if ok and type(handle) == "table" then
+		link.handle = handle
+	end
+end

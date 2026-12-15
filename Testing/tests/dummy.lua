@@ -701,3 +701,49 @@ T.eq(Dummy.bot(), nil)
 Dummy.destroy()
 Dummy2.destroy()
 Fake.destroy()
+
+T.section("dummy: the link finds the hub's shared relay by itself and keeps trying")
+do
+	local Late = fresh("Hub/modules/dummy.lua")
+	local shared = nil
+	local fetched = 0
+	local tries = 0
+	local lateCore = core(true)
+	lateCore.Relay = {
+		url = function()
+			return nil
+		end,
+		fetchShared = function()
+			fetched += 1
+			return shared
+		end,
+	}
+	Late.init({
+		Core = lateCore,
+		LP = { UserId = 66, DisplayName = "Late", Name = "Late" },
+		X = { wsConnect = function()
+			tries += 1
+			if tries == 1 then
+				error("can't reach it")
+			end
+			return fakeWs(66)
+		end },
+		jsonEncode = jsonencode,
+		jsonDecode = hostCtx.jsonDecode,
+	})
+	env.run(0.3)
+	T.ok(fetched >= 1, "with no link yet, it asks for the shared one from relay.txt")
+	T.eq(Late.status().link, "no relay", "nothing there yet")
+	shared = "wss://relay.test"
+	env.run(Late.RETRY + 0.5)
+	T.eq(tries, 1, "it tried again by itself once the link was there")
+	T.eq(Late.status().link, "offline", "that first try failed")
+	env.run(Late.RETRY + 0.5)
+	T.eq(tries, 2, "so it tried again")
+	T.eq(Late.status().link, "live", "and now it's connected, no tapping needed")
+	Late.api().reconnect()
+	env.run(0.3)
+	T.eq(tries, 3, "Look for my main again opens a fresh link")
+	T.eq(Late.status().link, "live")
+	Late.destroy()
+end

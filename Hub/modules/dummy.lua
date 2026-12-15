@@ -170,7 +170,23 @@ function Mod.relayBase()
 			return u
 		end
 	end
+	if R and type(R.fetchShared) == "function" then
+		local ok, u = pcall(R.fetchShared)
+		if ok and type(u) == "string" and u ~= "" then
+			return u
+		end
+	end
 	return nil
+end
+
+Mod.RETRY = 5
+
+function Mod.retry(gen)
+	task.delay(Mod.RETRY, function()
+		if L.alive and gen == L.gen and L.role and not L.ws and not L.connecting then
+			Mod.connect()
+		end
+	end)
 end
 
 function Mod.send(t)
@@ -196,13 +212,8 @@ function Mod.connect()
 		return true
 	end
 	local X = ctx and ctx.X
-	local base = Mod.relayBase()
 	if not (X and X.wsConnect) then
 		L.status = "no websocket"
-		return false
-	end
-	if not base then
-		L.status = "no relay"
 		return false
 	end
 	L.gen += 1
@@ -210,6 +221,17 @@ function Mod.connect()
 	L.connecting = true
 	L.status = "connecting"
 	task.spawn(function()
+		local base = Mod.relayBase()
+		if not L.alive or gen ~= L.gen then
+			L.connecting = false
+			return
+		end
+		if not base then
+			L.connecting = false
+			L.status = "no relay"
+			Mod.retry(gen)
+			return
+		end
 		local url = base .. "/room/" .. Mod.roomName() .. "?u=" .. tostring(lp().UserId)
 		local ok, ws = pcall(X.wsConnect, url)
 		L.connecting = false
@@ -218,6 +240,7 @@ function Mod.connect()
 		end
 		if not ok or not ws then
 			L.status = "offline"
+			Mod.retry(gen)
 			return
 		end
 		L.ws = ws
@@ -2104,6 +2127,12 @@ function Mod.api()
 		dummyStart = Mod.dummyStart,
 		dummyFrame = Mod.dummyFrame,
 		dummyStop = Mod.dummyStop,
+		reconnect = function()
+			Mod.disconnect()
+			if L.role then
+				Mod.connect()
+			end
+		end,
 		bind = Mod.bind,
 		unbind = Mod.unbind,
 		setFight = Mod.setFight,

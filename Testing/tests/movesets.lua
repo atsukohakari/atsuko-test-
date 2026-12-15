@@ -882,11 +882,23 @@ do
 		dummyStop = function()
 			calls.stopped += 1
 		end,
+		status = function()
+			return { link = calls.link or "live", paired = false }
+		end,
+		reconnect = function()
+			calls.reconnects = (calls.reconnects or 0) + 1
+		end,
 	}
+	local panel, redraws = nil, 0
 	local hubWas = genv.AtsukoHub
 	genv.AtsukoHub = setmetatable({ Dummy = function()
 		return fakeApi
-	end }, { __index = type(hubWas) == "table" and hubWas or nil })
+	end, Settings = { register = function(list)
+		panel = list
+		return { changed = function()
+			redraws += 1
+		end }
+	end } }, { __index = type(hubWas) == "table" and hubWas or nil })
 	local w = start("Scripts/Hat/Dummy.lua")
 	frames(w, "idle", 10)
 	T.eq(w.ended and w.ended[1], true, "Dummy starts without an error: " .. tostring(w.ended and w.ended[2]))
@@ -896,6 +908,14 @@ do
 	T.ok(typeof(calls.cf) == "CFrame", "with where it stands")
 	T.ok(type(calls.look) == "table" and type(calls.look.hats) == "table", "and what its hats look like")
 	T.ok(calls.frames > 3, "it asks for a pose every frame")
+	T.ok(type(panel) == "table" and panel[1].name == "Status" and panel[1].kind == "info", "its panel in the hub shows a Status line")
+	T.ok(panel and string.find(panel[1].get(), "Looking for your main", 1, true) ~= nil, "that says it's looking for your main: " .. tostring(panel and panel[1].get()))
+	calls.link = "no websocket"
+	T.ok(string.find(panel[1].get(), "WebSocket", 1, true) ~= nil, "or that the executor can't open the link")
+	calls.link = nil
+	T.ok(panel[2].name == "Look for my main again" and panel[2].kind == "button", "and a button to look again")
+	panel[2].press()
+	T.eq(calls.reconnects, 1, "which opens the link again")
 	pl.play("slash1", { fade = 0 })
 	frames(w, "idle", 8)
 	local motor = U.parts.Torso:FindFirstChild("Right Shoulder")

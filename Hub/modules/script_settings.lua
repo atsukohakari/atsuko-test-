@@ -1,6 +1,6 @@
 local Mod = {}
 
-local KINDS = { switch = true, slider = true, choice = true, button = true }
+local KINDS = { switch = true, slider = true, choice = true, button = true, info = true }
 local MAX_ITEMS = 40
 local MAX_OPTIONS = 24
 
@@ -19,6 +19,11 @@ function Mod.clean(list)
 			if d.kind == "button" then
 				if type(d.press) == "function" then
 					item.press = d.press
+					ok = true
+				end
+			elseif d.kind == "info" then
+				if type(d.get) == "function" then
+					item.get = d.get
 					ok = true
 				end
 			elseif type(d.get) == "function" and type(d.set) == "function" then
@@ -203,6 +208,33 @@ function Mod.row(ctx, parent, order, s)
 			render()
 		end)
 		Ctl.hoverable(row)
+		render()
+		return render
+	elseif s.kind == "info" then
+		local box = UI.new("Frame", {
+			Name = "Setting",
+			BackgroundColor3 = T.card,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			LayoutOrder = order,
+		}, parent)
+		UI.corner(box, 12)
+		UI.pad(box, 12, 12, 9, 10)
+		UI.list(box, 3)
+		UI.label(box, { Text = string.upper(s.name), Font = ctx.FONT_B, TextSize = 10, TextColor3 = T.dim, Size = UDim2.new(1, 0, 0, 13), LayoutOrder = 1 })
+		local val = UI.label(box, {
+			Name = "Value",
+			TextSize = 12,
+			TextColor3 = T.text,
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			LayoutOrder = 2,
+		})
+		local function render()
+			val.Text = tostring(read(""))
+		end
 		render()
 		return render
 	elseif s.kind == "button" then

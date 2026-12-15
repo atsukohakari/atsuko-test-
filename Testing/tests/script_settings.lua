@@ -3,7 +3,7 @@ local henv = Runner.boot({ seconds = 6 })
 local core, hub = henv.core, henv.hub
 local genv = henv.genv
 
-local probe = { on = false, power = 3, part = "Head", pressed = 0 }
+local probe = { on = false, power = 3, part = "Head", pressed = 0, status = "Looking for your main" }
 genv.SettingsProbe = probe
 
 local SRC = [[
@@ -14,6 +14,7 @@ g.AtsukoHub.Settings.register({
 	{ name = "Power", kind = "slider", min = 1, max = 10, step = 1, get = function() return p.power end, set = function(v) p.power = v end },
 	{ name = "Body part", kind = "choice", options = { "Random", "Head", "Torso", "Right Arm" }, get = function() return p.part end, set = function(v) p.part = v end },
 	{ name = "Heal", kind = "button", press = function() p.pressed = p.pressed + 1 end },
+	{ name = "Status", kind = "info", get = function() return p.status end },
 	{ name = "Broken", kind = "switch" },
 	{ name = "", kind = "switch", get = function() return true end, set = function() end },
 	{ name = "Wrong kind", kind = "wizard", get = function() return 1 end, set = function() end },
@@ -94,7 +95,12 @@ do
 	T.eq(s.Visible, true, "the section shows once the script hands over its settings")
 	T.ok(string.find(texts(s), "SETTINGS", 1, true) ~= nil, "with a SETTINGS heading")
 	local list = rows()
-	T.eq(#list, 4, "the four good settings, the broken ones are left out: " .. texts(s))
+	T.eq(#list, 5, "the five good settings, the broken ones are left out: " .. texts(s))
+	T.ok(string.find(texts(list[5]), "STATUS", 1, true) ~= nil and string.find(texts(list[5]), "Looking for your main", 1, true) ~= nil, "an info line shows text, nothing to tap")
+	probe.status = "Paired with Main"
+	hub.Bus.fire("scriptSettings", entry.path)
+	henv.run(0.2)
+	T.ok(string.find(texts(list[5]), "Paired with Main", 1, true) ~= nil, "and it updates when the script says so")
 	T.ok(string.find(texts(list[1]), "Practice dummy", 1, true) ~= nil, "a switch first, in the script's order")
 	T.ok(string.find(texts(list[2]), "Power", 1, true) ~= nil, "then the slider")
 	T.ok(string.find(texts(list[3]), "Body part", 1, true) ~= nil and string.find(texts(list[3]), "Head", 1, true) ~= nil, "then the choice with its value")
