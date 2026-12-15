@@ -5578,6 +5578,7 @@ function Core.makeEnv(rec)
 		cmdHandles[#cmdHandles + 1] = handle
 		return handle
 	end
+	env.AtsukoHub.Settings = { register = function(list) return Core.scriptSettings("register", rec, list) end }
 	env.AtsukoHub.Commands = {
 		register = function(list, opts)
 			if not Core.Dispatch or rec.stopping then return nil end
@@ -6240,6 +6241,7 @@ Core.API = {
 		task.defer(Bus.fire, "align")
 		return true
 	end,
+	Settings = { register = function(list) return Core.scriptSettings("register", nil, list) end },
 }
 GENV.AtsukoHub = Core.API
 GENV.AtsukoNotify = Core.API.Notify
@@ -10824,14 +10826,19 @@ D.back.Activated:Connect(function()
 	Detail.close()
 end)
 
-D.optRespawn = Ctl.toggle(D.scroll, 4, "Respawn when stopped", nil, function()
+D.settings = UI.new("Frame", { Name = "ScriptSettings", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 4, Visible = false }, D.scroll)
+function Core.scriptSettings(fn, ...)
+	local m = Core.loadModule("script_settings")
+	if m then return m[fn]({ Core = Core, UI = UI, Ctl = Ctl, T = T, FONT_B = FONT_B, Log = Log, Util = Util, Bus = Bus, S = S, SHARED = SHARED, Runner = Runner, D = D, Detail = Detail, X = X, save = saveSettings }, ...) end
+end
+D.optRespawn = Ctl.toggle(D.scroll, 5, "Respawn when stopped", nil, function()
 	return Detail.entry ~= nil and Runner.wantsRespawn(Detail.entry.path)
 end, function(v)
 	if not Detail.entry then return end
 	Core.perScript(Detail.entry.path).respawn = v
 	saveSettings()
 end)
-D.optAuto = Ctl.toggle(D.scroll, 5, "Run when the hub loads", nil, function()
+D.optAuto = Ctl.toggle(D.scroll, 6, "Run when the hub loads", nil, function()
 	local p = Detail.entry and S.perScript[Detail.entry.path]
 	return type(p) == "table" and p.autorun == true
 end, function(v)
@@ -10840,7 +10847,7 @@ end, function(v)
 	saveSettings()
 end)
 
-D.tools = UI.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 36), LayoutOrder = 6 }, D.scroll)
+D.tools = UI.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 36), LayoutOrder = 7 }, D.scroll)
 function Core.smallButton(parent, icon, text, i)
 	local b = UI.button(parent, {
 		BackgroundColor3 = T.card,
@@ -10966,6 +10973,7 @@ function Detail.fill(e)
 	D.optRespawn.render(false)
 	D.optAuto.render(false)
 	Detail.refresh()
+	task.spawn(Core.scriptSettings, "build")
 	Core.loadAbout(e, false)
 end
 

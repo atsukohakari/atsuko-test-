@@ -1,4 +1,4 @@
-local Kit = { version = 1 }
+local Kit = { version = 2 }
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -965,6 +965,15 @@ function Kit.start(cfg)
 	function K.command(def)
 		cmds[#cmds + 1] = def
 	end
+	local sets, setHandle = {}, nil
+	function K.setting(def)
+		sets[#sets + 1] = def
+	end
+	function K.settingsChanged()
+		if setHandle and type(setHandle.changed) == "function" then
+			pcall(setHandle.changed)
+		end
+	end
 
 	local music = nil
 	K.musicOn = cfg.music ~= false
@@ -1294,6 +1303,12 @@ function Kit.start(cfg)
 			end
 			if #cmds > 0 and type(h.Commands) == "table" and type(h.Commands.register) == "function" then
 				pcall(h.Commands.register, cmds, { short = cfg.short or string.lower(TITLE:gsub("[^%w]", "")) })
+			end
+			if #sets > 0 and type(h.Settings) == "table" and type(h.Settings.register) == "function" then
+				local okS, got = pcall(h.Settings.register, sets)
+				if okS then
+					setHandle = got
+				end
 			end
 			if type(h.OnStop) == "function" then
 				h.OnStop(function()

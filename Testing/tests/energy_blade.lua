@@ -165,7 +165,14 @@ genv.AtsukoAlignment = {
 }
 
 local toasts, cmds, stops, ready = {}, {}, {}, 0
+local settingLists, settingPings = {}, 0
 genv.AtsukoHub = {
+	Settings = { register = function(list)
+		settingLists[#settingLists + 1] = list
+		return { changed = function()
+			settingPings += 1
+		end }
+	end },
 	Notify = function(title, text)
 		toasts[#toasts + 1] = tostring(title) .. "|" .. tostring(text)
 	end,
@@ -373,6 +380,22 @@ do
 	T.eq(toastHas("Lolbitter's Energy Blade"), false, "no description pop-up when it starts")
 	T.ok(toastHas("backup effects"), "it says when it can't load the model")
 	T.same(genv.AtsukoAlign.tabs, { "Blade", "Hilt" }, "a hat job for the blade and one for an optional hilt")
+	local sets = settingLists[#settingLists] or {}
+	local byName = {}
+	for _, s in ipairs(sets) do
+		byName[s.name] = s
+	end
+	local pd = byName["Practice dummy (no alt needed)"]
+	T.ok(pd ~= nil and pd.kind == "switch", "Practice dummy is a switch on the script's panel in the hub")
+	T.ok(byName["No cooldown"] ~= nil and byName["Sounds"] ~= nil, "with the other Energy Blade settings")
+	if pd then
+		local was = pd.get()
+		local pings = settingPings
+		pd.set(not was)
+		T.eq(pd.get(), not was, "flipping it from the panel changes the setting")
+		T.ok(settingPings > pings, "and tells the panel to redraw")
+		pd.set(was)
+	end
 	local blade, bj = hatWorld(w, w.sword[1])
 	T.eq(bj.Part1, w.api.V.HumanoidRootPart, "the blade hat is in use")
 	T.ok((blade.Position - U.world["Right Arm"].Position).Magnitude < 5, "in the right hand")

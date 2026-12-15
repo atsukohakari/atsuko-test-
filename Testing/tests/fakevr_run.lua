@@ -150,8 +150,8 @@ do
 		end
 	end
 	T.eq(said, false, "no start-up text pop-up: " .. table.concat(toasts, " / "))
-	local credits = readsource("Hub/credits.json")
-	T.ok(string.find(credits, "0866", 1, true) and string.find(credits, "Abacaxl", 1, true) and string.find(credits, "im_patrick", 1, true) and string.find(credits, "saucekid", 1, true), "its makers are on the hub's credits page")
+	local manifest = readsource("Scripts/manifest.json")
+	T.ok(string.find(manifest, "0866", 1, true) and string.find(manifest, "Abacaxl", 1, true) and string.find(manifest, "im_patrick", 1, true) and string.find(manifest, "saucekid", 1, true), "its makers are still named on the script itself")
 end
 
 local FV = genv.AtsukoFakeVR

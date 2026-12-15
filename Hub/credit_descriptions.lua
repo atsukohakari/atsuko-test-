@@ -1,230 +1,115 @@
 return {
 	{
-		Name = "Atsuko",
-		Description = "he's a weird guy ngl, plus he's soooo lazy like very lazyy..... and he's a femboy so.. yeah :3",
+		Name = "Atsuko (also known as Atsuko Hakari)",
+		Description = "Creator on this script, i guess",
+		Another_Description = "Also, this guy single handled making this script with AI, so i might be a skid or vibecoder >:3",
+	},
+	{
+		Name = "Claude",
+		Description = "Bugs and Fixes, Claude is actually so good ngl >:3",
 	},
 	{
 		Name = "Tester",
 		Description = "Just a tester lol, he's a cool guy :3",
 	},
 	{
-		Name = "MyWorld & rqz",
-		Description = "Made FDless.",
+		Name = "MyWorld and rqz",
+		Description = 'The only reanimate that i can use.. "FDless"',
 	},
 	{
 		Name = "Genesis FE",
-		Description = "Made the Lightning Cannon.",
+		Description = "Made the Lightning Cannon (thank you White Hat for Deobfuscating this)",
 	},
 	{
 		Name = "STEVETHEREALONE",
-		Description = "Made Uhhhhhh.",
-	},
-	{
-		Name = "BoredGal",
-		Description = "Patched Uhhhhhh.",
-	},
-	{
-		Name = "Awes955",
-		Description = "Made the Uhhhhhh mod.",
-	},
-	{
-		Name = "Dubmood",
-		Description = "Made music in Uhhhhhh.",
-	},
-	{
-		Name = "4mat",
-		Description = "Made music in Uhhhhhh.",
-	},
-	{
-		Name = "MASTER BOOT RECORD",
-		Description = "Made music in Uhhhhhh.",
-	},
-	{
-		Name = "AALib",
-		Description = "Made AALib.",
-	},
-	{
-		Name = "Solary-3",
-		Description = "Made dances in Uhhhhhh.",
+		Description = "Made Uhhhhhh Reanimate (It's actually a good script because it has emotes and stuff)",
 	},
 	{
 		Name = "Gelatek",
-		Description = "Made GelatekReanimate.",
+		Description = "Made GelatekReanimate, i think Gelatek Hub and Gelatek are the same author.. but i guess yeah",
 	},
 	{
-		Name = "Mizt",
-		Description = "Made the hat renamer.",
+		Name = "Vulnerali / padero and andrfix",
+		Description = "Made Studio Dummy V3, and andrfix for the movements",
 	},
 	{
-		Name = "4eyedfool",
-		Description = "Made the artificial heartbeat.",
+		Name = "MLG Super Killer and Epic",
+		Description = 'Both created "Snake Banisher V3" (i think..)',
 	},
 	{
-		Name = "Vulnerali / padero",
-		Description = "Made Studio Dummy V4.",
-	},
-	{
-		Name = "andrfix",
-		Description = "Made the Studio Dummy modes.",
-	},
-	{
-		Name = "MLG Super Killer",
-		Description = "Made Snake Banisher.",
-	},
-	{
-		Name = "Epic",
-		Description = "Made Snake Banisher V3.",
-	},
-	{
-		Name = "Supr14",
-		Description = "Made Dubstep Gun.",
-	},
-	{
-		Name = "BloxinStud10",
-		Description = "Made the Dubstep Gun songs.",
-	},
-	{
-		Name = "NoobyGames12",
-		Description = "Made Neptunian V.",
+		Name = "Supr14 (and White Hat i think..)",
+		Description = "Made Dubstep Gun (sorry for deobfuscating this, i only tried fixing it..)",
 	},
 	{
 		Name = "gObl00x (random_hacke6)",
-		Description = "Made Neptunian V Gun.",
+		Description = "This guy only got added because i added one of his scripts",
 	},
 	{
 		Name = "Tory",
-		Description = "Made the Neptunian V remake and Exotic Ban Hammer.",
+		Description = "Made (and i think remake) Neptunian V",
 	},
 	{
 		Name = "Lolbitter",
-		Description = "Made Energy Blade.",
-	},
-	{
-		Name = "Asarii_IV",
-		Description = "Made Last Star.",
-	},
-	{
-		Name = "StratopshericAero",
-		Description = "Made the Last Star animations.",
-	},
-	{
-		Name = "GunsForGunsKidd",
-		Description = "Made the Last Star rigs.",
-	},
-	{
-		Name = "DangerRedile",
-		Description = "Made the Last Star modes.",
+		Description = "Imported Energy Blade, actually he/she didn't created this.",
 	},
 	{
 		Name = "Gelatek Hub",
-		Description = "Made The Hotline and The Sniper.",
+		Description = 'Made both "The Hotline" and "The Sniper".',
 	},
 	{
-		Name = "Booga",
-		Description = "Made the first Addict.",
-	},
-	{
-		Name = "MelonScripter",
-		Description = "Converted Addict, Internal War and Master Chief.",
-	},
-	{
-		Name = "Melon",
-		Description = "Made Commander V2.",
-	},
-	{
-		Name = "Shackluster",
-		Description = "Made Commander CR.",
-	},
-	{
-		Name = "Helkern",
-		Description = "Made Master Chief.",
-	},
-	{
-		Name = "Auxnos",
-		Description = "Made Bloodwater.",
-	},
-	{
-		Name = "Emper",
-		Description = "Made the reanimate in Addict, Internal War and Master Chief.",
-	},
-	{
-		Name = "BeezelduD",
-		Description = "Made Internal War.",
-	},
-	{
-		Name = "0866",
-		Description = "Made CLOVR.",
-	},
-	{
-		Name = "Abacaxl",
-		Description = "Made CLOVR.",
-	},
-	{
-		Name = "im_patrick",
-		Description = "Made FakeVR.",
-	},
-	{
-		Name = "saucekid",
-		Description = "Made RERilla.",
+		Name = "MelonScripter (or Melon)",
+		Description = 'Created or Converted "Addict", "Commander V2", "InternalWar", and "Master Chief".',
 	},
 	{
 		Name = "Dark Eccentric",
-		Description = "Showcased the Book Reader.",
+		Description = "Thank you for showcasing Book Reader script",
 	},
 	{
 		Name = "Edge & the Infinite Yield team",
-		Description = "Made Infinite Yield.",
+		Description = "Some of the commands are used on this script.",
 	},
 	{
 		Name = "CMD-X",
-		Description = "Made CMD-X.",
+		Description = "Some of the commands are used on this script.",
 	},
 	{
 		Name = "Fates Admin",
-		Description = "Made Fates Admin.",
-	},
-	{
-		Name = "ScriptBlox",
-		Description = "Made ScriptBlox.",
+		Description = "Some of the commands are used on this script.",
 	},
 	{
 		Name = "Phineas (Lanyard)",
-		Description = "Made Lanyard.",
+		Description = "please join their discord server (https://discord.gg/lanyard)",
 	},
 	{
 		Name = "yt-dlp",
-		Description = "Made yt-dlp.",
+		Description = 'Only if roblox supports ".mp4" instead of ".webm"',
 	},
 	{
 		Name = "LRCLIB (tranxuanthang)",
-		Description = "Made LRCLIB.",
+		Description = "W for making lyrics on some of the music/songs",
 	},
 	{
 		Name = "ntfy (Philipp C. Heckel)",
-		Description = "Made ntfy.",
+		Description = "For the chatsz like in script chat",
 	},
 	{
 		Name = "Spotify",
-		Description = "Made Spotify.",
+		Description = "Do i really need to credit this?",
 	},
 	{
 		Name = "YouTube (Google)",
-		Description = "Made YouTube.",
+		Description = "Do i really need to credit this?",
 	},
 	{
 		Name = "Google AI Studio (Gemini)",
-		Description = "Made Gemini.",
+		Description = 'I only added Gemini for "AI" purposes..',
 	},
 	{
 		Name = "Lucide",
-		Description = "Made Lucide.",
-	},
-	{
-		Name = "images.weserv.nl",
-		Description = "Made images.weserv.nl.",
+		Description = "Logo for our script, like the tabs",
 	},
 	{
 		Name = "Blue Archive",
-		Description = "Made Blue Archive.",
+		Description = "I love playing Blue archive, but i hate the fandom..",
 	},
 }

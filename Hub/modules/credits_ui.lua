@@ -351,7 +351,7 @@ function Mod.validate(data)
 			problems[#problems + 1] = "section '" .. name .. "' has nobody in it"
 		end
 	end
-	for _, id in ipairs({ "atsuko", "tester-11345577877", "tory" }) do
+	for _, id in ipairs({ "atsuko", "claude", "tester-11345577877", "tory" }) do
 		if not seen[id] then
 			problems[#problems + 1] = "the entry " .. id .. " is missing"
 		end
@@ -455,6 +455,11 @@ function Mod.applyNotes(clean, list)
 		if type(item) == "table" then
 			local name = item.Name or item.name or item.Username or item.username
 			local text = Mod.noteText(item.Description or item.description)
+			local more = Mod.noteText(item.Another_Description or item.another_description)
+			if text and more then
+				local joined = text .. (string.find(text, "%w$") and ". " or " ") .. more
+				text = Mod.noteText(joined) or text
+			end
 			if isText(name) and trim(name) ~= "" and text then
 				map[noteKey(name)] = text
 			end

@@ -2,13 +2,15 @@ local Runner = loadmodule("Testing/mocks/boot_runner.lua")
 local Mod = loadmodule("Hub/modules/credits_ui.lua")
 
 local SENTENCE = "Just a tester lol, he's a cool guy :3"
-local ATSUKO = "he's a weird guy ngl, plus he's soooo lazy like very lazyy..... and he's a femboy so.. yeah :3"
+local ATSUKO = "Creator on this script, i guess. Also, this guy single handled making this script with AI, so i might be a skid or vibecoder >:3"
+local ATSUKO_NAME = "Atsuko (also known as Atsuko Hakari)"
+local CLAUDE = "Bugs and Fixes, Claude is actually so good ngl >:3"
 local TESTER_ID = 11345577877
 local TORY_ID = 4242
 local PICTURE = "Atsuko Hub/Hub/credits/atsuko.png"
 local BADGE = "Atsuko Hub/Hub/credits/verified.png"
 local PNG = "\137PNG\r\n\26\n" .. string.rep("x", 80)
-local TOTAL = 57
+local TOTAL = 28
 
 local USERS = {
 	[TESTER_ID] = { name = "testerlogin", display = "Test Nick" },
@@ -119,7 +121,7 @@ end
 
 local function boot(extra)
 	extra = extra or {}
-	local files = { [PICTURE] = PNG, [BADGE] = PNG }
+	local files = { [PICTURE] = PNG, [BADGE] = PNG, ["Atsuko Hub/Hub/credits/claude.png"] = PNG }
 	for k, v in pairs(extra.files or {}) do
 		files[k] = v
 	end
@@ -173,12 +175,12 @@ do
 	T.eq(first(w, "Grip").Visible, false, "no grip on a computer")
 	T.ok(withText(w, "Credits") ~= nil, "the title")
 	T.ok(withText(w, "The people and projects behind Atsuko Hub") ~= nil, "the subtitle")
-	T.eq(first(w, "Stats").Text, TOTAL .. " credited  ·  7 groups  ·  3 verified", "the numbers")
+	T.eq(first(w, "Stats").Text, TOTAL .. " credited  ·  7 groups  ·  4 verified", "the numbers")
 	T.eq(#named(w, "Chip"), 8, "All and seven groups as chips")
 	T.ok(chip(env, "All") ~= nil, "the All chip")
 	T.eq(chip(env, "All"):GetAttribute("Selected"), true, "All is picked")
 	T.eq(#cards(env), TOTAL, "a card for everyone")
-	T.eq(#featured(env), 3, "three in the spotlight, Blue Archive too")
+	T.eq(#featured(env), 4, "four in the spotlight, Blue Archive too")
 	T.eq(cardFor(cards(env), "Roblox"), nil, "Roblox is not credited")
 	local grid = first(first(body(env), "Group"), "UIGridLayout")
 	local inner = ww - 32 - 4
@@ -191,12 +193,13 @@ end
 T.section("credits_ui: the spotlight, badges and pictures")
 do
 	local spot = featured(env)
-	local atsuko = cardFor(spot, "Atsuko")
+	local atsuko = cardFor(spot, ATSUKO_NAME)
+	local claude = cardFor(spot, "Claude")
 	local tester = cardFor(spot, "Test Nick")
 	T.ok(atsuko ~= nil, "Atsuko is in the spotlight")
-	T.eq(cardFor(spot, "Claude"), nil, "Claude is not in the credits")
+	T.ok(claude ~= nil, "Claude is in the spotlight")
 	T.ok(tester ~= nil, "the tester is in the spotlight with his Roblox nickname")
-	for _, c in ipairs({ atsuko, tester }) do
+	for _, c in ipairs({ atsuko, claude, tester }) do
 		local badge = c and first(first(c, "NameRow"), "Verified") or nil
 		T.ok(badge ~= nil, "a badge after the name")
 		local official = badge and first(badge, "Official") or nil
@@ -212,15 +215,20 @@ do
 	T.eq(first(first(atsuko, "HandleRow"), "Verified"), nil, "no badge after the @username, only after the nickname")
 	T.eq(first(tester, "Handle").Text, "@testerlogin", "the tester's username")
 	T.eq(first(first(tester, "HandleRow"), "Verified"), nil, "and no badge after it")
+	T.eq(first(claude, "HandleRow").Visible, false, "Claude has no handle line")
+	local cphoto = first(first(claude, "Avatar"), "Photo")
+	T.eq(cphoto.Visible, true, "Claude's picture shows")
+	T.eq(cphoto.Image, "rbxasset://Atsuko Hub/Hub/credits/claude.png", "the Claude picture shipped in Hub/credits")
+	T.ok(withText(claude, CLAUDE) ~= nil, "the owner's words for Claude on its card")
 	T.ok(withText(atsuko, ATSUKO) ~= nil, "Atsuko's own words on his card")
 	T.ok(withText(tester, SENTENCE) ~= nil, "the tester's sentence on his card")
 	local tory = cardFor(cards(env), "Tory")
 	T.ok(tory ~= nil, "Tory has a card")
 	T.eq(first(tory, "Verified"), nil, "no badge for someone not verified")
 	T.eq(first(first(tory, "Avatar"), "Photo").Visible, true, "Tory's Roblox picture, found from his username")
-	local dub = cardFor(cards(env), "Dubmood")
+	local dub = cardFor(cards(env), "Lolbitter")
 	T.eq(first(first(dub, "Avatar"), "Photo").Visible, false, "no picture for someone without one")
-	T.eq(first(first(dub, "Avatar"), "Monogram").Text, "D", "a letter instead")
+	T.eq(first(first(dub, "Avatar"), "Monogram").Text, "L", "a letter instead")
 	T.ok(first(dub, "Blurb").Text ~= "", "every card has a few words")
 	local seen = {}
 	for _, call in ipairs(env.thumbCalls or {}) do
@@ -245,7 +253,7 @@ do
 	T.ok(withText(d, "PERSON") ~= nil, "what he is")
 	T.ok(withText(d, "Neptunian V remake author") ~= nil, "his role")
 	T.ok(withText(d, "DESCRIPTION") ~= nil, "a Description heading")
-	T.ok(withText(first(d, "Description"), "Made the Neptunian V remake and Exotic Ban Hammer.") ~= nil, "his description")
+	T.ok(withText(first(d, "Description"), "Made (and i think remake) Neptunian V") ~= nil, "his description, as the owner wrote it")
 	T.eq(withText(d, "WHAT THEY DID"), nil, "no What they did any more")
 	T.eq(withText(d, "WHY THEY ARE HERE"), nil, "and no Why they are here")
 	T.eq(first(d, "Did"), nil)
@@ -266,7 +274,7 @@ do
 	T.eq(env.opened[#env.opened], "https://youtube.com/@jskfhggjxu", "Open sends his channel to the browser")
 	env.run(1.6)
 	for _ = 1, 5 do
-		tap(cardFor(cards(env), "Dubmood"))
+		tap(cardFor(cards(env), "Lolbitter"))
 	end
 	env.run(0.1)
 	T.eq(#named(win(env), "Detail"), 1, "taps under an open page do nothing")
@@ -315,9 +323,9 @@ do
 	T.ok(win(env) ~= nil, "but not the window")
 end
 
-T.section("credits_ui: Atsuko's page")
+T.section("credits_ui: Atsuko's and Claude's pages")
 do
-	tap(cardFor(featured(env), "Atsuko"))
+	tap(cardFor(featured(env), ATSUKO_NAME))
 	env.run(1)
 	local d = detail(env)
 	T.ok(withText(first(d, "Description"), ATSUKO) ~= nil, "Atsuko's description, as he wrote it")
@@ -326,6 +334,17 @@ do
 	T.eq(first(d, "Username").Text, "@AtsukoHakariBA", "his Roblox username")
 	T.ok(withText(d, "Hub author") ~= nil, "his role")
 	tap(first(d, "Back"))
+	env.run(1)
+	tap(cardFor(featured(env), "Claude"))
+	env.run(1)
+	local c = detail(env)
+	T.eq(first(c, "Name").Text, "Claude", "Claude's page")
+	T.ok(first(first(c, "NameRow"), "Verified") ~= nil, "with a badge")
+	T.eq(#named(c, "Copy"), 2, "two links")
+	T.ok(withText(c, "AI ASSISTANT") ~= nil, "what it is")
+	T.ok(withText(c, "Bug fixes") ~= nil, "its role")
+	T.ok(withText(first(c, "Description"), CLAUDE) ~= nil, "the owner's words for Claude")
+	tap(first(c, "Back"))
 	env.run(1)
 end
 
@@ -344,10 +363,10 @@ do
 	T.ok(withText(body(env), "Nobody matches that.") ~= nil, "and it says so")
 	box.Text = "verified"
 	env.run(0.5)
-	T.eq(#cards(env), 3, "verified finds the three badges")
+	T.eq(#cards(env), 4, "verified finds the four badges")
 	box.Text = "  Dubstep "
 	env.run(0.5)
-	T.ok(#cards(env) >= 2, "a script name finds the people around it")
+	T.ok(#cards(env) >= 1, "a script name finds the people behind it")
 	for i = 1, 8 do
 		box.Text = string.sub("blue archive", 1, i)
 	end
@@ -356,7 +375,7 @@ do
 	box.Text = ""
 	env.run(0.5)
 	T.eq(#cards(env), TOTAL, "everyone again")
-	T.eq(#featured(env), 3, "and the spotlight")
+	T.eq(#featured(env), 4, "and the spotlight")
 	tap(chip(env, "Testers"))
 	env.run(0.5)
 	T.eq(#cards(env), 1, "the Testers chip shows one card")
@@ -365,10 +384,10 @@ do
 	T.eq(chip(env, "All"):GetAttribute("Selected"), false, "All is not")
 	tap(chip(env, "Reanimation"))
 	env.run(0.5)
-	T.eq(#cards(env), 12, "the reanimation people, without the two who only helped")
-	box.Text = "music"
+	T.eq(#cards(env), 3, "the three reanimation people the owner kept")
+	box.Text = "gelatek"
 	env.run(0.5)
-	T.ok(#cards(env) >= 3 and #cards(env) < 14, "search inside a group")
+	T.eq(#cards(env), 2, "search inside a group: Gelatek, and MyWorld whose FDless method Gelatek uses, but not Gelatek Hub from Scripts")
 	box.Text = ""
 	tap(chip(env, "All"))
 	env.run(0.5)
@@ -609,7 +628,7 @@ do
 	T.ok(tester ~= nil, "the tester shows the fallback name")
 	T.eq(first(first(tester, "Avatar"), "Photo").Visible, false, "no picture")
 	T.eq(first(first(tester, "Avatar"), "Monogram").Text, "T", "a letter")
-	local atsuko = cardFor(featured(e4), "Atsuko")
+	local atsuko = cardFor(featured(e4), ATSUKO_NAME)
 	T.eq(first(first(atsuko, "Avatar"), "Photo").Visible, false, "a file that is not a picture is not shown")
 	T.eq(first(first(atsuko, "Avatar"), "Monogram").Visible, true, "his letter instead")
 	tap(tester)
@@ -629,7 +648,7 @@ do
 	local b6 = openAbout(e6)
 	tap(b6.button)
 	e6.run(2)
-	local badge = first(first(cardFor(featured(e6), "Atsuko"), "NameRow"), "Verified")
+	local badge = first(first(cardFor(featured(e6), ATSUKO_NAME), "NameRow"), "Verified")
 	T.ok(badge ~= nil, "there is still a badge")
 	T.eq(first(badge, "Official").Visible, false, "no picture")
 	T.eq(#named(badge, "Seal"), 2, "the drawn seal")

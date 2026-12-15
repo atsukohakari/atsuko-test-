@@ -15,7 +15,7 @@ local function hubRead(path)
 end
 
 local Kit = genv.AtsukoMoveset
-if type(Kit) ~= "table" or (tonumber(Kit.version) or 0) < 1 then
+if type(Kit) ~= "table" or (tonumber(Kit.version) or 0) < 2 then
 	local src = hubRead("Hub/Moveset.lua")
 	local fn = src and loadstring(src, "=Moveset")
 	local ok, got = false, nil
@@ -1215,6 +1215,9 @@ function Uhh.new(cfg)
 		ctl.value = v
 		ctl.Changed.fire(v)
 		task.defer(saveConfig)
+		if type(K.settingsChanged) == "function" then
+			K.settingsChanged()
+		end
 	end
 	local function idOf(text)
 		local id = string.lower((string.gsub(text, "[^%w]", "")))
@@ -1229,7 +1232,44 @@ function Uhh.new(cfg)
 		cmdIds[id] = true
 		return id
 	end
+	local function settings()
+		if type(K.setting) ~= "function" then
+			return
+		end
+		for _, ctl in ipairs(controls) do
+			local def = { name = ctl.text, desc = ctl.desc }
+			if ctl.kind == "switch" then
+				def.kind = "switch"
+			elseif ctl.kind == "slider" then
+				def.kind, def.min, def.max, def.step = "slider", ctl.min, ctl.max, ctl.step
+			elseif ctl.kind == "dropdown" then
+				def.kind, def.options = "choice", ctl.options
+			elseif ctl.kind == "button" then
+				def.kind = "button"
+				def.press = function()
+					ctl.Activated.fire()
+				end
+			end
+			if def.kind and def.kind ~= "button" then
+				def.get = function()
+					return ctl.value
+				end
+				def.set = function(v)
+					if ctl.kind == "switch" then
+						v = v == true
+					elseif ctl.kind == "slider" then
+						v = tonumber(v) or ctl.value
+					end
+					setControl(ctl, v)
+				end
+			end
+			if def.kind then
+				K.setting(def)
+			end
+		end
+	end
 	local function commands()
+		settings()
 		for _, ctl in ipairs(controls) do
 			local name = ctl.text
 			if ctl.kind == "switch" then

@@ -13,7 +13,7 @@
     {
       "id": "atsuko",
       "section": "The hub",
-      "name": "Atsuko",
+      "name": "Atsuko (also known as Atsuko Hakari)",
       "handle": "AtsukoHakariBA",
       "kind": "person",
       "roles": [
@@ -36,11 +36,47 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "he's a weird guy ngl, plus he's soooo lazy like very lazyy..... and he's a femboy so.. yeah :3",
+      "description": "Creator on this script, i guess. Also, this guy single handled making this script with AI, so i might be a skid or vibecoder >:3",
       "license": "",
       "source": "HOME_REPO in AtsukoHub.lua, the README install line and the hub footer ('made by atsukohakari'); the description, the picture and the badge are the owner's own request; the Roblox username AtsukoHakariBA is the owner's own",
       "verified": true,
       "picture": "Hub/credits/atsuko.png"
+    },
+    {
+      "id": "claude",
+      "section": "The hub",
+      "name": "Claude",
+      "handle": "",
+      "kind": "assistant",
+      "roles": [
+        "Bug fixes",
+        "Code and testing"
+      ],
+      "usedIn": [
+        "Hub code",
+        "Reanimation",
+        "Tests"
+      ],
+      "links": {
+        "github": "",
+        "discord": "",
+        "youtube": "",
+        "website": "https://www.anthropic.com/claude",
+        "roblox": "",
+        "other": [
+          "https://claude.ai"
+        ]
+      },
+      "roblox": {
+        "username": "",
+        "userId": null
+      },
+      "profileStyle": "full",
+      "description": "Bugs and Fixes, Claude is actually so good ngl >:3",
+      "license": "",
+      "source": "the owner's request (credit, badge)",
+      "verified": true,
+      "picture": "Hub/credits/claude.png"
     },
     {
       "id": "tester-11345577877",
@@ -74,7 +110,7 @@
     {
       "id": "myworld-rqz",
       "section": "Reanimation",
-      "name": "MyWorld & rqz",
+      "name": "MyWorld and rqz",
       "handle": "",
       "kind": "team",
       "roles": [
@@ -100,7 +136,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made FDless.",
+      "description": "The only reanimate that i can use.. \"FDless\"",
       "license": "",
       "source": "README credits table; the FDless header and the header of every Main Script ('FDless Reanimate by MyWorld continued by rqz', 'Patchma Hub Discord'); the Addict_1.lua header ('MyWorld (optimization on reanimate)') and the InternalWar_FDless.lua header ('MyWorld - Optimization on reanimate'); the MasterChief header ('MyWorld - Optimization')",
       "verified": false,
@@ -134,228 +170,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Uhhhhhh.",
+      "description": "Made Uhhhhhh Reanimate (It's actually a good script because it has emotes and stuff)",
       "license": "MIT License, Copyright (c) 2025 STEVETHEREALONE. The file header also says: Thou shalth not steal. Point at this source if you used a snippet here.",
       "source": "README credits table; betabetafork.txt header, and the repository and invite its credits page copies (lines 9015 and 9024); the Addict_1.lua header ('emotes: the Uhhhhhh ones by STEVETHEREALONE')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "boredgal",
-      "section": "Reanimation",
-      "name": "BoredGal",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Uhhhhhh patches"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Patched Uhhhhhh.",
-      "license": "",
-      "source": "betabetafork.txt header",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "awes955",
-      "section": "Reanimation",
-      "name": "Awes955",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Uhhhhhh mod"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the Uhhhhhh mod.",
-      "license": "",
-      "source": "betabetafork.txt header",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "dubmood",
-      "section": "Reanimation",
-      "name": "Dubmood",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Music"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh",
-        "Emotes"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made music in Uhhhhhh.",
-      "license": "",
-      "source": "README credits table; betabetafork.txt header (Music) and line 789",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "four-mat",
-      "section": "Reanimation",
-      "name": "4mat",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Music"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made music in Uhhhhhh.",
-      "license": "",
-      "source": "betabetafork.txt header (Music) and line 789",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "master-boot-record",
-      "section": "Reanimation",
-      "name": "MASTER BOOT RECORD",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Music"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made music in Uhhhhhh.",
-      "license": "",
-      "source": "betabetafork.txt header (Music)",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "aalib",
-      "section": "Reanimation",
-      "name": "AALib",
-      "handle": "",
-      "kind": "project",
-      "roles": [
-        "Graphics"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made AALib.",
-      "license": "",
-      "source": "betabetafork.txt header (GFX) and credits page",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "solary-3",
-      "section": "Reanimation",
-      "name": "Solary-3",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Dance songs and animations"
-      ],
-      "usedIn": [
-        "Reanimation / Uhhhhhh",
-        "Emotes"
-      ],
-      "links": {
-        "github": "https://github.com/Solary-3/Scripts",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made dances in Uhhhhhh.",
-      "license": "",
-      "source": "README credits table; betabetafork.txt line 9801 (Sphere.mp3 comes from the Solary-3/Scripts repository)",
       "verified": false,
       "picture": ""
     },
@@ -384,69 +201,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made GelatekReanimate.",
-      "license": "",
-      "source": "GelatekReanimate Main.lua, its credits screen",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "mizt",
-      "section": "Reanimation",
-      "name": "Mizt",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Hat renamer"
-      ],
-      "usedIn": [
-        "Reanimation / Gelatek"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the hat renamer.",
-      "license": "",
-      "source": "GelatekReanimate Main.lua, its credits screen",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "4eyedfool",
-      "section": "Reanimation",
-      "name": "4eyedfool",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Artificial heartbeat"
-      ],
-      "usedIn": [
-        "Reanimation / Gelatek"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the artificial heartbeat.",
+      "description": "Made GelatekReanimate, i think Gelatek Hub and Gelatek are the same author.. but i guess yeah",
       "license": "",
       "source": "GelatekReanimate Main.lua, its credits screen",
       "verified": false,
@@ -455,41 +210,11 @@
     {
       "id": "vulnerali-padero",
       "section": "Scripts",
-      "name": "Vulnerali / padero",
+      "name": "Vulnerali / padero and andrfix",
       "handle": "",
       "kind": "person",
       "roles": [
-        "Studio Dummy V4 author"
-      ],
-      "usedIn": [
-        "Scripts / Studio Dummy V4"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Studio Dummy V4.",
-      "license": "",
-      "source": "README credits table",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "andrfix",
-      "section": "Scripts",
-      "name": "andrfix",
-      "handle": "",
-      "kind": "person",
-      "roles": [
+        "Studio Dummy V4 author",
         "Studio Dummy modes and fly"
       ],
       "usedIn": [
@@ -508,7 +233,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Studio Dummy modes.",
+      "description": "Made Studio Dummy V3, and andrfix for the movements",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -517,41 +242,11 @@
     {
       "id": "mlg-super-killer",
       "section": "Scripts",
-      "name": "MLG Super Killer",
+      "name": "MLG Super Killer and Epic",
       "handle": "",
       "kind": "person",
       "roles": [
-        "Snake Banisher author"
-      ],
-      "usedIn": [
-        "Scripts / Snake Banisher V3"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Snake Banisher.",
-      "license": "",
-      "source": "README credits table",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "epic",
-      "section": "Scripts",
-      "name": "Epic",
-      "handle": "",
-      "kind": "person",
-      "roles": [
+        "Snake Banisher author",
         "Snake Banisher V3 converter"
       ],
       "usedIn": [
@@ -570,7 +265,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Snake Banisher V3.",
+      "description": "Both created \"Snake Banisher V3\" (i think..)",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -579,7 +274,7 @@
     {
       "id": "supr14",
       "section": "Scripts",
-      "name": "Supr14",
+      "name": "Supr14 (and White Hat i think..)",
       "handle": "",
       "kind": "person",
       "roles": [
@@ -601,7 +296,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Dubstep Gun.",
+      "description": "Made Dubstep Gun (sorry for deobfuscating this, i only tried fixing it..)",
       "license": "",
       "source": "README credits table; the DubstepGun.lua header",
       "verified": false,
@@ -632,71 +327,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Lightning Cannon.",
+      "description": "Made the Lightning Cannon (thank you White Hat for Deobfuscating this)",
       "license": "",
       "source": "the Lightning Cannon launcher ('Genesis FE [VERSION 3]', '(c) Genesis FE. All rights reserved.', and its link to the official Genesis Discord)",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "bloxinstud10",
-      "section": "Scripts",
-      "name": "BloxinStud10",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Dubstep Gun songs"
-      ],
-      "usedIn": [
-        "Main Scripts / Dubstep Gun"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the Dubstep Gun songs.",
-      "license": "",
-      "source": "the DubstepGun.lua header ('songs: BloxinStud10's ScriptAssets')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "noobygames12",
-      "section": "Scripts",
-      "name": "NoobyGames12",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Neptunian V author"
-      ],
-      "usedIn": [
-        "Main Scripts / Neptunian V"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Neptunian V.",
-      "license": "",
-      "source": "README credits table; the Neptunian V Gun.lua header",
       "verified": false,
       "picture": ""
     },
@@ -725,7 +358,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Neptunian V Gun.",
+      "description": "This guy only got added because i added one of his scripts",
       "license": "",
       "source": "the Neptunian V Gun.lua header ('convert by gObl00x (random_hacke6)')",
       "verified": false,
@@ -758,7 +391,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made the Neptunian V remake and Exotic Ban Hammer.",
+      "description": "Made (and i think remake) Neptunian V",
       "license": "",
       "source": "the owner's message (discord and youtube); Neptunian_Tory_remake_5.lua (the YeImTory tag 'Neptunian remaker' and the repository its music files come from)",
       "verified": false,
@@ -789,133 +422,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Energy Blade.",
+      "description": "Imported Energy Blade, actually he/she didn't created this.",
       "license": "",
       "source": "the MainModule header ('Made By Lolbitter') in the model the owner sent",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "asarii-iv",
-      "section": "Scripts",
-      "name": "Asarii_IV",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Last Star author"
-      ],
-      "usedIn": [
-        "Main Scripts / Last Star"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Last Star.",
-      "license": "",
-      "source": "the Last Star.lua header",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "stratopsheric-aero",
-      "section": "Scripts",
-      "name": "StratopshericAero",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Last Star animation base"
-      ],
-      "usedIn": [
-        "Main Scripts / Last Star"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the Last Star animations.",
-      "license": "",
-      "source": "the Last Star.lua header",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "gunsforgunskidd",
-      "section": "Scripts",
-      "name": "GunsForGunsKidd",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Last Star animation rigs"
-      ],
-      "usedIn": [
-        "Main Scripts / Last Star"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the Last Star rigs.",
-      "license": "",
-      "source": "the Last Star.lua header",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "dangerredile",
-      "section": "Scripts",
-      "name": "DangerRedile",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Last Star modes"
-      ],
-      "usedIn": [
-        "Main Scripts / Last Star"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the Last Star modes.",
-      "license": "",
-      "source": "the Last Star.lua header",
       "verified": false,
       "picture": ""
     },
@@ -945,56 +454,27 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made The Hotline and The Sniper.",
+      "description": "Made both \"The Hotline\" and \"The Sniper\".",
       "license": "",
       "source": "the TheHotline.lua and TheSniper.lua headers",
       "verified": false,
       "picture": ""
     },
     {
-      "id": "booga",
-      "section": "Scripts",
-      "name": "Booga",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Addict original convert"
-      ],
-      "usedIn": [
-        "Main Scripts / Addict"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the first Addict.",
-      "license": "",
-      "source": "the Addict_1.lua header ('og script: Booga (original convert)')",
-      "verified": false,
-      "picture": ""
-    },
-    {
       "id": "melonscripter",
       "section": "Scripts",
-      "name": "MelonScripter",
+      "name": "MelonScripter (or Melon)",
       "handle": "",
       "kind": "person",
       "roles": [
-        "Addict, Internal War and Master Chief converter"
+        "Addict, Internal War and Master Chief converter",
+        "Commander V2 converter"
       ],
       "usedIn": [
         "Main Scripts / Addict",
         "Main Scripts / InternalWar",
-        "Main Scripts / Master Chief"
+        "Main Scripts / Master Chief",
+        "Main Scripts / Commander V2"
       ],
       "links": {
         "github": "",
@@ -1011,321 +491,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Converted Addict, Internal War and Master Chief.",
+      "description": "Created or Converted \"Addict\", \"Commander V2\", \"InternalWar\", and \"Master Chief\".",
       "license": "",
-      "source": "the Addict_1.lua header ('MelonScripter (fixed, reconverted, edited, aligned)'); the InternalWar_FDless.lua header ('MelonScripter - Converted and Aligned (the og hat version)' and its socials); the MasterChief header ('converted by melon', the quote signed MelonScripter and the MelonScripter socials)",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "melon",
-      "section": "Scripts",
-      "name": "Melon",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Commander V2 converter"
-      ],
-      "usedIn": [
-        "Main Scripts / Commander V2"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Commander V2.",
-      "license": "",
-      "source": "the CommanderV2_2.lua header ('og script: Commander CR by Shackluster, converted by Melon')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "shackluster",
-      "section": "Scripts",
-      "name": "Shackluster",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Commander CR author"
-      ],
-      "usedIn": [
-        "Main Scripts / Commander V2"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Commander CR.",
-      "license": "",
-      "source": "the CommanderV2_2.lua header ('og script: Commander CR by Shackluster')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "helkern",
-      "section": "Scripts",
-      "name": "Helkern",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Master Chief creator"
-      ],
-      "usedIn": [
-        "Main Scripts / Master Chief"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Master Chief.",
-      "license": "",
-      "source": "the MasterChief header ('Helkern - Creator')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "auxnos",
-      "section": "Scripts",
-      "name": "Auxnos",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Bloodwater creator"
-      ],
-      "usedIn": [
-        "Main Scripts / Addict"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Bloodwater.",
-      "license": "",
-      "source": "the Addict_1.lua header ('Auxnos (creator of bloodwater)')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "emper",
-      "section": "Scripts",
-      "name": "Emper",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Reanimate creator"
-      ],
-      "usedIn": [
-        "Main Scripts / Addict",
-        "Main Scripts / InternalWar",
-        "Main Scripts / Master Chief"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made the reanimate in Addict, Internal War and Master Chief.",
-      "license": "",
-      "source": "the Addict_1.lua header ('Emper (reanimate creator)'); the InternalWar_FDless.lua header ('Emper - Reanimate creator'); the MasterChief header ('Emper - Reanimate')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "beezeldud",
-      "section": "Scripts",
-      "name": "BeezelduD",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "Internal War creator"
-      ],
-      "usedIn": [
-        "Main Scripts / InternalWar"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made Internal War.",
-      "license": "",
-      "source": "the InternalWar_FDless.lua header ('BeezelduD - Creator of Internal War')",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "0866",
-      "section": "Scripts",
-      "name": "0866",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "CLOVR co-author"
-      ],
-      "usedIn": [
-        "Scripts / FakeVR"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made CLOVR.",
-      "license": "",
-      "source": "CLOVR's script header: made by 0866 and Abacaxl, thanks to unverified",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "abacaxl",
-      "section": "Scripts",
-      "name": "Abacaxl",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "CLOVR co-author"
-      ],
-      "usedIn": [
-        "Scripts / FakeVR"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made CLOVR.",
-      "license": "",
-      "source": "CLOVR's script header: made by 0866 and Abacaxl, thanks to unverified",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "im-patrick",
-      "section": "Scripts",
-      "name": "im_patrick",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "FakeVR author"
-      ],
-      "usedIn": [
-        "Scripts / FakeVR"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made FakeVR.",
-      "license": "",
-      "source": "FakeVR script header: @im_patrick on youtube",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "saucekid",
-      "section": "Scripts",
-      "name": "saucekid",
-      "handle": "",
-      "kind": "person",
-      "roles": [
-        "RERilla author"
-      ],
-      "usedIn": [
-        "Scripts / FakeVR"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made RERilla.",
-      "license": "",
-      "source": "RERilla script header: saucekid created this script",
+      "source": "the Addict_1.lua header ('MelonScripter (fixed, reconverted, edited, aligned)'); the InternalWar_FDless.lua header ('MelonScripter - Converted and Aligned (the og hat version)' and its socials); the MasterChief header ('converted by melon', the quote signed MelonScripter and the MelonScripter socials); the CommanderV2_2.lua header ('og script: Commander CR by Shackluster, converted by Melon')",
       "verified": false,
       "picture": ""
     },
@@ -1356,7 +524,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Showcased the Book Reader.",
+      "description": "Thank you for showcasing Book Reader script",
       "license": "",
       "source": "Roblox Fe Script Showcase Episode#131/Fe Book Reader on his YouTube channel (the second link); his channel says the scripts he shows are not his own",
       "verified": false,
@@ -1387,7 +555,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Infinite Yield.",
+      "description": "Some of the commands are used on this script.",
       "license": "",
       "source": "README credits table; latest.lua (Infinite Yield): its credits line and the EdgeIY/infiniteyield address in its update check",
       "verified": false,
@@ -1418,7 +586,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made CMD-X.",
+      "description": "Some of the commands are used on this script.",
       "license": "",
       "source": "CMD-X.txt: its invite (cordCode), the 'Made by' line and the credits command",
       "verified": false,
@@ -1449,40 +617,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Fates Admin.",
+      "description": "Some of the commands are used on this script.",
       "license": "",
       "source": "Fates Admin.txt: the fatesc/fates-admin address in its update code",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "scriptblox",
-      "section": "Music and services",
-      "name": "ScriptBlox",
-      "handle": "",
-      "kind": "service",
-      "roles": [
-        "Scripts tab"
-      ],
-      "usedIn": [
-        "Scripts (ScriptBlox) tab"
-      ],
-      "links": {
-        "github": "",
-        "discord": "https://discord.com/invite/HrPBC2DKCu",
-        "youtube": "",
-        "website": "https://scriptblox.com",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made ScriptBlox.",
-      "license": "",
-      "source": "README credits table; the ScriptBlox address in the hub code",
       "verified": false,
       "picture": ""
     },
@@ -1511,7 +648,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Lanyard.",
+      "description": "please join their discord server (https://discord.gg/lanyard)",
       "license": "",
       "source": "README credits table; Core.LANYARD_INVITE in AtsukoHub.lua",
       "verified": false,
@@ -1543,7 +680,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made yt-dlp.",
+      "description": "Only if roblox supports \".mp4\" instead of \".webm\"",
       "license": "",
       "source": "README credits table",
       "verified": false,
@@ -1574,7 +711,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made LRCLIB.",
+      "description": "W for making lyrics on some of the music/songs",
       "license": "",
       "source": "README credits table; the LRCLIB address in the hub code",
       "verified": false,
@@ -1605,7 +742,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made ntfy.",
+      "description": "For the chatsz like in script chat",
       "license": "",
       "source": "README credits table; the ntfy address in the hub code",
       "verified": false,
@@ -1636,7 +773,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Spotify.",
+      "description": "Do i really need to credit this?",
       "license": "",
       "source": "the Spotify addresses in the hub code",
       "verified": false,
@@ -1668,7 +805,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made YouTube.",
+      "description": "Do i really need to credit this?",
       "license": "",
       "source": "the YouTube addresses in the hub code",
       "verified": false,
@@ -1699,7 +836,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Gemini.",
+      "description": "I only added Gemini for \"AI\" purposes..",
       "license": "",
       "source": "README (the ai section)",
       "verified": false,
@@ -1730,40 +867,9 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Lucide.",
+      "description": "Logo for our script, like the tabs",
       "license": "ISC License (Hub/LUCIDE_LICENSE.txt)",
       "source": "README credits table; Hub/LUCIDE_LICENSE.txt",
-      "verified": false,
-      "picture": ""
-    },
-    {
-      "id": "weserv",
-      "section": "Libraries and assets",
-      "name": "images.weserv.nl",
-      "handle": "",
-      "kind": "service",
-      "roles": [
-        "Picture converter"
-      ],
-      "usedIn": [
-        "Script pictures"
-      ],
-      "links": {
-        "github": "",
-        "discord": "",
-        "youtube": "",
-        "website": "https://images.weserv.nl",
-        "roblox": "",
-        "other": []
-      },
-      "roblox": {
-        "username": "",
-        "userId": null
-      },
-      "profileStyle": "full",
-      "description": "Made images.weserv.nl.",
-      "license": "",
-      "source": "Hub/modules/scriptart.lua",
       "verified": false,
       "picture": ""
     },
@@ -1796,7 +902,7 @@
         "userId": null
       },
       "profileStyle": "full",
-      "description": "Made Blue Archive.",
+      "description": "I love playing Blue archive, but i hate the fandom..",
       "license": "",
       "source": "Hub/sounds/README.md",
       "verified": true,

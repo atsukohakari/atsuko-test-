@@ -45,20 +45,22 @@ do
 	local problems = Mod.validate(data)
 	T.eq(#problems, 0, "no problems: " .. table.concat(problems, " | "))
 	T.eq(data.version, 1, "version 1")
-	T.ok(#data.people >= 40, "at least 40 people and projects are credited")
+	T.eq(#data.people, 28, "the 28 the owner kept")
 	T.eq(#data.sections, 7, "seven sections")
 	local want = { "The hub", "Testers", "Reanimation", "Scripts", "Commands", "Music and services", "Libraries and assets" }
 	for i, name in ipairs(want) do
 		T.eq(data.sections[i], name, "section " .. i)
 	end
 	for _, id in ipairs({
-		"atsuko", "tester-11345577877", "tory", "myworld-rqz", "stevetherealone", "boredgal", "awes955", "dubmood", "four-mat",
-		"master-boot-record", "gelatek", "gelatek-hub", "vulnerali-padero", "andrfix", "mlg-super-killer", "epic", "supr14",
-		"bloxinstud10", "noobygames12", "gobl00x", "asarii-iv", "stratopsheric-aero", "gunsforgunskidd", "dangerredile", "infinite-yield",
-		"cmd-x", "fates-admin", "scriptblox", "phineas-lanyard", "yt-dlp", "lrclib", "ntfy", "lucide",
-		"booga", "melonscripter", "melon", "shackluster", "auxnos", "emper", "beezeldud",
+		"atsuko", "claude", "tester-11345577877", "myworld-rqz", "genesis-fe", "stevetherealone", "gelatek", "vulnerali-padero",
+		"mlg-super-killer", "supr14", "gobl00x", "tory", "lolbitter", "gelatek-hub", "melonscripter", "dark-eccentric",
+		"infinite-yield", "cmd-x", "fates-admin", "phineas-lanyard", "yt-dlp", "lrclib", "ntfy", "spotify", "youtube-google",
+		"google-ai-studio", "lucide", "bluearchive",
 	}) do
 		T.ok(find(data.people, id) ~= nil, "credited: " .. id)
+	end
+	for _, id in ipairs({ "andrfix", "epic", "melon", "aalib", "mizt", "4eyedfool", "weserv", "scriptblox", "helkern", "booga" }) do
+		T.eq(find(data.people, id), nil, "taken out or folded in by the owner: " .. id)
 	end
 	T.eq(string.find(string.lower(raw), "miyu", 1, true), nil, "no Miyu")
 	T.eq(string.find(string.lower(raw), "onerui", 1, true), nil, "no Onerui")
@@ -77,8 +79,8 @@ do
 			verified[#verified + 1] = entry.id
 		end
 	end
-	T.same(verified, { "atsuko", "tester-11345577877", "bluearchive" }, "the three the owner gave a badge")
-	for _, pair in ipairs({ { "booga", "Main Scripts / Addict" }, { "melonscripter", "Main Scripts / InternalWar" }, { "melon", "Main Scripts / Commander V2" }, { "shackluster", "Main Scripts / Commander V2" }, { "beezeldud", "Main Scripts / InternalWar" }, { "emper", "Main Scripts / Addict" }, { "stevetherealone", "Main Scripts / Addict" }, { "helkern", "Main Scripts / Master Chief" }, { "melonscripter", "Main Scripts / Master Chief" }, { "emper", "Main Scripts / Master Chief" } }) do
+	T.same(verified, { "atsuko", "claude", "tester-11345577877", "bluearchive" }, "the four the owner gave a badge")
+	for _, pair in ipairs({ { "melonscripter", "Main Scripts / Addict" }, { "melonscripter", "Main Scripts / InternalWar" }, { "melonscripter", "Main Scripts / Commander V2" }, { "stevetherealone", "Main Scripts / Addict" }, { "melonscripter", "Main Scripts / Master Chief" } }) do
 		local entry = find(data.people, pair[1])
 		local used = false
 		for _, u in ipairs(entry and entry.usedIn or {}) do
@@ -90,20 +92,34 @@ do
 		T.eq(entry and entry.section, pair[1] == "stevetherealone" and "Reanimation" or "Scripts")
 	end
 	local melon = find(data.people, "melonscripter")
+	T.eq(melon.name, "MelonScripter (or Melon)", "Melon is folded into MelonScripter")
 	T.eq(melon.links.youtube, "https://www.youtube.com/@MelonScripter", "the socials from the InternalWar header")
 	T.same(melon.links.other, { "https://x.com/MelonScripter" })
+	T.eq(find(data.people, "vulnerali-padero").name, "Vulnerali / padero and andrfix", "andrfix is folded in")
+	T.eq(find(data.people, "mlg-super-killer").name, "MLG Super Killer and Epic", "Epic is folded in")
+	T.eq(find(data.people, "myworld-rqz").name, "MyWorld and rqz", "the owner's spelling")
 end
 
-T.section("credits_schema: Atsuko and Tory")
+T.section("credits_schema: Claude, Atsuko and Tory")
 do
-	T.eq(find(data.people, "claude"), nil, "only Atsuko is credited for the hub")
+	local claude = find(data.people, "claude")
+	T.eq(claude.kind, "assistant", "Claude is an assistant")
+	T.eq(claude.name, "Claude", "Claude's name")
+	T.eq(claude.verified, true, "Claude's badge")
+	T.eq(claude.picture, "Hub/credits/claude.png", "Claude's picture")
+	local logo = readsource("Hub/credits/claude.png")
+	T.ok(type(logo) == "string" and #logo > 1000, "the picture file is shipped")
+	T.eq(claude.links.website, "https://www.anthropic.com/claude", "Claude's site")
+	T.eq(claude.links.other[1], "https://claude.ai", "Claude's second link")
+	T.eq(claude.description, "Bugs and Fixes, Claude is actually so good ngl >:3", "the owner's words for Claude, byte for byte")
+	T.same(claude.roles, { "Bug fixes", "Code and testing" }, "and its roles")
 	local hub = {}
 	for _, person in ipairs(data.people) do
 		if person.section == "The hub" then
 			hub[#hub + 1] = person.id
 		end
 	end
-	T.same(hub, { "atsuko" }, "the hub section is just Atsuko")
+	T.same(hub, { "atsuko", "claude" }, "the hub section is Atsuko and Claude")
 	for _, person in ipairs(data.people) do
 		T.eq(person.why, nil, person.id .. " has no why any more")
 		T.eq(person.did, nil, person.id .. " has no did any more")
@@ -111,7 +127,8 @@ do
 	end
 	local atsuko = find(data.people, "atsuko")
 	T.eq(atsuko.links.github, "https://github.com/atsukohakari/atsuko-test-", "the hub's repository")
-	T.eq(atsuko.description, "he's a weird guy ngl, plus he's soooo lazy like very lazyy..... and he's a femboy so.. yeah :3", "Atsuko's description, byte for byte")
+	T.eq(atsuko.name, "Atsuko (also known as Atsuko Hakari)", "Atsuko's name as the owner wrote it")
+	T.eq(atsuko.description, "Creator on this script, i guess. Also, this guy single handled making this script with AI, so i might be a skid or vibecoder >:3", "Atsuko's two descriptions, byte for byte")
 	T.eq(atsuko.picture, "Hub/credits/atsuko.png", "his picture")
 	T.eq(atsuko.handle, "AtsukoHakariBA", "his handle is his Roblox username")
 	T.eq(atsuko.roblox.username, "AtsukoHakariBA", "and the Roblox username is filled in")
@@ -124,7 +141,7 @@ do
 	T.eq(tory.links.youtube, "https://youtube.com/@jskfhggjxu", "Tory's youtube without the tracking tail")
 	T.eq(tory.roblox.username, "YeImTory", "Tory's username comes from his own script")
 	T.eq(tory.profileStyle, "full", "Tory has the full card")
-	for _, id in ipairs({ "stevetherealone", "myworld-rqz", "infinite-yield", "scriptblox", "phineas-lanyard", "yt-dlp", "ntfy", "lucide" }) do
+	for _, id in ipairs({ "stevetherealone", "myworld-rqz", "infinite-yield", "phineas-lanyard", "yt-dlp", "ntfy", "lucide" }) do
 		T.ok(find(data.people, id).links.discord ~= "", id .. " keeps the discord the README had")
 	end
 	T.eq(find(data.people, "myworld-rqz").links.discord, "https://discord.com/invite/QMy5f6DrbH", "Patchma Hub")
@@ -206,6 +223,7 @@ do
 	T.ok(mentions(mutated(function(d) d.version = 2 end), "version must be 1"), "version")
 	T.ok(mentions(mutated(function(d) d.sections[#d.sections + 1] = "Empty one" end), "has nobody in it"), "a section nobody is in")
 	T.ok(mentions(mutated(function(d) table.remove(d.people, 1) end), "atsuko is missing"), "Atsuko removed")
+	T.ok(mentions(mutated(function(d) table.remove(d.people, 2) end), "claude is missing"), "Claude removed")
 	T.ok(mentions(mutated(function(d) d.people = {} end), "people must be a list"), "no people")
 	T.ok(mentions(Mod.validate("text"), "not an object"), "not an object")
 	T.ok(mentions(Mod.validate({ version = 1, sections = {}, people = {} }), "sections must be"), "no sections")
@@ -316,7 +334,7 @@ do
 	local all = Mod.groups(clean, "")
 	T.eq(#all, 7, "seven sections shown")
 	T.eq(all[1].title, "The hub", "in the file's order")
-	T.eq(#all[1].items, 1, "just Atsuko in the hub section")
+	T.eq(#all[1].items, 2, "Atsuko and Claude in the hub section")
 	T.eq(all[2].title, "Testers", "testers second")
 	T.eq(#all[2].items, 1, "one tester")
 	local total = 0
@@ -335,7 +353,7 @@ do
 	for _, g in ipairs(Mod.groups(clean, "dubstep")) do
 		dubstep += #g.items
 	end
-	T.ok(dubstep >= 2, "searching a script name finds the people around it")
+	T.ok(dubstep >= 1, "searching a script name finds the people behind it")
 	T.ok(#Mod.groups(clean, "yeimtory") == 1, "a roblox username can be searched")
 	T.ok(Mod.matches(find(clean.people, "tory"), "neptunian remake"), "two words, both must be there")
 	T.ok(not Mod.matches(find(clean.people, "tory"), "neptunian dubstep"), "and all of them")
@@ -354,7 +372,7 @@ do
 	} })
 	T.eq(Mod.plainText(withOther), "More - Did it - https://github.com/x/y - https://example.com/one - https://example.com/two\nCard - Short words", "copy all: links in a fixed order, the extra links last, every card uses its description")
 	local text = Mod.plainText(clean)
-	T.ok(string.find(text, "Tory - Made the Neptunian V remake", 1, true) ~= nil, "copy all: Tory's line")
+	T.ok(string.find(text, "Tory - Made (and i think remake) Neptunian V", 1, true) ~= nil, "copy all: Tory's line")
 	T.ok(string.find(text, "https://discord.gg/kMuXv6PuXp", 1, true) ~= nil, "copy all: Tory's discord")
 	T.ok(string.find(text, SENTENCE, 1, true) ~= nil, "copy all: the tester's sentence")
 	local lines = 0
@@ -493,10 +511,11 @@ do
 	T.eq(f[3].title, "Testers", "in the file's order")
 	T.eq(f[3].count, 1, "with their counts")
 	local spot = Mod.featured(clean)
-	T.eq(#spot, 3, "three in the spotlight")
+	T.eq(#spot, 4, "four in the spotlight")
 	T.eq(spot[1].id, "atsuko", "Atsuko first")
-	T.eq(spot[2].id, "tester-11345577877", "then the tester")
-	T.eq(Mod.stats(clean), #data.people .. " credited  ·  7 groups  ·  3 verified", "the numbers line")
+	T.eq(spot[2].id, "claude", "then Claude")
+	T.eq(spot[3].id, "tester-11345577877", "then the tester")
+	T.eq(Mod.stats(clean), #data.people .. " credited  ·  7 groups  ·  4 verified", "the numbers line")
 	T.eq(#Mod.groups(clean, "", "Testers"), 1, "a group filter keeps one group")
 	T.eq(Mod.groups(clean, "", "Testers")[1].title, "Testers", "the right one")
 	T.eq(#Mod.groups(clean, "", "All"), 7, "All keeps them all")
@@ -505,7 +524,7 @@ do
 	for _, g in ipairs(Mod.groups(clean, "verified")) do
 		verifiedOnly += #g.items
 	end
-	T.eq(verifiedOnly, 3, "searching verified finds the badges")
+	T.eq(verifiedOnly, 4, "searching verified finds the badges")
 	T.eq(Mod.blurb({ description = "", did = "Did", why = "Why" }), "", "only the description is shown, old fields are not")
 	T.eq(Mod.blurb({ description = "Desc", did = "Did" }), "Desc", "the description")
 	T.eq(Mod.blurb({}), "", "nothing at all")
@@ -563,10 +582,11 @@ do
 	T.eq(#notes, #data.people, "one description for every credit")
 	for i, item in ipairs(notes) do
 		local keys = 0
-		for _ in pairs(item) do
+		for k in pairs(item) do
 			keys += 1
+			T.ok(k == "Name" or k == "Description" or k == "Another_Description", "entry " .. i .. " key " .. tostring(k))
 		end
-		T.eq(keys, 2, "entry " .. i .. " only has Name and Description")
+		T.ok(keys == 2 or (keys == 3 and item.Another_Description ~= nil), "entry " .. i .. " has Name and Description, and maybe Another_Description")
 		T.ok(type(item.Name) == "string" and item.Name ~= "", "entry " .. i .. " has a name")
 		T.ok(Mod.noteText(item.Description) ~= nil, "entry " .. i .. " has a usable description")
 	end
@@ -580,7 +600,7 @@ do
 		{ Name = "Lolbitter", Description = "leaked by someone" },
 		{ Name = "Tory", Description = "" },
 		{ Name = "Supr14", Description = string.rep("x", 401) },
-		{ Name = "Epic", Description = "Has an emoji \240\159\152\128" },
+		{ Name = "mlg-super-killer", Description = "Has an emoji \240\159\152\128" },
 		"not a table",
 	})
 	T.eq(changed, 2, "only the good ones are used")
@@ -589,6 +609,15 @@ do
 	T.eq(find(c2.people, "lolbitter").description, find(clean.people, "lolbitter").description, "a blocked word keeps the old text")
 	T.eq(find(c2.people, "tory").description, find(clean.people, "tory").description, "an empty description keeps the old text")
 	T.eq(find(c2.people, "supr14").description, find(clean.people, "supr14").description, "too long keeps the old text")
-	T.eq(find(c2.people, "epic").description, find(clean.people, "epic").description, "emoji keeps the old text")
+	T.eq(find(c2.people, "mlg-super-killer").description, find(clean.people, "mlg-super-killer").description, "emoji keeps the old text")
 	T.eq(Mod.applyNotes(c2, nil), 0, "no file, nothing changes")
+	local c3 = Mod.sanitize(data)
+	Mod.applyNotes(c3, {
+		{ Name = "Tory", Description = "First part", Another_Description = "second part." },
+		{ Name = "Gelatek", Description = "Ends with a dot.", Another_Description = "Then more." },
+		{ Name = "Lolbitter", Description = "Kept", Another_Description = "leaked by someone" },
+	})
+	T.eq(find(c3.people, "tory").description, "First part. second part.", "Another_Description goes after the first one")
+	T.eq(find(c3.people, "gelatek").description, "Ends with a dot. Then more.", "with no extra dot")
+	T.eq(find(c3.people, "lolbitter").description, "Kept", "a bad second part is left out")
 end
