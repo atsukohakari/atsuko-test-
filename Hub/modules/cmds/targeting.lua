@@ -624,6 +624,13 @@ function Pack.init(ctx)
 		})
 	end
 
+	local FLING = {
+		offset = Vector3.new(0, -1, 0),
+		velocity = Vector3.new(0, 16000, 0),
+		spin = Vector3.new(16000, 0, 16000),
+		escape = 200,
+	}
+	local setHidden = (ctx.GENV and ctx.GENV.sethiddenproperty) or sethiddenproperty
 	local flingState = { token = 0 }
 
 	local function flingBegin()
@@ -632,19 +639,23 @@ function Pack.init(ctx)
 		if not c then
 			return nil
 		end
-		local run = { root = r, char = c, home = r.CFrame, parts = {}, alive = true }
+		local run = { root = r, char = c, home = r.CFrame, parts = {}, alive = true, hum = kit.hum() }
 		for _, p in ipairs(c:GetDescendants()) do
 			if p:IsA("BasePart") and p.CanCollide and p ~= r then
 				run.parts[#run.parts + 1] = p
 			end
 		end
-		local spin = Instance.new("BodyAngularVelocity")
-		spin.Name = "AtsukoFling"
-		spin.MaxTorque = Vector3.new(0, math.huge, 0)
-		spin.P = math.huge
-		spin.AngularVelocity = Vector3.new(0, 99999, 0)
-		spin.Parent = r
-		run.spin = spin
+		if run.hum then
+			pcall(function()
+				run.hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+				run.hum:ChangeState(Enum.HumanoidStateType.Physics)
+			end)
+		end
+		run.noclip = RunService.Stepped:Connect(function()
+			for _, p in ipairs(run.parts) do
+				p.CanCollide = false
+			end
+		end)
 		return run
 	end
 
@@ -654,8 +665,11 @@ function Pack.init(ctx)
 		end
 		run.alive = false
 		pcall(function()
-			run.spin:Destroy()
+			run.noclip:Disconnect()
 		end)
+		if setHidden then
+			pcall(setHidden, run.root, "PhysicsRepRootPart", nil)
+		end
 		for _, p in ipairs(run.parts) do
 			pcall(function()
 				p.CanCollide = true
@@ -666,6 +680,12 @@ function Pack.init(ctx)
 			run.root.AssemblyAngularVelocity = Vector3.zero
 			run.root.CFrame = run.home
 		end)
+		if run.hum then
+			pcall(function()
+				run.hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+				run.hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end)
+		end
 	end
 
 	local function flingOne(target, seconds, token)
@@ -673,20 +693,28 @@ function Pack.init(ctx)
 		if not run then
 			return false
 		end
-		local waited = 0
+		local started = os.clock()
 		local ok = pcall(function()
-			while waited < seconds and flingState.token == token and kit.alive() and run.alive do
-				local tr = kit.rootOf(target)
-				if not tr or not run.root.Parent then
+			local tr = kit.rootOf(target)
+			if not tr then
+				return
+			end
+			local startPos = tr.Position
+			if setHidden then
+				pcall(setHidden, run.root, "PhysicsRepRootPart", tr)
+			end
+			while os.clock() - started < seconds and flingState.token == token and kit.alive() and run.alive do
+				tr = kit.rootOf(target)
+				if not tr or not tr.Parent or tr.Anchored or not run.root.Parent then
 					break
 				end
-				for _, p in ipairs(run.parts) do
-					p.CanCollide = false
+				if (tr.Position - startPos).Magnitude > FLING.escape then
+					break
 				end
-				run.root.CFrame = tr.CFrame * CFrame.new(0, 0, (waited * 20) % 2 - 1)
-				run.root.AssemblyLinearVelocity = Vector3.zero
+				run.root.CFrame = tr.CFrame + FLING.offset
+				run.root.AssemblyLinearVelocity = FLING.velocity
+				run.root.AssemblyAngularVelocity = FLING.spin
 				task.wait()
-				waited += 1 / 60
 			end
 		end)
 		flingEnd(run)
