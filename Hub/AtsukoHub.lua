@@ -900,12 +900,12 @@ function Core.makeTesterKey(uid)
 	return "atsuko-tester-key:v1:" .. uid .. ":" .. sig
 end
 Core.DESIGN_SHAPES = {
-	studio = { mode = "window", style = "studio", rail = 166, item = 36, winW = 980, winH = 610, winRound = 24, opener = "grid",
-		phone = { rail = 64, iconsOnly = true, item = 50, winTop = 66, winGap = 8, opener = "grid_p", scale = 1.27 } },
-	wing = { mode = "original", style = "wing", dock = "right", iconsOnly = true, item = 44, width = 404, margin = 16, alignRight = true, noRight = true, opener = "orb",
-		phone = { item = 50, width = 540, topSafe = 66, dockTop = 66, opener = "orb_p", scale = 1.27 } },
-	skyline = { mode = "original", style = "skyline", dock = "top", bigDock = true, iconsOnly = true, item = 64, stageMax = 0.82, opener = "pull",
-		phone = { item = 52, width = 760, stageMax = 0.95, noRight = true, scrim = 0.42, opener = "pull_p", scale = 1.27 } },
+	studio = { mode = "window", style = "studio", rail = 174, item = 36, winW = 1020, winH = 620, winRound = 18, opener = "deck", scrim = 0.26,
+		phone = { item = 48, winTop = 66, winGap = 8, opener = "deck_p", scale = 1.27 } },
+	wing = { mode = "sidebar", style = "wing", rail = 190, cols = 3, item = 52, iconsOnly = true, width = 540, margin = 18, noRight = true, opener = "grid",
+		phone = { rail = 122, cols = 2, item = 50, width = 580, topSafe = 66, margin = 10, opener = "grid_p", scale = 1.27 } },
+	skyline = { mode = "original", style = "skyline", dock = "bottom", iconsOnly = true, item = 62, width = 720, noRight = true, opener = "row", scrim = 0.32,
+		phone = { item = 50, width = 680, topSafe = 66, scrim = 0.42, opener = "row_p", scale = 1 } },
 	original = { mode = "original" },
 	tiles = { mode = "window", rail = 52, iconsOnly = true, winW = 4000, winH = 4000, winGap = 8, winRound = 12, opener = "grid",
 		phone = { rail = 136, cols = 2, item = 58, winGap = 10, winTop = 66, winRound = 18, opener = "grid_p", scale = 1.27 } },
@@ -8926,7 +8926,18 @@ Bus.on("inputmode", function()
 end)
 
 function Core.applyDesign()
+	local changed = Shell.finishStyle or Core.designShape().style
+	if changed and Core.Motion and Core.Motion.interrupt then Core.Motion.interrupt() end
 	Core.applyLayout()
+	if changed then
+		Dock.frame.Visible = Dock.shown and (Shell.mode ~= "window" or Panel.open)
+		P.holder.Visible = Panel.open
+		Head.frame.Visible = Panel.open and Shell.mode ~= "window"
+		Tools.frame.Visible = Panel.open
+		UI.tween(Head.frame, 0, { Position = UDim2.fromOffset(Head.x, Head.y) })
+		UI.tween(Tools.frame, 0, { Position = Tools.frame.Position })
+		if Panel.open and not (Aside.open and Shell.narrow) then UI.tween(P.card, 0, { Position = UDim2.fromOffset(4, 4) }) end
+	end
 	Dock.layout(true)
 	HomeSide.sync()
 	Core.keepStrip()
@@ -8990,6 +9001,19 @@ do
 	end
 end
 
+Shell.alt = {}
+Shell.resize = Core.headerButton("Layout", 7)
+Shell.resize.btn.Activated:Connect(function()
+	local style = Core.designShape().style
+	if not style then return end
+	Shell.alt[style] = not Shell.alt[style]
+	local pos = P.holder.Position
+	Shell.layout()
+	local goal = P.holder.Position
+	P.holder.Position = pos
+	UI.tween(P.holder, 0.32, { Position = goal })
+end)
+
 function Shell.finish(shape)
 	local style = shape.style
 	if Shell.finishStyle == style then return end
@@ -9036,6 +9060,12 @@ end
 function Shell.layout()
 	local shape = Core.designShape()
 	Shell.finish(shape)
+	local folio, mosaic, tide = shape.style == "studio", shape.style == "wing", shape.style == "skyline"
+	local alt = Shell.alt[shape.style]
+	Shell.resize.btn.Visible = shape.style ~= nil
+	if shape.style then
+		UI.setIcon(Shell.resize.icon, tide and (alt and "chevron-down" or "chevrons-up") or (alt and "layout-grid" or (folio and "chevron-right" or "chevron-left")))
+	end
 	local M = shape.margin or 12
 	local W, H = L.W, L.H
 	local barOn = S.statsBar and not HUB.hidden
@@ -9097,16 +9127,20 @@ function Shell.layout()
 		Shell.win.Position = UDim2.fromOffset(wx, wy)
 		Shell.win.Size = UDim2.fromOffset(ww, wh)
 		local navW = shape.rail or (ww < 720 and 150 or 176)
-		if shape.style == "studio" and ww < 640 then
+		if folio and (alt or ww < 640) then
 			navW, Dock.iconsOnly = 64, true
 		end
 		Dock.fullW, Dock.fullH, Dock.brandH = navW, wh - 58, 0
 		Dock.frame.AnchorPoint = Vector2.new(0, 0)
-		Dock.posOn = UDim2.fromOffset(wx + 6, wy + 52)
+		Dock.posOn = UDim2.fromOffset(folio and wx + ww - navW - 6 or wx + 6, wy + 52)
 		Dock.posOff = Dock.posOn
 		Dock.layout(false)
 		if not Panel.open then Dock.frame.Visible = false end
 		x1, x2 = wx + 6 + navW + 8, wx + ww - 8
+		if folio then
+			x1, x2 = wx + 8, wx + ww - navW - 14
+			Shell.resize.btn.Visible = ww >= 640
+		end
 		top = wy + 52
 		yBottom = wy + wh - 6
 		Tools.pos = UDim2.fromOffset(wx + ww - 10, wy + 6)
@@ -9120,7 +9154,19 @@ function Shell.layout()
 		local sideTop = flush and 0 or ((barOn and bp == "left") and 40 or M)
 		local sideBot = flush and 0 or ((barOn and (bp == "bottomleft" or (bp == "bottom" and W < 1000))) and 40 or M)
 		local sw = math.min(shape.rail or 192, math.floor(W * 0.4))
-		Dock.fullW, Dock.fullH, Dock.brandH = sw, H - sideTop - sideBot, shape.rail and 0 or 58
+		local sideH = H - sideTop - sideBot
+		if mosaic then
+			sideTop = math.max(sideTop, shape.topSafe or 0)
+			if alt or W < 510 then
+				sw, Dock.cols, Dock.itemSize = 60, 1, 46
+			end
+			Shell.resize.btn.Visible = W >= 510
+			local rows = math.ceil(#Dock.order / Dock.cols)
+			local desired = (rows + 1) * (Dock.itemSize + 6) + 30
+			sideH = math.min(desired, H - sideTop - sideBot)
+			sideTop += math.floor((H - sideTop - sideBot - sideH) / 2)
+		end
+		Dock.fullW, Dock.fullH, Dock.brandH = sw, sideH, shape.rail and 0 or 58
 		Dock.frame.AnchorPoint = Vector2.new(0, 0)
 		local o = flush and UDim2.fromOffset(0, 0) or Core.moved("dock")
 		local dx = flush and 0 or M
@@ -9159,6 +9205,11 @@ function Shell.layout()
 		end
 	end
 	if not Dock.moving then Dock.frame.Position = Dock.shown and Dock.posOn or Dock.posOff end
+	if tide or mosaic then
+		local remaining = math.max(0, x2 - x1 - shape.width)
+		if tide then x1 += math.floor(remaining / 2) end
+		x2 = math.min(x2, x1 + shape.width)
+	end
 	local narrow = (x2 - x1) < 610 or shape.width ~= nil or shape.fill ~= nil
 	Shell.narrow = narrow
 	Shell.x1, Shell.x2, Shell.barOn = x1, x2, barOn
@@ -9181,6 +9232,19 @@ function Shell.layout()
 		if shape.topSafe then
 			headY = math.max(headY, shape.topSafe)
 			toolsY = math.max(toolsY, shape.topSafe)
+		end
+		if tide or mosaic then
+			if tide and yBottom < math.max(headY, toolsY) + Head.h + 180 then
+				local limit = math.max(M, yBottom - Head.h - 180)
+				headY, toolsY = math.min(headY, limit), math.min(toolsY, limit)
+			end
+			local available = yBottom - math.max(headY, toolsY) - Head.h - (Shell.compact and 8 or 10)
+			local target = tide and math.max(235, math.floor(H * 0.46)) or 470
+			local spare = math.max(0, available - target)
+			if tide then Shell.resize.btn.Visible = spare > 0 end
+			local lift = tide and (alt and 0 or spare) or math.floor(spare / 2)
+			headY, toolsY = headY + lift, toolsY + lift
+			if mosaic then yBottom -= lift end
 		end
 		Head.x, Head.y = x1, headY
 		Head.frame.Position = UDim2.fromOffset(x1, headY)
@@ -9209,7 +9273,7 @@ function Shell.layout()
 	if shape.stageMax then st.h = math.max(170, math.min(st.h, math.floor(H * shape.stageMax))) end
 	if shape.width then
 		local w = math.min(st.w, shape.width)
-		st.x = math.floor(st.x + (st.w - w) * (shape.alignRight and 1 or 0.5))
+		st.x = math.floor(st.x + (st.w - w) / 2)
 		st.w = w
 		Shell.leftW, Shell.rightW = w, w
 		if mode ~= "window" then
@@ -9295,8 +9359,6 @@ end
 
 function Shell.fitHead()
 	local x1, x2 = Shell.x1 or 12, Shell.x2 or (L.W - 12)
-	local shape = Core.designShape()
-	if shape.alignRight then x1 = math.max(x1, x2 - shape.width) end
 	local cur = Panel.page and Pages[Panel.page]
 	for _, other in pairs(Pages) do
 		if other.tools then other.tools.Visible = other == cur and not Shell.narrow end
@@ -9354,7 +9416,7 @@ function Shell.applyPage(pg, instant)
 	local t = instant and 0 or 0.45
 	P.geoToken += 1
 	local gk = P.geoToken
-	P.holder.Position = UDim2.fromOffset(st.x - 4, st.y - 4)
+	UI.tween(P.holder, 0, { Position = UDim2.fromOffset(st.x - 4, st.y - 4) })
 	local curW = P.holder.Size.X.Offset
 	P.holder.Size = UDim2.fromOffset(math.max(curW, w + 8), st.h + 8)
 	if t > 0 and curW > w + 8 and S.animations then
@@ -9547,6 +9609,13 @@ end
 
 function Panel.underline(pg, i)
 	local x, w = pg.tabX[i] or 3, pg.tabW[i] or 60
+	if pg.tabsStyle == "studio" then
+		return { Position = UDim2.fromOffset(x + 1, 1), Size = UDim2.fromOffset(w - 2, 28) }
+	elseif pg.tabsStyle == "wing" then
+		return { Position = UDim2.fromOffset(x + 2, 3), Size = UDim2.fromOffset(w - 4, 24) }
+	elseif pg.tabsStyle == "skyline" then
+		return { Position = UDim2.fromOffset(x + w / 2 - 11, 26), Size = UDim2.fromOffset(22, 4) }
+	end
 	local u = (pg.tabU and pg.tabU[i]) or (w - 16)
 	return { Position = UDim2.fromOffset(x + (w - u) / 2, 28), Size = UDim2.fromOffset(u, 2) }
 end
@@ -9554,8 +9623,14 @@ end
 function Panel.buildTabs(pg, force)
 	if not pg.tabs or not pg.tabBar then return end
 	local barW = Shell.pageW(pg) - 24
-	if not force and pg.tabsW and math.abs(pg.tabsW - barW) < 0.5 and pg.tabsFont == FONT_M then return end
-	pg.tabsW, pg.tabsFont = barW, FONT_M
+	local style = Core.designShape().style
+	if not force and pg.tabsStyle == style and pg.tabsW and math.abs(pg.tabsW - barW) < 0.5 and pg.tabsFont == FONT_M then return end
+	pg.tabsW, pg.tabsFont, pg.tabsStyle = barW, FONT_M, style
+	local filled = style == "studio" or style == "wing"
+	pg.pill.BackgroundTransparency = filled and 0.8 or 0
+	pg.pill.ZIndex = filled and 0 or 2
+	if pg.tabLine then pg.tabLine.Visible = not style end
+	if pg.tabCorner then UI.setRadius(pg.tabCorner, style == "studio" and 8 or style == "wing" and 12 or style == "skyline" and 2 or 1) end
 	for _, b in ipairs(pg.tabButtons) do
 		b:Destroy()
 	end
@@ -9604,6 +9679,20 @@ function Panel.locked(pg, i)
 	return type(pg.locked) == "table" and pg.locked[i] or nil
 end
 
+function Panel.travel(dir, tab, y)
+	local style = Core.designShape().style
+	local x, v, t = 0, dir, 0.45
+	if tab then x, v, t = dir, 0, 0.4 end
+	if style == "studio" then
+		x, v, t = dir, 0, tab and 0.24 or 0.36
+	elseif style == "wing" then
+		x, v, t = tab and 0 or dir, tab and dir or 0, 0.29
+	elseif style == "skyline" then
+		x, v, t = tab and dir or 0, tab and 0 or dir, tab and 0.27 or 0.38
+	end
+	return UDim2.new(x, 0, v, y or 0), t
+end
+
 function Panel.setTab(pg, i)
 	if pg.tab == i or not pg.tabs or not pg.tabs[i] then return end
 	local why = Panel.locked(pg, i)
@@ -9622,19 +9711,21 @@ function Panel.setTab(pg, i)
 	local dir = (i > old) and 1 or -1
 	local y = (pg.viewYs and pg.viewYs[i]) or pg.viewY or 0
 	local yOld = (pg.viewYs and pg.viewYs[old]) or pg.viewY or 0
+	local enter, duration = Panel.travel(dir, true, y)
+	local leave = Panel.travel(-dir, true, yOld)
 	local nv, ov = pg.views[i], pg.views[old]
 	pg.viewTk = pg.viewTk or {}
 	pg.viewTk[i] = (pg.viewTk[i] or 0) + 1
 	pg.viewTk[old] = (pg.viewTk[old] or 0) + 1
 	local tk = pg.viewTk[old]
 	if nv then
-		if not nv.Visible or not animate then nv.Position = UDim2.new(animate and dir or 0, 0, 0, y) end
+		if not nv.Visible or not animate then nv.Position = animate and enter or UDim2.fromOffset(0, y) end
 		nv.Visible = true
-		UI.tween(nv, animate and 0.4 or 0, { Position = UDim2.new(0, 0, 0, y) })
+		UI.tween(nv, animate and duration or 0, { Position = UDim2.new(0, 0, 0, y) })
 	end
 	if ov and ov ~= nv then
 		if animate then
-			local tw = UI.tween(ov, 0.4, { Position = UDim2.new(-dir, 0, 0, yOld) })
+			local tw = UI.tween(ov, duration, { Position = leave })
 			UI.done(tw, function()
 				if pg.tab ~= old and pg.viewTk[old] == tk then ov.Visible = false end
 			end)
@@ -9682,12 +9773,14 @@ function Panel.switch(id, instant)
 		end
 	else
 		local dir = (Core.navIndex(id) > Core.navIndex(oldP.id)) and 1 or -1
-		if not root.Visible then root.Position = UDim2.fromScale(0, dir) end
+		local enter, duration = Panel.travel(dir, false)
+		local leave = Panel.travel(-dir, false)
+		if not root.Visible then root.Position = enter end
 		root.Visible = true
-		UI.tween(root, 0.45, { Position = UDim2.fromScale(0, 0) })
+		UI.tween(root, duration, { Position = UDim2.fromScale(0, 0) })
 		oldP.tk = (oldP.tk or 0) + 1
 		local tk = oldP.tk
-		local tw = UI.tween(oldP.root, 0.45, { Position = UDim2.fromScale(0, -dir) })
+		local tw = UI.tween(oldP.root, duration, { Position = leave })
 		UI.done(tw, function()
 			if oldP.tk == tk and Panel.page ~= oldP.id then oldP.root.Visible = false end
 		end)
@@ -9749,11 +9842,16 @@ function Panel.show(id)
 				UI.tween(Core.stageScale, 0.42, { Scale = 1 }, Enum.EasingStyle.Back)
 			end
 		else
-			Core.stageScale.Scale = 1
+			if Shell.finishStyle == "studio" then
+				UI.tween(Core.Stage, 0, { Position = UDim2.new(0.5, Core.stageX, 0.5, Core.stageY) })
+				UI.tween(Core.stageScale, 0, { Scale = 1 })
+			else
+				Core.stageScale.Scale = 1
+			end
 		end
 	else
 		Core.stageScale.Scale = 1
-		if not (not wasVisible and Core.Motion and Core.Motion.show()) then
+		if not ((not wasVisible or Shell.finishStyle == "wing") and Core.Motion and Core.Motion.show()) then
 			if not wasVisible then P.card.Position = UDim2.fromOffset(Shell.offLeft(P.holder, P.card.Size.X.Offset), 4) end
 			if not Head.frame.Visible then Head.frame.Position = UDim2.fromOffset(-(Core.stageX + Head.frame.Size.X.Offset + 40), Head.y) end
 			Head.frame.Visible = true
@@ -9931,9 +10029,9 @@ local function newPage(def)
 	page.root = UI.new("Frame", { Name = def.id, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, P.content)
 	if def.tabs then
 		page.tabBar = UI.new("Frame", { Name = "Tabs", BackgroundColor3 = T.tabBg, BackgroundTransparency = 1, Position = UDim2.fromOffset(2, 0), Size = UDim2.new(1, -4, 0, 30) }, page.root)
-		UI.new("Frame", { Name = "Line", BackgroundColor3 = T.line, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1) }, page.tabBar)
+		page.tabLine = UI.new("Frame", { Name = "Line", BackgroundColor3 = T.line, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1) }, page.tabBar)
 		page.pill = UI.new("Frame", { Name = "Pill", BackgroundColor3 = T.text, BorderSizePixel = 0, Size = UDim2.fromOffset(40, 2), Position = UDim2.fromOffset(13, 28), ZIndex = 2 }, page.tabBar)
-		UI.corner(page.pill, 1)
+		page.tabCorner = UI.corner(page.pill, 1)
 		UI.accent(page.pill, "BackgroundColor3")
 		page.tabButtons = {}
 		page.frame = UI.new("Frame", { Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 1, -40) }, page.root)

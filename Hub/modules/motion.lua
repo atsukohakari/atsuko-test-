@@ -8,9 +8,9 @@ Mod.CLOSE = 0.26
 Mod.STAGGER = 0.028
 Mod.SLIVER = 14
 Mod.RECIPES = {
-	studio = { win = "grow", items = "slide" },
-	wing = { dock = "right", card = "right", head = "right", tools = "right", items = "pop", cardDelay = 0.05 },
-	skyline = { dock = "top", card = "bottom", head = "top", tools = "top", items = "slide", cardDelay = 0.07 },
+	studio = { win = "folio", items = "slide" },
+	wing = { dock = "bloom", card = "tile", head = "left", tools = "right", items = "pop", cardDelay = 0.08 },
+	skyline = { dock = "bottom", card = "bottom", head = "bottom", tools = "bottom", items = "wave", cardDelay = 0.045 },
 	tiles = { win = "grow", items = "pop" },
 	pocket = { win = "spring", items = "pop" },
 	drawers = { dock = "left", card = "left", head = "left", tools = "left", cardDelay = 0.03 },
@@ -44,7 +44,7 @@ function Mod.recipe()
 		return nil
 	end
 	local shape = Core.designShape()
-	if not shape.isPhone then
+	if not shape.isPhone and not shape.style then
 		return nil
 	end
 	return Mod.RECIPES[Core.designTrial or S.uiDesign]
@@ -54,6 +54,9 @@ function Mod.cardOff(dir)
 	local P, L, Core = ctx.P, ctx.L, ctx.Core
 	local hx, hy = P.holder.Position.X.Offset, P.holder.Position.Y.Offset
 	local w, h = P.card.Size.X.Offset, P.card.Size.Y.Offset
+	if dir == "tile" then
+		return UDim2.fromOffset(4 - math.floor(w * 0.28), 4 + math.floor(h * 0.28))
+	end
 	if dir == "left" then
 		return UDim2.fromOffset(-(Core.stageX + hx + w + 40), 4)
 	elseif dir == "right" or dir == "deal" then
@@ -157,7 +160,13 @@ function Mod.items(kind, tk, wait)
 	local list = ids()
 	for i, ref in ipairs(list) do
 		local d = (wait or 0.08) + i * Mod.STAGGER
-		if kind == "pop" then
+		if kind == "wave" then
+			local goal = ref.btn.Position
+			ref.btn.Position = goal + UDim2.fromOffset(0, 42)
+			later(0.06 + math.abs(i - (#list + 1) / 2) * 0.025, function()
+				if Dock.token == tk then tween(ref.btn, 0.32, { Position = goal }, Enum.EasingStyle.Back) end
+			end)
+		elseif kind == "pop" then
 			ref.scale.Scale = 0.3
 			later(d, function()
 				if Dock.token == tk then
@@ -272,7 +281,9 @@ function Mod.show()
 	local tk = Panel.token
 	local keepOff = Aside.open and Shell.narrow
 	P.card.Position = Mod.cardOff(r.card)
-	if r.card == "deal" then
+	if r.card == "tile" and not keepOff then
+		cardScale().Scale = 0.44
+	elseif r.card == "deal" then
 		cardScale().Scale = 0.86
 	elseif M.card then
 		M.card.Scale = 1
@@ -282,15 +293,19 @@ function Mod.show()
 	Tools.frame.Position = Mod.toolsOff(r.tools)
 	Tools.frame.Visible = true
 	local wait = r.cardDelay or 0
+	local run = M.run
 	local function alive()
-		return Panel.token == tk and Panel.open
+		return Panel.token == tk and Panel.open and M.run == run
 	end
 	later(wait, function()
 		if not alive() then
 			return
 		end
 		if not keepOff then
-			if r.card == "deal" then
+			if r.card == "tile" then
+				tween(P.card, 0.38, { Position = UDim2.fromOffset(4, 4) })
+				tween(cardScale(), 0.42, { Scale = 1 }, Enum.EasingStyle.Back)
+			elseif r.card == "deal" then
 				tween(P.card, 0.5, { Position = UDim2.fromOffset(4, 4) })
 				tween(cardScale(), 0.55, { Scale = 1 }, Enum.EasingStyle.Back)
 			else
@@ -319,7 +334,9 @@ function Mod.hide(tk)
 	local P, Head, Tools, Panel = ctx.P, ctx.Head, ctx.Tools, ctx.Panel
 	local away = r.card == "deal" and "right" or r.card
 	local tw = tween(P.card, Mod.CLOSE, { Position = Mod.cardOff(away) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	if r.card == "deal" then
+	if r.card == "tile" then
+		tween(cardScale(), Mod.CLOSE, { Scale = 0.44 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	elseif r.card == "deal" then
 		tween(cardScale(), Mod.CLOSE, { Scale = 0.9 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 	end
 	ctx.UI.done(tw, function()
@@ -347,6 +364,9 @@ end
 
 function Mod.winStart(r)
 	local Core, Shell, L = ctx.Core, ctx.Shell, ctx.L
+	if r.win == "folio" then
+		return UDim2.new(0.5, Core.stageX + math.floor(L.W * 0.16), 0.5, Core.stageY + 16), 0.72
+	end
 	local res = Shell.edgeRes
 	local wr = Shell.winRect
 	if not (res and res.position and wr) then
@@ -408,6 +428,22 @@ function Mod.home()
 	end
 	Core.Stage.Position = UDim2.new(0.5, Core.stageX, 0.5, Core.stageY)
 	Core.stageScale.Scale = 1
+end
+
+function Mod.interrupt()
+	M.run = (M.run or 0) + 1
+	local Dock, Core, UI = ctx.Dock, ctx.Core, ctx.UI
+	Dock.token += 1
+	Dock.moving = false
+	settle(Dock)
+	if M.scale then UI.tween(M.scale, 0, { Scale = 1 }) end
+	if M.card then UI.tween(M.card, 0, { Scale = 1 }) end
+	for _, ref in pairs(Dock.items) do
+		UI.tween(ref.scale, 0, { Scale = 1 })
+	end
+	UI.tween(Dock.frame, 0, { Position = Dock.frame.Position, Size = Dock.frame.Size })
+	UI.tween(Core.stageScale, 0, { Scale = 1 })
+	UI.tween(Core.Stage, 0, { Position = UDim2.new(0.5, Core.stageX, 0.5, Core.stageY) })
 end
 
 function Mod.reset()

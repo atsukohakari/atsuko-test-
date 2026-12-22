@@ -14,9 +14,9 @@ Mod.LIST = {
 	{ id = "deck", name = "Deck", desc = "Pages are a stack of cards" },
 	{ id = "pause", name = "Pause", desc = "Big words, like a game menu" },
 	{ id = "carousel", name = "Carousel", desc = "A row of tiles, like a console" },
-	{ id = "studio", name = "Studio", desc = "A workspace with a labeled sidebar" },
-	{ id = "wing", name = "Wing", desc = "A slim rail with mint highlights" },
-	{ id = "skyline", name = "Skyline", desc = "Captioned tabs and split panels" },
+	{ id = "studio", name = "Folio", desc = "Fold away the page index" },
+	{ id = "wing", name = "Mosaic", desc = "Launch panels from a tile grid" },
+	{ id = "skyline", name = "Tide", desc = "Lift the drawer for more room" },
 }
 
 Mod.SPEEDS = { { "off", "Off" }, { "normal", "Normal" }, { "fast", "Fast" } }
@@ -171,39 +171,50 @@ do
 			end
 		end
 		if id == "studio" then
-			rect(15, 9, 170, 82, 6, "k")
-			rect(21, 14, 6, 6, 3, accent)
-			rect(30, 15, 23, 4, 2, "w")
-			rect(20, 24, 34, 61, 4, "p")
+			rect(13, 7, 174, 86, 6, "k")
+			rect(19, 12, 6, 6, 3, accent)
+			rect(29, 13, 27, 4, 2, "w")
+			rect(161, 13, 18, 4, 2, "l")
+			panel(19, 24, 60)
+			panel(83, 24, 57)
+			motion = "right"
+			rect(145, 23, 36, 62, 4, "p")
 			for i = 0, 6 do
-				rect(24, 28 + i * 8, 4, 4, 2, i == 0 and accent or "g")
-				rect(31, 29 + i * 8, 17, 2, 1, i == 0 and "w" or "l")
+				rect(149, 28 + i * 8, 4, 4, 2, i == 0 and accent or "g", i * 0.03)
+				rect(156, 29 + i * 8, 19, 2, 1, i == 0 and "w" or "l", i * 0.03)
 			end
-			panel(58, 24, 62)
-			panel(124, 24, 56)
 		elseif id == "wing" then
-			rect(105, 9, 41, 12, 5, "p")
-			rect(111, 13, 23, 3, 1, "w")
-			rect(111, 18, 14, 1, 0, accent)
-			panel(105, 25, 68)
-			rect(178, 6, 16, 88, 6, "k")
-			for i = 0, 7 do
-				rect(183, 12 + i * 10, 6, 6, 3, i == 1 and accent or "g")
+			rect(7, 20, 47, 62, 6, "k")
+			for i = 0, 11 do
+				local x, y = 11 + i % 3 * 14, 24 + math.floor(i / 3) * 14
+				rect(x, y, 11, 11, 3, i == 4 and accent or "c", i * 0.02)
+				rect(x + 3, y + 3, 5, 5, 2, i == 4 and "k" or "g", i * 0.02)
 			end
-			rect(190, 22, 2, 6, 1, accent)
+			motion = "left"
+			rect(60, 10, 43, 11, 5, "p")
+			rect(65, 14, 22, 3, 1, accent)
+			panel(60, 25, 97)
 		else
-			rect(23, 4, 154, 20, 6, "k")
-			for i = 0, 9 do
-				rect(30 + i * 15, 8, 5, 5, 2, i == 0 and accent or "g")
-				rect(28 + i * 15, 16, 9, 2, 1, "w")
+			rect(42, 78, 116, 18, 6, "k")
+			for i = 0, 7 do
+				local delay = math.abs(i - 3.5) * 0.04
+				rect(48 + i * 14, 82, 6, 6, 2, i == 3 and accent or "g", delay)
+				rect(47 + i * 14, 90, 8, 2, 1, "w", delay)
 			end
-			rect(27, 21, 11, 2, 1, accent)
-			panel(5, 32, 63)
-			panel(132, 32, 63)
+			rect(46, 14, 41, 10, 4, "k")
+			rect(51, 17, 21, 3, 1, "w")
+			rect(140, 14, 14, 10, 4, "k")
+			rect(145, 18, 4, 2, 1, accent)
+			rect(46, 27, 108, 48, 5, "p")
+			for i = 0, 3 do
+				rect(51, 31 + i * 10, 98, 8, 2, "c")
+				rect(57, 34 + i * 10, 18 + i * 4, 2, 1, "g")
+				rect(135, 33 + i * 10, 10, 4, 2, i == 1 and "l" or accent)
+			end
 		end
 	end
-	draw("studio", "iris", "pop")
-	draw("wing", "mint", "right")
+	draw("studio", "iris", "widen")
+	draw("wing", "mint", "pop")
 	draw("skyline", "peach", "rise")
 end
 

@@ -799,9 +799,9 @@ function Mod.lookName()
 	local Core, S = ctx.Core, ctx.S or {}
 	local owner = Core and Core.designOwner and Core.designOwner()
 	local id = owner and S.uiDesign or "original"
-	if id == "studio" then return "tiles" end
-	if id == "wing" then return "radial" end
-	if id == "skyline" then return "shade" end
+	if id == "studio" then return "deck" end
+	if id == "wing" then return "tiles" end
+	if id == "skyline" then return "carousel" end
 	if Mod.LOOKS[id] then
 		return id
 	end
