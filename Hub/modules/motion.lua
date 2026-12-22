@@ -8,6 +8,9 @@ Mod.CLOSE = 0.26
 Mod.STAGGER = 0.028
 Mod.SLIVER = 14
 Mod.RECIPES = {
+	studio = { win = "grow", items = "slide" },
+	wing = { dock = "right", card = "right", head = "right", tools = "right", items = "pop", cardDelay = 0.05 },
+	skyline = { dock = "top", card = "bottom", head = "top", tools = "top", items = "slide", cardDelay = 0.07 },
 	tiles = { win = "grow", items = "pop" },
 	pocket = { win = "spring", items = "pop" },
 	drawers = { dock = "left", card = "left", head = "left", tools = "left", cardDelay = 0.03 },

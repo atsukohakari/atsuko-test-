@@ -900,6 +900,12 @@ function Core.makeTesterKey(uid)
 	return "atsuko-tester-key:v1:" .. uid .. ":" .. sig
 end
 Core.DESIGN_SHAPES = {
+	studio = { mode = "window", rail = 100, cols = 2, item = 40, iconsOnly = true, winW = 900, winH = 520, winRound = 16, opener = "grid",
+		phone = { rail = 64, cols = 1, item = 50, winTop = 66, winGap = 8, opener = "grid_p", scale = 1.27 } },
+	wing = { mode = "original", dock = "right", iconsOnly = true, compactDock = true, width = 420, alignRight = true, noRight = true, opener = "orb",
+		phone = { item = 50, width = 540, topSafe = 66, dockTop = 66, opener = "orb_p", scale = 1.27 } },
+	skyline = { mode = "original", dock = "top", bigDock = true, iconsOnly = true, stageMax = 0.75, opener = "pull",
+		phone = { item = 52, width = 760, stageMax = 0.95, noRight = true, scrim = 0.42, opener = "pull_p", scale = 1.27 } },
 	original = { mode = "original" },
 	tiles = { mode = "window", rail = 52, iconsOnly = true, winW = 4000, winH = 4000, winGap = 8, winRound = 12, opener = "grid",
 		phone = { rail = 136, cols = 2, item = 58, winGap = 10, winTop = 66, winRound = 18, opener = "grid_p", scale = 1.27 } },
@@ -9063,7 +9069,8 @@ function Shell.layout()
 			x1 = M + thick + 10
 		elseif dp == "right" then
 			Dock.frame.AnchorPoint = Vector2.new(1, 0.5)
-			Dock.posOn, Dock.posOff = UDim2.new(1, -M, 0.5, 0) + o, UDim2.new(1, thick + 40, 0.5, o.Y.Offset)
+			local lift = (shape.dockTop or 0) / 2
+			Dock.posOn, Dock.posOff = UDim2.new(1, -M, 0.5, lift) + o, UDim2.new(1, thick + 40, 0.5, o.Y.Offset + lift)
 			x2 = W - M - thick - 10
 		elseif dp == "top" then
 			local ty = (barOn and bp == "top") and 46 or M
@@ -9132,7 +9139,7 @@ function Shell.layout()
 	if shape.stageMax then st.h = math.max(170, math.min(st.h, math.floor(H * shape.stageMax))) end
 	if shape.width then
 		local w = math.min(st.w, shape.width)
-		st.x = math.floor(st.x + (st.w - w) / 2)
+		st.x = math.floor(st.x + (st.w - w) * (shape.alignRight and 1 or 0.5))
 		st.w = w
 		Shell.leftW, Shell.rightW = w, w
 		if mode ~= "window" then
