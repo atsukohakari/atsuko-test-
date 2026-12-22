@@ -2098,6 +2098,10 @@ local reanimate=function()
 		setJumpPower=setJumpPower,
 		setGravity=setGravity,
 		setCfr=setCfr,
+		getMoveAxes=function()
+			if not isWalking then return 0, 0 end
+			return RTmovement, FWmovement
+		end,
 		getVel=getVel,
 		getCamCF=getCamCF,
 		setShiftlock=setShiftlock,
@@ -4700,6 +4704,10 @@ C.ride = function()
 			if r.Magnitude > 0.01 then
 				r = r.Unit
 			end
+			if onPhone and C.moveAxes then
+				local x, y = C.moveAxes()
+				if x * x + y * y > 0.01 then dir = r * x + f * y end
+			end
 			local kd = C.keysDown
 			if kd.w then
 				dir += f
@@ -5379,6 +5387,67 @@ C.keyDown = function(k)
 		C.err(e)
 		resetState()
 	end
+end
+
+if onPhone then
+	C.moveAxes = C.fd.getMoveAxes
+	if not C.moveAxes then
+		task.spawn(function()
+			pcall(function()
+				local controls = require(lp.PlayerScripts.PlayerModule):GetControls()
+				C.moveAxes = function()
+					local v = controls:GetMoveVector()
+					return v.X, -v.Z
+				end
+			end)
+		end)
+	end
+	local pad = inst("Frame", gui, {Name = "Actions", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Size = UDim2.fromOffset(204, 152)})
+	local scale = inst("UIScale", pad, {})
+	local function place()
+		local v = gui.AbsoluteSize
+		local bottom = math.min(v.X, v.Y) <= 500 and 100 or 222
+		pad.Position = UDim2.new(1, -10, 1, -bottom)
+		scale.Scale = math.clamp(math.min((v.X * 0.6 - 12) / 204, (v.Y - bottom - 8) / 152), 0.65, 1.15)
+	end
+	C.connect(gui:GetPropertyChangedSignal("AbsoluteSize"), place)
+	place()
+	local function action(i, title, fn)
+		local b = inst("TextButton", pad, {
+			Name = title, Text = title, Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = Color3.new(1, 1, 1),
+			BackgroundColor3 = Color3.fromRGB(22, 24, 29), BackgroundTransparency = 0.32, BorderSizePixel = 0,
+			Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(156 - i % 4 * 52, 104 - math.floor(i / 4) * 52),
+		})
+		round(b, 23)
+		inst("UIStroke", b, {ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.new(1, 1, 1), Transparency = 0.44, Thickness = 1.5})
+		C.connect(b.Activated, function()
+			if C.alive and not UIS:GetFocusedTextBox() then fn(b) end
+		end)
+	end
+	for i, skill in ipairs(SKILLS) do
+		action(i - 1, skill[3], function() C.keyDown(skill[1]) end)
+	end
+	action(7, "Size", C.toggleSize)
+	action(8, "Align", C.toggleAlign)
+	action(9, "Lock", function(b)
+		fd.setShiftlock(not fd.getShiftlock())
+		b.Text = fd.getShiftlock() and "Unlock" or "Lock"
+	end)
+	local target
+	action(10, "TP", function(b)
+		target = not target and b or nil
+		b.Text = target and "Cancel" or "TP"
+	end)
+	C.connect(UIS.TouchTapInWorld, function(point, processed)
+		if not target or processed or not C.alive then return end
+		target.Text = "TP"
+		target = nil
+		local camera = workspace.CurrentCamera
+		if not camera or ATTACK then return end
+		local ray = camera:ViewportPointToRay(point.X, point.Y)
+		local hit, pos = C.ray(ray.Origin, ray.Direction, 1000)
+		if hit then setRootCF(CF(pos + VT(0, 3, 0)) * RootPart.CFrame.Rotation) end
+	end)
 end
 
 local function glueHats(rootInv, P2)
