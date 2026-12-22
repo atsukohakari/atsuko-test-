@@ -694,7 +694,10 @@ local function underneath(which)
 			end
 		end
 		poseJoints()
-		if emo.on then
+		local target = ctx.genv and ctx.genv.AtsukoInternalWarEmotes
+		if emo.on and target and target.selected == "Stand" then
+			if arms.ready then Provider.armsOff() end
+		elseif emo.on then
 			Provider.armsOn(state.api)
 			Provider.armsHold()
 		end

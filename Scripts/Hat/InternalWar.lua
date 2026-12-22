@@ -2974,22 +2974,24 @@ local function scaleAbout(rp, k, cf)
 	end
 	return CF(rp + (cf.Position - rp) * k) * cf.Rotation
 end
+local emoteTarget = { selected = "Player", busy = function() return ATTACK or REPLAY or not C.alive end }
+local titanJoints = { RootJoint2, Neck2, RightShoulder2, LeftShoulder2, RightHip2, LeftHip2 }
+local titanParts = { "torso", "head", "rarm", "larm", "rleg", "lleg" }
 local function titanPose(R2, a, out)
-	local c0, c1 = jv(RootJoint2, a)
-	local torso = R2 * c0 * c1:Inverse()
-	local rp = R2.Position
-	local k = TK
-	out.torso = scaleAbout(rp, k, torso)
-	c0, c1 = jv(Neck2, a)
-	out.head = scaleAbout(rp, k, torso * c0 * c1:Inverse())
-	c0, c1 = jv(RightShoulder2, a)
-	out.rarm = scaleAbout(rp, k, torso * c0 * c1:Inverse())
-	c0, c1 = jv(LeftShoulder2, a)
-	out.larm = scaleAbout(rp, k, torso * c0 * c1:Inverse())
-	c0, c1 = jv(RightHip2, a)
-	out.rleg = scaleAbout(rp, k, torso * c0 * c1:Inverse())
-	c0, c1 = jv(LeftHip2, a)
-	out.lleg = scaleAbout(rp, k, torso * c0 * c1:Inverse())
+	local pose = emoteTarget.selected ~= "Player" and not emoteTarget.busy() and emoteTarget.pose
+	local torso
+	for i, key in ipairs(titanParts) do
+		local c0, c1 = jv(titanJoints[i], a)
+		local rel = c0 * c1:Inverse()
+		local dance = pose and pose[i]
+		if typeof(dance) == "CFrame" and dance == dance then
+			local scaled = CF(dance.Position * SIZE) * dance.Rotation
+			rel = rel:Lerp(scaled, pose.w or 1)
+		end
+		local cf = (torso or R2) * rel
+		if i == 1 then torso = cf end
+		out[key] = scaleAbout(R2.Position, TK, cf)
+	end
 	return out
 end
 local function ghostTransparency()
@@ -5402,13 +5404,13 @@ if onPhone then
 			end)
 		end)
 	end
-	local pad = inst("Frame", gui, {Name = "Actions", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Size = UDim2.fromOffset(204, 152)})
+	local pad = inst("Frame", gui, {Name = "Actions", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Size = UDim2.fromOffset(152, 152)})
 	local scale = inst("UIScale", pad, {})
 	local function place()
 		local v = gui.AbsoluteSize
 		local bottom = math.min(v.X, v.Y) <= 500 and 100 or 222
 		pad.Position = UDim2.new(1, -10, 1, -bottom)
-		scale.Scale = math.clamp(math.min((v.X * 0.6 - 12) / 204, (v.Y - bottom - 8) / 152), 0.65, 1.15)
+		scale.Scale = math.clamp(math.min((v.X * 0.6 - 12) / 152, (v.Y - bottom - 8) / 152), 0.65, 1.15)
 	end
 	C.connect(gui:GetPropertyChangedSignal("AbsoluteSize"), place)
 	place()
@@ -5416,7 +5418,7 @@ if onPhone then
 		local b = inst("TextButton", pad, {
 			Name = title, Text = title, Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = Color3.new(1, 1, 1),
 			BackgroundColor3 = Color3.fromRGB(22, 24, 29), BackgroundTransparency = 0.32, BorderSizePixel = 0,
-			Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(156 - i % 4 * 52, 104 - math.floor(i / 4) * 52),
+			Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(104 - i % 3 * 52, 104 - math.floor(i / 3) * 52),
 		})
 		round(b, 23)
 		inst("UIStroke", b, {ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.new(1, 1, 1), Transparency = 0.44, Thickness = 1.5})
@@ -5424,29 +5426,19 @@ if onPhone then
 			if C.alive and not UIS:GetFocusedTextBox() then fn(b) end
 		end)
 	end
+	local slots = { 2, 1, 0, 5, 4, 3, 6 }
 	for i, skill in ipairs(SKILLS) do
-		action(i - 1, skill[3], function() C.keyDown(skill[1]) end)
+		action(slots[i], skill[3], function() C.keyDown(skill[1]) end)
 	end
-	action(7, "Size", C.toggleSize)
-	action(8, "Align", C.toggleAlign)
-	action(9, "Lock", function(b)
+	action(7, "Lock", function(b)
 		fd.setShiftlock(not fd.getShiftlock())
 		b.Text = fd.getShiftlock() and "Unlock" or "Lock"
 	end)
-	local target
-	action(10, "TP", function(b)
-		target = not target and b or nil
-		b.Text = target and "Cancel" or "TP"
-	end)
-	C.connect(UIS.TouchTapInWorld, function(point, processed)
-		if not target or processed or not C.alive then return end
-		target.Text = "TP"
-		target = nil
-		local camera = workspace.CurrentCamera
-		if not camera or ATTACK then return end
-		local ray = camera:ViewportPointToRay(point.X, point.Y)
-		local hit, pos = C.ray(ray.Origin, ray.Direction, 1000)
-		if hit then setRootCF(CF(pos + VT(0, 3, 0)) * RootPart.CFrame.Rotation) end
+	action(8, "Emote", function()
+		local hub = alHub()
+		if not (hub and type(hub.OpenEmotes) == "function" and hub.OpenEmotes()) then
+			hubNotify("Emotes", "Open Atsuko Hub to use emotes", "info", 3)
+		end
 	end)
 end
 
@@ -5534,6 +5526,17 @@ local function onFrame(state, a)
 	end
 end
 
+alState.genv.AtsukoInternalWarEmotes = emoteTarget
+C.onStop(function()
+	if alState.genv.AtsukoInternalWarEmotes ~= emoteTarget then return end
+	local emotes = alState.genv.AtsukoEmotes
+	if emotes and type(emotes.stop) == "function" then pcall(emotes.stop) end
+	alState.genv.AtsukoInternalWarEmotes = nil
+	local hub = alHub()
+	if hub and hub.AlignReady then hub.AlignReady() end
+end)
+local emoteHub = alHub()
+if emoteHub and emoteHub.AlignReady then emoteHub.AlignReady() end
 C.start(onFrame)
 task.spawn(function()
 	local ok, e = pcall(mainLoop)

@@ -6,7 +6,7 @@ local SoundService = game:GetService("SoundService")
 local RunService = game:GetService("RunService")
 
 local env = (typeof(getgenv) == "function" and getgenv()) or _G
-local VERSION = 2
+local VERSION = 3
 do
 	local old = env.AtsukoEmotes
 	if type(old) == "table" and type(old.play) == "function" and (tonumber(old.version) or 0) >= VERSION then
@@ -1174,7 +1174,13 @@ local function cleanup()
 	table.clear(guarded)
 	table.clear(watching)
 end
+local function rigTarget()
+	return env.AtsukoInternalWarEmotes
+end
+
 function E.stop()
+	local target = rigTarget()
+	if target then target.pose = nil end
 	local was = cur or pending
 	pending = nil
 	if cur then
@@ -1216,6 +1222,11 @@ local function start(m)
 	refresh()
 end
 function E.play(m)
+	local target = rigTarget()
+	if target and target.busy() then
+		say("Finish the current action first")
+		return false
+	end
 	if type(m) == "string" then
 		m = E.find(m)
 	end
@@ -1260,6 +1271,14 @@ function E.pendingInfo()
 	return waiting, total, failed
 end
 function E.step(dt)
+	local target = rigTarget()
+	if target then
+		target.pose = nil
+		if target.busy() then
+			if cur or pending then E.stop() end
+			return nil
+		end
+	end
 	if pending then
 		local waiting, failed = ensure(pending.Assets)
 		local moves = {}
@@ -1320,7 +1339,7 @@ function E.step(dt)
 		local flat = CFrame.new(spot) * was.Rotation * CFrame.Angles(0, ry, 0)
 		local moved = (spot - was.Position).Magnitude
 		local base = was
-		if (moved > 1e-3 or math.abs(ry) > 1e-4) and moved < 10 and host.moveRoot then
+		if (moved > 1e-3 or math.abs(ry) > 1e-4) and moved < 10 and host.moveRoot and not (target and target.selected == "Stand") then
 			local ok2, did = pcall(host.moveRoot, flat)
 			if ok2 and did ~= false then
 				base = flat
@@ -1339,6 +1358,10 @@ function E.step(dt)
 	E.speedK = (math.abs(ws - 16) > 0.01 and not hrp:FindFirstChildWhichIsA("BodyMover")) and math.clamp(ws / 16, 0.3, 2) or 1
 	local w = math.clamp((os.clock() - t0) / 0.3, 0, 1)
 	pose.w = w * w * (3 - 2 * w)
+	if target then
+		target.pose = pose
+		if target.selected == "Stand" then return { w = 0 } end
+	end
 	return pose
 end
 function E.find(text)
@@ -1513,7 +1536,7 @@ provider = function(dt)
 	end
 	local pose = E.step(dt)
 	if pose then
-		lastPose, fadeT = pose, nil
+		lastPose, fadeT = not rigTarget() and pose or nil, nil
 		return pose
 	end
 	if cur or pending then
@@ -1591,6 +1614,8 @@ function E.ready()
 end
 
 function E.canEmote()
+	local target = rigTarget()
+	if target and target.busy() then return false, "Finish the current action first" end
 	if host and host.canEmote then
 		local ok, a, b = pcall(host.canEmote)
 		if ok then

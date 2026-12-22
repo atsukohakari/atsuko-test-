@@ -1900,7 +1900,8 @@ local function reanimate(settings)
 				lastErr = pose
 				warn(pose)
 			end
-			armsOn()
+			local target = env.AtsukoInternalWarEmotes
+			if target and target.selected == "Stand" then armsOff() else armsOn() end
 		else
 			armsOff()
 		end

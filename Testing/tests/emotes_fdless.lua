@@ -111,6 +111,45 @@ do
 	T.eq(E.currentHost(), nil, "detached")
 end
 
+T.section("emotes: internalwar rig routing")
+do
+	local busy = false
+	local moved = 0
+	local target = { selected = "Player", busy = function() return busy end }
+	getgenv().AtsukoInternalWarEmotes = target
+	local host = {
+		rootCF = function() return CFrame.new() end,
+		moveRoot = function()
+			moved += 1
+			return true
+		end,
+	}
+	E.attach(host)
+	local started = 0
+	local dance = fakeDance("Rig test", function(_, fig)
+		local root = fig.HumanoidRootPart
+		root.CFrame += Vector3.new(1, 0, 0)
+	end)
+	dance.Init = function() started += 1 end
+	T.eq(E.play(dance), true)
+	T.eq(E.step(1 / 30), target.pose)
+	target.selected = "Stand"
+	local before = moved
+	T.eq(E.step(1 / 30)[1], nil)
+	T.ok(target.pose[1] ~= nil)
+	T.eq(moved, before)
+	target.selected = "Both"
+	T.eq(E.step(1 / 30), target.pose)
+	T.eq(started, 1)
+	busy = true
+	T.eq(E.step(1 / 30), nil)
+	T.eq(E.playing(), nil)
+	T.eq(target.pose, nil)
+	T.eq(E.play(dance), false)
+	E.detach(host)
+	getgenv().AtsukoInternalWarEmotes = nil
+end
+
 local api = nil
 local function makeApi()
 	local a = { cframes = {}, joints = {}, modes = {}, characters = {}, hip = 0, refreshed = 0 }

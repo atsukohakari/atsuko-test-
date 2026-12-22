@@ -6243,6 +6243,12 @@ Core.API = {
 		end)
 		return true
 	end,
+	OpenEmotes = function()
+		local page = Core.EmotesPage
+		if not page or not page.open then return false end
+		page.open()
+		return true
+	end,
 	AlignReady = function()
 		task.defer(Bus.fire, "align")
 		return true
@@ -13640,6 +13646,7 @@ Bus.on("repo", function() Scripts.paintReanim() end)
 Core.EmotesPage = newPage({ id = "emotes", title = "Emotes", icon = "party-popper", tabs = { "All", "Favorites", "Setup" }, viewY = 40 })
 do
 	local EP = Core.EmotesPage
+	EP.open = function() Panel.go("emotes") end
 	EP.query = ""
 	EP.dirty = { true, true, true }
 	EP.state = "idle"
@@ -13711,6 +13718,44 @@ do
 		EP.views[i].Size = UDim2.new(1, 0, 1, -106)
 	end
 
+	local rigBar = UI.new("Frame", {
+		Name = "EmoteRig", BackgroundColor3 = T.card, Visible = false,
+		Position = UDim2.fromOffset(0, 38), Size = UDim2.new(1, 0, 0, 32),
+	}, EP.frame)
+	UI.corner(rigBar, 10)
+	local rigButtons = {}
+	local function refreshRig()
+		local target = GENV.AtsukoInternalWarEmotes
+		local offset = target and 76 or 40
+		if rigBar.Visible ~= (target ~= nil) then
+			rigBar.Visible = target ~= nil
+			EP.viewYs = { offset, offset, offset }
+			for _, view in ipairs(EP.views) do
+				UI.tween(view, 0, { Position = UDim2.fromOffset(0, offset), Size = UDim2.new(1, 0, 1, -66 - offset) })
+			end
+		end
+		for name, button in pairs(rigButtons) do
+			button.BackgroundTransparency = target and target.selected == name and 0 or 1
+			button.TextColor3 = target and target.selected == name and T.text or T.sub
+		end
+	end
+	for i, name in ipairs({ "Player", "Stand", "Both" }) do
+		local button = UI.button(rigBar, {
+			Name = name, Text = name, TextSize = 12, BackgroundColor3 = T.tabSel,
+			Position = UDim2.new((i - 1) / 3, 2, 0, 3), Size = UDim2.new(1 / 3, -4, 1, -6),
+		})
+		UI.corner(button, 7)
+		rigButtons[name] = button
+		button.Activated:Connect(function()
+			local target = GENV.AtsukoInternalWarEmotes
+			if target then target.selected = name end
+			refreshRig()
+		end)
+	end
+	Bus.on("align", function()
+		if Panel.open and Panel.page == "emotes" then refreshRig() end
+	end)
+
 	local ab, title, sub = Core.actionBar(EP.frame, "party-popper")
 	EP.bar, EP.barTitle, EP.barSub = ab, title, sub
 	EP.rndBtn, EP.rndText, EP.rndStroke = Core.barButton(ab, 74, -86)
@@ -13734,7 +13779,7 @@ do
 		EP.state = "loading"
 		EP.invalidate()
 		task.spawn(function()
-			local E, err = Core.loadLib("Emotes", "AtsukoEmotes", 2)
+			local E, err = Core.loadLib("Emotes", "AtsukoEmotes", 3)
 			if not HUB.alive then return end
 			if not E then
 				EP.state = "error"
@@ -14018,6 +14063,7 @@ do
 		if EP.dirty[i] then EP.render(i) end
 	end
 	EP.onShow = function()
+		refreshRig()
 		EP.ensure()
 		if EP.dirty[EP.tab] then EP.render(EP.tab) end
 		EP.paintBar()
