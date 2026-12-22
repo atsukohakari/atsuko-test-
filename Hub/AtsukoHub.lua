@@ -900,11 +900,11 @@ function Core.makeTesterKey(uid)
 	return "atsuko-tester-key:v1:" .. uid .. ":" .. sig
 end
 Core.DESIGN_SHAPES = {
-	studio = { mode = "window", rail = 100, cols = 2, item = 40, iconsOnly = true, winW = 900, winH = 520, winRound = 16, opener = "grid",
-		phone = { rail = 64, cols = 1, item = 50, winTop = 66, winGap = 8, opener = "grid_p", scale = 1.27 } },
-	wing = { mode = "original", dock = "right", iconsOnly = true, compactDock = true, width = 420, alignRight = true, noRight = true, opener = "orb",
+	studio = { mode = "window", style = "studio", rail = 166, item = 36, winW = 980, winH = 610, winRound = 24, opener = "grid",
+		phone = { rail = 64, iconsOnly = true, item = 50, winTop = 66, winGap = 8, opener = "grid_p", scale = 1.27 } },
+	wing = { mode = "original", style = "wing", dock = "right", iconsOnly = true, item = 44, width = 404, margin = 16, alignRight = true, noRight = true, opener = "orb",
 		phone = { item = 50, width = 540, topSafe = 66, dockTop = 66, opener = "orb_p", scale = 1.27 } },
-	skyline = { mode = "original", dock = "top", bigDock = true, iconsOnly = true, stageMax = 0.75, opener = "pull",
+	skyline = { mode = "original", style = "skyline", dock = "top", bigDock = true, iconsOnly = true, item = 64, stageMax = 0.82, opener = "pull",
 		phone = { item = 52, width = 760, stageMax = 0.95, noRight = true, scrim = 0.42, opener = "pull_p", scale = 1.27 } },
 	original = { mode = "original" },
 	tiles = { mode = "window", rail = 52, iconsOnly = true, winW = 4000, winH = 4000, winGap = 8, winRound = 12, opener = "grid",
@@ -7487,6 +7487,19 @@ do
 end
 
 function Dock.layout(anim)
+	local style = Core.designShape().style
+	if style then
+		for id, ref in pairs(Dock.items) do
+			if ref.marker then ref.marker.Visible = id == Dock.sel end
+		end
+	end
+	if Dock.captioned then
+		for _, ref in pairs(Dock.items) do
+			ref.label.TextXAlignment = Enum.TextXAlignment.Left
+			ref.label.Text = ref.def.short or ref.def.title
+		end
+		Dock.captioned = false
+	end
 	if Dock.full then return Dock.layoutFull(anim and 0.35 or 0) end
 	Dock.scroll.Position = UDim2.fromOffset(0, 0)
 	Dock.scroll.Size = UDim2.fromScale(1, 1)
@@ -7517,6 +7530,7 @@ function Dock.layout(anim)
 	local t = anim and 0.35 or 0
 	local iconSz = (item >= 48 and 22) or (item >= 36 and 18) or 16
 	local across = (thick - item) / 2
+	Dock.captioned = style == "skyline" and item >= 50
 	local pos = pad
 	local pillP, pillS = nil, nil
 	for _, id in ipairs(ids) do
@@ -7537,11 +7551,20 @@ function Dock.layout(anim)
 		ref.label.TextColor3 = T.text
 		ref.label.TextSize = 12
 		ref.icon.Visible = true
-		UI.tween(ref.label, t, { TextTransparency = (on and selW > 0) and 0 or 1 })
+		if Dock.captioned then
+			ref.icon.Position = UDim2.fromOffset(item / 2, item / 2 - 8)
+			ref.label.Text = ({ scripts = "Main", commands = "Cmds" })[id] or ref.def.short or ref.def.title
+			ref.label.TextSize = item >= 60 and 11 or 10
+			ref.label.TextXAlignment = Enum.TextXAlignment.Center
+			ref.label.TextColor3 = on and T.text or T.sub
+			ref.label.Position = UDim2.fromOffset(0, item / 2 + 5)
+			ref.label.Size = UDim2.new(1, 0, 0, 14)
+		end
+		UI.tween(ref.label, t, { TextTransparency = (Dock.captioned or (on and selW > 0)) and 0 or 1 })
 		if on then pillP, pillS = p, sz end
 		pos += w + gap
 	end
-	UI.setRadius(Dock.pillCorner, item // 2)
+	UI.setRadius(Dock.pillCorner, style == "skyline" and 15 or style == "wing" and 13 or item // 2)
 	if pillP then
 		if Dock.pill.BackgroundTransparency > 0.9 then
 			Dock.pill.Position, Dock.pill.Size = pillP, pillS
@@ -7565,7 +7588,7 @@ function Dock.layout(anim)
 	Dock.w = vertical and thick or len
 	Dock.h = vertical and len or thick
 	UI.tween(Dock.frame, t, { Size = UDim2.fromOffset(Dock.w, Dock.h) })
-	UI.setRadius(Dock.corner, thick // 2)
+	UI.setRadius(Dock.corner, style == "skyline" and 20 or style == "wing" and 18 or thick // 2)
 	Dock.scroll.CanvasSize = vertical and UDim2.fromOffset(0, full) or UDim2.fromOffset(full, 0)
 	Dock.scroll.ScrollingDirection = vertical and Enum.ScrollingDirection.Y or Enum.ScrollingDirection.X
 	Dock.scroll.ScrollingEnabled = full > avail + 0.5
@@ -8967,8 +8990,52 @@ do
 	end
 end
 
+function Shell.finish(shape)
+	local style = shape.style
+	if Shell.finishStyle == style then return end
+	Shell.finishStyle = style
+	for _, ref in pairs(Dock.items) do ref.marker = nil end
+	for _, obj in ipairs(Shell.trim or {}) do obj:Destroy() end
+	Shell.trim = {}
+	if not style then return end
+	local function add(parent, name, pos, size, z, r)
+		local f = UI.new("Frame", { Name = name, BorderSizePixel = 0, Position = pos, Size = size, ZIndex = z }, parent)
+		UI.corner(f, r)
+		table.insert(Shell.trim, f)
+		return f
+	end
+	local studio, wing = style == "studio", style == "wing"
+	local a = studio and Color3.fromRGB(172, 143, 255) or wing and Color3.fromRGB(55, 230, 204) or Color3.fromRGB(255, 166, 100)
+	local b = studio and Color3.fromRGB(99, 179, 255) or wing and Color3.fromRGB(59, 146, 236) or Color3.fromRGB(255, 103, 151)
+	local function wash(parent, radius, opacity, angle)
+		local f = add(parent, "Wash", UDim2.fromOffset(0, 0), UDim2.fromScale(1, 1), 0, radius)
+		f.BackgroundColor3 = Color3.new(1, 1, 1)
+		UI.new("UIGradient", { Color = ColorSequence.new(a, b), Rotation = angle, Transparency = NumberSequence.new(1 - opacity, 0.98) }, f)
+	end
+	wash(Dock.frame, studio and 16 or wing and 18 or 20, 0.19, wing and 90 or 25)
+	wash(P.bg, 22, 0.1, wing and 145 or 35)
+	wash(Aside.bg, 22, 0.1, 145)
+	if studio then
+		wash(Shell.win, 24, 0.14, 65)
+	else
+		wash(Head.frame, 22, 0.26, 12)
+	end
+	local line = add(studio and Shell.winBar or Head.frame, "Highlight", UDim2.new(0, 18, 1, -3), UDim2.new(0.36, 0, 0, 2), 94, 1)
+	line.BackgroundColor3 = Color3.new(1, 1, 1)
+	UI.new("UIGradient", { Color = ColorSequence.new(a, b), Transparency = NumberSequence.new(0, 1) }, line)
+	for _, ref in pairs(Dock.items) do
+		local pos = studio and UDim2.new(0, 2, 0.5, -8) or wing and UDim2.new(1, -4, 0.5, -10) or UDim2.new(0.5, -12, 1, -4)
+		local size = studio and UDim2.fromOffset(3, 16) or wing and UDim2.fromOffset(3, 20) or UDim2.fromOffset(24, 3)
+		local marker = add(ref.btn, "Marker", pos, size, 2, 2)
+		marker.BackgroundColor3 = a
+		marker.Visible = Dock.sel == ref.def.id
+		ref.marker = marker
+	end
+end
+
 function Shell.layout()
 	local shape = Core.designShape()
+	Shell.finish(shape)
 	local M = shape.margin or 12
 	local W, H = L.W, L.H
 	local barOn = S.statsBar and not HUB.hidden
@@ -9030,6 +9097,9 @@ function Shell.layout()
 		Shell.win.Position = UDim2.fromOffset(wx, wy)
 		Shell.win.Size = UDim2.fromOffset(ww, wh)
 		local navW = shape.rail or (ww < 720 and 150 or 176)
+		if shape.style == "studio" and ww < 640 then
+			navW, Dock.iconsOnly = 64, true
+		end
 		Dock.fullW, Dock.fullH, Dock.brandH = navW, wh - 58, 0
 		Dock.frame.AnchorPoint = Vector2.new(0, 0)
 		Dock.posOn = UDim2.fromOffset(wx + 6, wy + 52)
@@ -9225,6 +9295,8 @@ end
 
 function Shell.fitHead()
 	local x1, x2 = Shell.x1 or 12, Shell.x2 or (L.W - 12)
+	local shape = Core.designShape()
+	if shape.alignRight then x1 = math.max(x1, x2 - shape.width) end
 	local cur = Panel.page and Pages[Panel.page]
 	for _, other in pairs(Pages) do
 		if other.tools then other.tools.Visible = other == cur and not Shell.narrow end

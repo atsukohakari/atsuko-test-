@@ -175,3 +175,17 @@ env.run(1)
 core.UIDesigns.use("original")
 env.run(1)
 T.eq(#env.errors, 0, "no errors at the end")
+
+T.section("motion: switching the new designs")
+for _, id in ipairs({ "studio", "wing", "skyline" }) do
+	core.UIDesigns.use(id)
+	env.run(1)
+	T.eq(core.designShape().style, id)
+	T.ok(Dock.items.home.marker ~= nil)
+	T.eq(Dock.captioned == true, id == "skyline")
+end
+core.UIDesigns.use("original")
+env.run(1)
+T.eq(Dock.items.home.marker, nil)
+T.eq(Dock.captioned, false)
+T.eq(#env.errors, 0, table.concat(env.errors, " | "))

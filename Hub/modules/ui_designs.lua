@@ -14,9 +14,9 @@ Mod.LIST = {
 	{ id = "deck", name = "Deck", desc = "Pages are a stack of cards" },
 	{ id = "pause", name = "Pause", desc = "Big words, like a game menu" },
 	{ id = "carousel", name = "Carousel", desc = "A row of tiles, like a console" },
-	{ id = "studio", name = "Studio", desc = "Centered window with a double rail" },
-	{ id = "wing", name = "Wing", desc = "Keep everything on the right" },
-	{ id = "skyline", name = "Skyline", desc = "Large icons above split panels" },
+	{ id = "studio", name = "Studio", desc = "A workspace with a labeled sidebar" },
+	{ id = "wing", name = "Wing", desc = "A slim rail with mint highlights" },
+	{ id = "skyline", name = "Skyline", desc = "Captioned tabs and split panels" },
 }
 
 Mod.SPEEDS = { { "off", "Off" }, { "normal", "Normal" }, { "fast", "Fast" } }
@@ -32,6 +32,9 @@ Mod.BOX_H = 100
 Mod.CENTER = { 100, 50 }
 Mod.SKY = { { 110, 147, 184 }, { 169, 193, 216 } }
 Mod.COLORS = {
+	iris = { 172, 143, 255, 0 },
+	mint = { 55, 230, 204, 0 },
+	peach = { 255, 166, 100, 0 },
 	k = { 10, 10, 12, 0 },
 	p = { 22, 22, 25, 0 },
 	c = { 40, 40, 45, 0 },
@@ -45,71 +48,6 @@ Mod.COLORS = {
 Mod.BOUNCY = { pop = true, fly = true }
 
 Mod.RAW = {
-	studio = {
-		{ 20, 10, 160, 80, 6, "p", "pop" },
-		{ 25, 26, 9, 9, 3, "w", "pop" },
-		{ 36, 26, 9, 9, 3, "c", "pop" },
-		{ 25, 38, 9, 9, 3, "c", "pop" },
-		{ 36, 38, 9, 9, 3, "c", "pop" },
-		{ 25, 50, 9, 9, 3, "c", "pop" },
-		{ 36, 50, 9, 9, 3, "c", "pop" },
-		{ 25, 62, 9, 9, 3, "c", "pop" },
-		{ 36, 62, 9, 9, 3, "c", "pop" },
-		{ 25, 74, 9, 9, 3, "c", "pop" },
-		{ 36, 74, 9, 9, 3, "c", "pop" },
-		{ 50, 22, 63, 63, 5, "k", "pop" },
-		{ 55, 27, 22, 4, 2, "w", "pop" },
-		{ 55, 36, 53, 8, 3, "l", "pop" },
-		{ 55, 47, 53, 8, 3, "c", "pop" },
-		{ 55, 58, 53, 8, 3, "c", "pop" },
-		{ 55, 69, 53, 8, 3, "c", "pop" },
-		{ 118, 22, 56, 35, 4, "c", "pop" },
-		{ 123, 27, 15, 15, 8, "g", "fade" },
-		{ 123, 46, 46, 6, 2, "w", "fade" },
-		{ 50, 15, 29, 4, 2, "w", "fade" },
-	},
-	wing = {
-		{ 103, 21, 73, 63, 5, "k", "right" },
-		{ 108, 26, 22, 4, 2, "w", "right" },
-		{ 108, 35, 63, 8, 3, "l", "right" },
-		{ 108, 46, 63, 8, 3, "c", "right" },
-		{ 108, 57, 63, 8, 3, "c", "right" },
-		{ 108, 68, 63, 8, 3, "c", "right" },
-		{ 181, 10, 15, 80, 7, "k", "right" },
-		{ 184, 15, 9, 9, 4, "c", "right" },
-		{ 184, 25, 9, 9, 4, "w", "right" },
-		{ 184, 35, 9, 9, 4, "c", "right" },
-		{ 184, 45, 9, 9, 4, "c", "right" },
-		{ 184, 55, 9, 9, 4, "c", "right" },
-		{ 184, 65, 9, 9, 4, "c", "right" },
-		{ 184, 75, 9, 9, 4, "c", "right" },
-		{ 103, 12, 32, 5, 2, "w", "right" },
-		{ 156, 11, 20, 7, 3, "k", "right" },
-	},
-	skyline = {
-		{ 32, 3, 136, 18, 8, "k", "drop" },
-		{ 36, 6, 12, 12, 4, "w", "pop" },
-		{ 50, 6, 12, 12, 4, "c", "pop" },
-		{ 64, 6, 12, 12, 4, "c", "pop" },
-		{ 78, 6, 12, 12, 4, "c", "pop" },
-		{ 92, 6, 12, 12, 4, "c", "pop" },
-		{ 106, 6, 12, 12, 4, "c", "pop" },
-		{ 120, 6, 12, 12, 4, "c", "pop" },
-		{ 134, 6, 12, 12, 4, "c", "pop" },
-		{ 148, 6, 12, 12, 4, "c", "pop" },
-		{ 5, 29, 63, 64, 5, "k", "rise" },
-		{ 10, 34, 22, 4, 2, "w", "rise" },
-		{ 10, 43, 53, 8, 3, "l", "rise" },
-		{ 10, 54, 53, 8, 3, "c", "rise" },
-		{ 10, 65, 53, 8, 3, "c", "rise" },
-		{ 10, 76, 53, 8, 3, "c", "rise" },
-		{ 132, 29, 63, 64, 5, "k", "rise" },
-		{ 137, 34, 53, 26, 4, "c", "rise" },
-		{ 142, 39, 15, 15, 8, "g", "fade" },
-		{ 161, 42, 22, 4, 2, "w", "fade" },
-		{ 137, 65, 53, 9, 3, "c", "rise" },
-		{ 137, 77, 53, 9, 3, "c", "rise" },
-	},
 	original = {
 		{ 82, 3, 36, 6, 3, "k" }, { 8, 6, 34, 5, 2, "w", "left" }, { 8, 13, 22, 3, 1, "g", "left" }, { 160, 5, 26, 8, 4, "k", "right" },
 		{ 188, 5, 8, 8, 4, "k", "right" }, { 6, 20, 62, 66, 6, "k", "left" }, { 10, 25, 54, 9, 3, "l", "left" }, { 10, 37, 54, 9, 3, "c", "left" },
@@ -213,6 +151,61 @@ Mod.RAW = {
 		{ 89, 70, 22, 22, 6, "w", "pop", 0.1 }, { 92, 94, 16, 3, 1, "w", "fade", 0.1 },
 	},
 }
+
+do
+	local function draw(id, accent, motion)
+		local parts = {}
+		Mod.RAW[id] = parts
+		local function rect(x, y, w, h, r, color, delay)
+			parts[#parts + 1] = { x, y, w, h, r, color, motion, delay or 0 }
+		end
+		local function panel(x, y, w)
+			rect(x, y, w, 60, 5, "p")
+			rect(x + 5, y + 5, 20, 4, 2, "w")
+			rect(x + 5, y + 12, w - 10, 1, 0, accent)
+			for i = 0, 3 do
+				local top = y + 17 + i * 10
+				rect(x + 4, top, w - 8, 8, 3, "c")
+				rect(x + 8, top + 3, 13 + i * 2, 2, 1, "g")
+				rect(x + w - 16, top + 2, 9, 4, 2, i == 2 and "l" or accent, 0.1)
+			end
+		end
+		if id == "studio" then
+			rect(15, 9, 170, 82, 6, "k")
+			rect(21, 14, 6, 6, 3, accent)
+			rect(30, 15, 23, 4, 2, "w")
+			rect(20, 24, 34, 61, 4, "p")
+			for i = 0, 6 do
+				rect(24, 28 + i * 8, 4, 4, 2, i == 0 and accent or "g")
+				rect(31, 29 + i * 8, 17, 2, 1, i == 0 and "w" or "l")
+			end
+			panel(58, 24, 62)
+			panel(124, 24, 56)
+		elseif id == "wing" then
+			rect(105, 9, 41, 12, 5, "p")
+			rect(111, 13, 23, 3, 1, "w")
+			rect(111, 18, 14, 1, 0, accent)
+			panel(105, 25, 68)
+			rect(178, 6, 16, 88, 6, "k")
+			for i = 0, 7 do
+				rect(183, 12 + i * 10, 6, 6, 3, i == 1 and accent or "g")
+			end
+			rect(190, 22, 2, 6, 1, accent)
+		else
+			rect(23, 4, 154, 20, 6, "k")
+			for i = 0, 9 do
+				rect(30 + i * 15, 8, 5, 5, 2, i == 0 and accent or "g")
+				rect(28 + i * 15, 16, 9, 2, 1, "w")
+			end
+			rect(27, 21, 11, 2, 1, accent)
+			panel(5, 32, 63)
+			panel(132, 32, 63)
+		end
+	end
+	draw("studio", "iris", "pop")
+	draw("wing", "mint", "right")
+	draw("skyline", "peach", "rise")
+end
 
 function Mod.find(id)
 	for _, d in ipairs(Mod.LIST) do

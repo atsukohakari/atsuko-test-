@@ -2,14 +2,14 @@ local Mock = loadmodule("Testing/mocks/roblox_mock.lua")
 local Mod = loadmodule("Hub/modules/ui_designs.lua")
 
 T.section("ui designs: the list")
-T.eq(#Mod.LIST, 11, "eleven designs")
+T.eq(#Mod.LIST, 14, "fourteen designs")
 local ids = {}
 for i, d in ipairs(Mod.LIST) do
 	ids[i] = d.id
 	T.ok(type(d.name) == "string" and d.name ~= "", d.id .. " has a name")
 	T.ok(type(d.desc) == "string" and d.desc ~= "", d.id .. " has a line under it")
 end
-T.eq(table.concat(ids, ","), "original,tiles,drawers,island,pocket,strip,radial,shade,deck,pause,carousel", "in the same order as the mock-up")
+T.eq(table.concat(ids, ","), "original,tiles,drawers,island,pocket,strip,radial,shade,deck,pause,carousel,studio,wing,skyline", "in the same order as the mock-up")
 T.eq(Mod.find("pocket").name, "Pocket")
 T.eq(Mod.find("nope"), nil)
 T.eq(Mod.nameOf("nope"), "Original", "an unknown id reads as Original")
@@ -140,7 +140,7 @@ local function card(id)
 end
 
 T.section("ui designs: the tab")
-T.eq(#P.cards, 11, "a card for every design")
+T.eq(#P.cards, #Mod.LIST, "a card for every design")
 T.eq(P.grid.Parent, ctx.view, "the cards sit in the UI Designs tab")
 T.ok(control("note", "Only you can see this tab while the designs are being tested.") ~= nil, "it says the tab is only for the owner")
 T.eq(card("original").check.Visible, true, "Original is marked as in use")
