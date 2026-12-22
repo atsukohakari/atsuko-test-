@@ -4599,6 +4599,172 @@ local function TakeOn()
 	Rooted = false
 end
 
+C.sitting = false
+C.sit = function()
+	ATTACK = true
+	Rooted = true
+	C.sitting = true
+	local BASE = RootPart.CFrame
+	local SEATROT = BASE.Rotation
+	local LEAN = 6
+	local hit, gpos = Raycast((BASE * CF(0, 0, 5 * TK)).Position, VT(0, -1, 0), 60, nil)
+	local groundY = BASE.Position.Y - 3
+	if hit and gpos.Y <= BASE.Position.Y and gpos.Y >= BASE.Position.Y - 12 then
+		groundY = gpos.Y
+	end
+	local function seatCF()
+		local p = (BASE * CF(0, 0, 5 * TK)).Position
+		return CF(p.X, groundY + 3 * TK, p.Z) * SEATROT
+	end
+	local function perchCF()
+		return CF((Torso2.CFrame * CF(3 * TK, 2 * TK, 0)).Position + VT(0, 1, 0)) * SEATROT
+	end
+	UNANCHOR = false
+	local n = 0
+	while C.sitting and C.alive do
+		Swait()
+		n += 1
+		RootPart2.CFrame = Clerp(RootPart2.CFrame, seatCF(), 0.12)
+		RootJoint2.C0 = Clerp(RootJoint2.C0, ROOTC0 * CF(0, 0, 0) * ANGLES(RAD(LEAN + 1 * SIN(SINE / 24)), RAD(0), RAD(0)), 0.5 / Animation_Speed)
+		Neck2.C0 = Clerp(Neck2.C0, NECKC0 * CF(0, 0, 0 + (1 * SIZE - 1)) * ANGLES(RAD(-LEAN - 4), RAD(0), RAD(0)), 0.5 / Animation_Speed)
+		RightShoulder2.C0 = Clerp(RightShoulder2.C0, CF(1.5 * SIZE, 0.5 * SIZE, 0) * ANGLES(RAD(12), RAD(0), RAD(6)) * RIGHTSHOULDERC0, 0.5 / Animation_Speed)
+		LeftShoulder2.C0 = Clerp(LeftShoulder2.C0, CF(-1.5 * SIZE, 0.5 * SIZE, 0) * ANGLES(RAD(50), RAD(0), RAD(-8)) * LEFTSHOULDERC0, 0.5 / Animation_Speed)
+		RightHip2.C0 = Clerp(RightHip2.C0, CF(1 * SIZE, -1 * SIZE, 0) * ANGLES(RAD(90 + LEAN), RAD(80), RAD(0)), 0.5 / Animation_Speed)
+		LeftHip2.C0 = Clerp(LeftHip2.C0, CF(-1 * SIZE, -1 * SIZE, 0) * ANGLES(RAD(90 + LEAN), RAD(-80), RAD(0)), 0.5 / Animation_Speed)
+		RootPart.CFrame = Clerp(RootPart.CFrame, perchCF(), n < 45 and 0.2 or 0.6)
+		RootJoint.C0 = Clerp(RootJoint.C0, ROOTC0 * CF(0, 0, 0) * ANGLES(RAD(-3), RAD(0), RAD(0)), 1 / Animation_Speed)
+		Neck.C0 = Clerp(Neck.C0, NECKC0 * CF(0, 0, 0) * ANGLES(RAD(0 - 2.5 * SIN(SINE / 12)), RAD(0), RAD(0)), 1 / Animation_Speed)
+		RightShoulder.C0 = Clerp(RightShoulder.C0, CF(1.5, 0.5, 0) * ANGLES(RAD(25), RAD(0), RAD(10)) * RIGHTSHOULDERC0, 1 / Animation_Speed)
+		LeftShoulder.C0 = Clerp(LeftShoulder.C0, CF(-1.5, 0.5, 0) * ANGLES(RAD(25), RAD(0), RAD(-10)) * LEFTSHOULDERC0, 1 / Animation_Speed)
+		RightHip.C0 = Clerp(RightHip.C0, CF(1, -1, -0.01) * ANGLES(RAD(75 + 8 * SIN(SINE / 12)), RAD(90), RAD(0)), 1 / Animation_Speed)
+		LeftHip.C0 = Clerp(LeftHip.C0, CF(-1, -1, -0.01) * ANGLES(RAD(75 - 8 * SIN(SINE / 12)), RAD(-90), RAD(0)), 1 / Animation_Speed)
+	end
+	if C.alive then
+		local landing = CF(BASE.Position) * SEATROT
+		for i = 1, 24 do
+			Swait()
+			RootPart2.CFrame = Clerp(RootPart2.CFrame, BASE * CF(0, 6 * TK, 5 * TK), 0.1)
+			RootPart.CFrame = Clerp(RootPart.CFrame, landing, 0.25)
+		end
+		RootPart.CFrame = landing
+	end
+	UNANCHOR = true
+	C.sitting = false
+	Rooted = false
+	ATTACK = false
+end
+
+C.riding = false
+C.ride = function()
+	ATTACK = true
+	Rooted = true
+	C.riding = true
+	local R2 = RootPart2.CFrame
+	local pos = R2.Position
+	local rot = R2.Rotation
+	local gy = RootPart.Position.Y - 3
+	local amp = 0
+	local function ground()
+		local hit, gp = Raycast(VT(pos.X, pos.Y + 4 * TK, pos.Z), VT(0, -1, 0), 200, nil)
+		if hit and gp.Y <= pos.Y + 4 * TK and gp.Y >= pos.Y - 60 then
+			gy = gp.Y
+		end
+	end
+	local function titanJ(a, ph)
+		local sw = SIN(ph) * a
+		RootJoint2.C0 = Clerp(RootJoint2.C0, ROOTC0 * CF(0, 0, 0.15 * a * COS(ph * 2)) * ANGLES(RAD(5 * a), RAD(0), RAD(0)), 0.5 / Animation_Speed)
+		Neck2.C0 = Clerp(Neck2.C0, NECKC0 * CF(0, 0, 0 + (1 * SIZE - 1)) * ANGLES(RAD(-5 * a), RAD(0), RAD(0)), 0.5 / Animation_Speed)
+		RightShoulder2.C0 = Clerp(RightShoulder2.C0, CF(1.5 * SIZE, 0.5 * SIZE, 0) * ANGLES(RAD(12), RAD(0), RAD(6)) * RIGHTSHOULDERC0, 0.5 / Animation_Speed)
+		LeftShoulder2.C0 = Clerp(LeftShoulder2.C0, CF(-1.5 * SIZE, 0.5 * SIZE, 0) * ANGLES(RAD(30 * sw), RAD(0), RAD(-8)) * LEFTSHOULDERC0, 0.5 / Animation_Speed)
+		RightHip2.C0 = Clerp(RightHip2.C0, CF(1 * SIZE, -1 * SIZE, 0) * ANGLES(RAD(40 * sw), RAD(80), RAD(0)), 0.5 / Animation_Speed)
+		LeftHip2.C0 = Clerp(LeftHip2.C0, CF(-1 * SIZE, -1 * SIZE, 0) * ANGLES(RAD(-40 * sw), RAD(-80), RAD(0)), 0.5 / Animation_Speed)
+	end
+	local function perchCF()
+		return CF((Torso2.CFrame * CF(3 * TK, 2 * TK, 0)).Position + VT(0, 1, 0)) * rot
+	end
+	UNANCHOR = false
+	local n = 0
+	while C.riding and C.alive do
+		Swait()
+		n += 1
+		local dir = VT(0, 0, 0)
+		local cam = workspace.CurrentCamera
+		if cam then
+			local f = cam.CFrame.LookVector
+			local r = cam.CFrame.RightVector
+			f = VT(f.X, 0, f.Z)
+			r = VT(r.X, 0, r.Z)
+			if f.Magnitude > 0.01 then
+				f = f.Unit
+			end
+			if r.Magnitude > 0.01 then
+				r = r.Unit
+			end
+			local kd = C.keysDown
+			if kd.w then
+				dir += f
+			end
+			if kd.s then
+				dir -= f
+			end
+			if kd.d then
+				dir += r
+			end
+			if kd.a then
+				dir -= r
+			end
+		end
+		local moving = dir.Magnitude > 0.01
+		if moving then
+			dir = dir.Unit
+			pos += dir * (14 * TK / 60)
+			rot = rot:Lerp(CF(VT(0, 0, 0), dir), 0.15)
+		end
+		amp += ((moving and 1 or 0) - amp) * 0.15
+		ground()
+		pos = VT(pos.X, pos.Y + (gy + 6 * TK - pos.Y) * 0.2, pos.Z)
+		RootPart2.CFrame = CF(pos) * rot
+		titanJ(amp, SINE / 5)
+		RootPart.CFrame = Clerp(RootPart.CFrame, perchCF(), n < 45 and 0.2 or 0.6)
+		RootJoint.C0 = Clerp(RootJoint.C0, ROOTC0 * CF(0, 0, 0) * ANGLES(RAD(-3), RAD(0), RAD(0)), 1 / Animation_Speed)
+		Neck.C0 = Clerp(Neck.C0, NECKC0 * CF(0, 0, 0) * ANGLES(RAD(0 - 2.5 * SIN(SINE / 12)), RAD(0), RAD(0)), 1 / Animation_Speed)
+		RightShoulder.C0 = Clerp(RightShoulder.C0, CF(1.5, 0.5, 0) * ANGLES(RAD(25), RAD(0), RAD(10)) * RIGHTSHOULDERC0, 1 / Animation_Speed)
+		LeftShoulder.C0 = Clerp(LeftShoulder.C0, CF(-1.5, 0.5, 0) * ANGLES(RAD(25), RAD(0), RAD(-10)) * LEFTSHOULDERC0, 1 / Animation_Speed)
+		RightHip.C0 = Clerp(RightHip.C0, CF(1, -1, -0.01) * ANGLES(RAD(75 + 8 * SIN(SINE / 12)), RAD(90), RAD(0)), 1 / Animation_Speed)
+		LeftHip.C0 = Clerp(LeftHip.C0, CF(-1, -1, -0.01) * ANGLES(RAD(75 - 8 * SIN(SINE / 12)), RAD(-90), RAD(0)), 1 / Animation_Speed)
+	end
+	if C.alive then
+		local s0 = RootPart.CFrame
+		local lp = pos + rot.RightVector * 5 * TK
+		local lhit, lg = Raycast(VT(lp.X, pos.Y + 4 * TK, lp.Z), VT(0, -1, 0), 200, nil)
+		local ly = gy
+		if lhit and lg.Y <= pos.Y + 4 * TK and lg.Y >= pos.Y - 60 then
+			ly = lg.Y
+		end
+		local land = CF(lp.X, ly + 3, lp.Z) * rot
+		for i = 1, 30 do
+			Swait()
+			local t = i / 30
+			local p = s0.Position:Lerp(land.Position, t) + VT(0, 8 * 4 * t * (1 - t), 0)
+			RootPart.CFrame = CF(p) * rot
+			amp += (0 - amp) * 0.2
+			RootPart2.CFrame = CF(pos) * rot
+			titanJ(amp, SINE / 5)
+			RootJoint.C0 = Clerp(RootJoint.C0, ROOTC0 * CF(0, 0, 0) * ANGLES(RAD(10), RAD(0), RAD(0)), 1 / Animation_Speed)
+			Neck.C0 = Clerp(Neck.C0, NECKC0 * CF(0, 0, 0) * ANGLES(RAD(10), RAD(0), RAD(0)), 1 / Animation_Speed)
+			RightShoulder.C0 = Clerp(RightShoulder.C0, CF(1.5, 0.5, 0) * ANGLES(RAD(0), RAD(0), RAD(60)) * RIGHTSHOULDERC0, 1 / Animation_Speed)
+			LeftShoulder.C0 = Clerp(LeftShoulder.C0, CF(-1.5, 0.5, 0) * ANGLES(RAD(0), RAD(0), RAD(-60)) * LEFTSHOULDERC0, 1 / Animation_Speed)
+			RightHip.C0 = Clerp(RightHip.C0, CF(1, -1, 0) * ANGLES(RAD(15), RAD(90), RAD(0)), 1 / Animation_Speed)
+			LeftHip.C0 = Clerp(LeftHip.C0, CF(-1, -1, 0) * ANGLES(RAD(-15), RAD(-90), RAD(0)), 1 / Animation_Speed)
+		end
+		RootPart.CFrame = land
+	end
+	UNANCHOR = true
+	C.riding = false
+	Rooted = false
+	ATTACK = false
+end
+
 local function KeyDown(Key)
 	if Key == "z" and ATTACK == false then
 		Punch()
@@ -4615,13 +4781,29 @@ local function KeyDown(Key)
 	if Key == "y" and ATTACK == false then
 		TakeOn()
 	end
+	if Key == "j" then
+		if C.riding then
+			C.riding = false
+		elseif ATTACK == false then
+			C.ride()
+		end
+	end
+	if Key == "g" then
+		if C.sitting then
+			C.sitting = false
+		elseif ATTACK == false then
+			C.sit()
+		end
+	end
 end
 local SKILLS = {
-	{"z", "Z-Tremor Punch", "Punch"}, {"e", "E-Meteor Impact", "Throw"}, {"r", "R-Uppercut", "Uppercut"}, {"t", "T-Roar", "Roar"}, {"y", "Y-Take On", "Take On"},
+	{"z", "Z-Tremor Punch", "Punch"}, {"e", "E-Meteor Impact", "Throw"}, {"r", "R-Uppercut", "Uppercut"}, {"t", "T-Roar", "Roar"}, {"y", "Y-Take On", "Take On"}, {"g", "G-Sit", "Sit"}, {"j", "J-Titan Ride", "Ride"},
 }
-local SKILLKEY = {z = true, e = true, r = true, t = true, y = true}
+local SKILLKEY = {z = true, e = true, r = true, t = true, y = true, g = true, j = true}
 
 local function resetState()
+	C.sitting = false
+	C.riding = false
 	ATTACK = false
 	Rooted = false
 	UNANCHOR = true
