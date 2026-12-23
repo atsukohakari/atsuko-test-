@@ -67,3 +67,21 @@ task.wait(0.1)
 T.ok(string.find(Tr.note(bad), "free AI limit", 1, true) ~= nil, Tr.note(bad))
 T.eq(Tr.want("song3", bad), false, "it waits before trying again")
 T.eq(Tr.want("song4", { status = "instrumental", lines = {} }), false, "nothing to translate in an instrumental")
+
+T.section("lyrics_tr: long songs keep line positions across requests")
+local long = { status = "synced", lines = {} }
+for i = 1, Tr.MAX_LINES + 1 do long.lines[i] = { text = tostring(i) } end
+local batches = 0
+ctx.Net.request = function(method, url, headers, body)
+	local lines = Http:JSONDecode(body).lines
+	batches += 1
+	for i, line in ipairs(lines) do lines[i] = "translated " .. line end
+	return 200, Http:JSONEncode({ ok = true, from = "Japanese", lines = lines })
+end
+Tr.want("long", long)
+task.wait(0.1)
+T.eq(batches, 2)
+T.eq(Tr.line(long, 151), "translated 151")
+S.lyricsAuto = false
+T.eq(Tr.target(), "")
+T.eq(Tr.line(long, 1), nil)

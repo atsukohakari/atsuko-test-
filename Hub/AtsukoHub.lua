@@ -1041,7 +1041,8 @@ local DEFAULTS = {
 	aikoFishKey = "",
 	aikoFishVoice = "",
 	aikoWatch = true,
-	lyricsLang = "",
+	lyricsLang = "English",
+	lyricsAuto = true,
 	lyricsBoth = true,
 }
 Core.QUICK_DEFAULT = { "fly", "noclip", "infjump", "fullbright" }
@@ -1347,6 +1348,7 @@ function Core.loadSettings()
 		if data.lastVersion == nil then data.lastVersion = "1.0.0" end
 		if data.prefix == nil then Core.legacyPrefix = data end
 		if data.clockOn == nil then data.barClock = true end
+		if data.lyricsAuto == nil and data.lyricsLang == "" then data.lyricsLang = "English" end
 		for k, v in pairs(data) do
 			local d = DEFAULTS[k]
 			if d ~= nil then
@@ -9758,6 +9760,7 @@ function Panel.switch(id, instant)
 		if newP.onShow then newP.onShow() end
 		return
 	end
+	if oldP and oldP.onLeave then oldP.onLeave() end
 	Panel.page = id
 	if S.lastPage ~= id then
 		S.lastPage = id
@@ -22216,11 +22219,11 @@ function LY.query(i)
 	return { id = i.key, title = name, artist = artist, artists = artist ~= "" and { artist } or nil, duration = (t.len or 0) * 1000 }
 end
 
-function LY.get(i)
+function LY.get(i, translate)
 	local q = LY.query(i)
 	if not q then return nil end
 	local res = Spot.lyrics(q)
-	if res and Core.LyricsTr then pcall(Core.LyricsTr.want, q.id, res) end
+	if translate and res and Core.LyricsTr then pcall(Core.LyricsTr.want, q.id, res) end
 	return res
 end
 
@@ -23161,16 +23164,46 @@ function MP.drawUpNext(force)
 	end
 end
 
-MP.ly = { key = nil, status = nil, labels = {}, times = {}, cur = 0, userUntil = 0, autoUntil = 0 }
+MP.ly = { key = nil, status = nil, labels = {}, cur = 0, userUntil = 0, autoUntil = 0 }
+
+function MP.stopLyrics()
+	local ly, sv = MP.ly, MP.views[2]
+	ly.scrollId = (ly.scrollId or 0) + 1
+	ly.userUntil, ly.autoUntil, ly.scrolling = 0, os.clock() + 0.2, false
+	UI.tween(sv, 0, { CanvasPosition = sv.CanvasPosition })
+end
+
+MP.onLeave = MP.stopLyrics
+Bus.on("panel", function(open)
+	if not open then MP.stopLyrics() end
+end)
+
+function MP.updateWords()
+	local ly = MP.ly
+	local res = ly.res
+	if not res then return end
+	local function esc(x)
+		return (string.gsub(string.gsub(string.gsub(x, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
+	end
+	for k, lab in ipairs(ly.labels) do
+		local raw = res.lines[k].text
+		local text = raw ~= "" and raw or (ly.status == "synced" and "• • •" or " ")
+		local tr = Core.LyricsTr and Core.LyricsTr.line(res, k)
+		local both = tr and S.lyricsBoth ~= false
+		lab.RichText = both == true
+		lab.Text = both and (esc(text) .. '\n<font size="14">(' .. esc(tr) .. ')</font>') or tr or text
+	end
+end
 
 function MP.renderLyrics()
 	local sv = MP.views[2]
 	local ly = MP.ly
+	MP.stopLyrics()
 	ly.autoUntil = os.clock() + 0.6
 	ly.userUntil = 0
 	clearList(sv)
-	sv.CanvasPosition = Vector2.new(0, 0)
-	ly.labels, ly.times, ly.cur, ly.status, ly.focus = {}, {}, 0, nil, nil
+	UI.tween(sv, 0, { CanvasPosition = Vector2.new(0, 0) })
+	ly.labels, ly.cur, ly.status, ly.res = {}, 0, nil, nil
 	local i = NP.info(NP.src)
 	ly.key = i.has and i.key or nil
 	if not i.has then
@@ -23181,15 +23214,15 @@ function MP.renderLyrics()
 		emptyState(sv, "mic-vocal", "Ad break", nil, 1)
 		return
 	end
-	local res = LY.get(i)
+	local res = LY.get(i, true)
 	local status = res and res.status or "none"
 	ly.status = status
 	local hc = card(sv, 56, 1)
 	hc.Name = "Song"
 	local art = NP.art(hc, 40, 8, UDim2.fromOffset(8, 8), 16, 4)
 	NP.setArt(art, i)
-	UI.label(hc, { Text = i.title, Font = FONT_B, TextSize = 12, Position = UDim2.fromOffset(58, 11), Size = UDim2.new(1, -130, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
-	UI.label(hc, { Text = i.artist or "", TextSize = 10, TextColor3 = T.sub, Position = UDim2.fromOffset(58, 28), Size = UDim2.new(1, -130, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
+	UI.label(hc, { Text = i.title, Font = FONT_B, TextSize = 14, Position = UDim2.fromOffset(58, 9), Size = UDim2.new(1, -144, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
+	UI.label(hc, { Text = i.artist or "", TextSize = 11, TextColor3 = T.sub, Position = UDim2.fromOffset(58, 28), Size = UDim2.new(1, -144, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
 	local tag = ({ synced = "SYNCED", plain = "TEXT ONLY", loading = "LOADING", instrumental = "NO WORDS" })[status]
 	if tag then
 		local tw = math.ceil(textWidth(tag, 9, FONT_B)) + 16
@@ -23230,118 +23263,115 @@ function MP.renderLyrics()
 		return
 	end
 	local synced = status == "synced"
-	if synced then
-		local focus = UI.new("Frame", { Name = "Focus", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 86), LayoutOrder = 2, ClipsDescendants = true }, sv)
-		UI.corner(focus, 14)
-		local glow = UI.new("Frame", { Name = "Glow", BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, focus)
-		UI.corner(glow, 14)
-		UI.accent(glow, "BackgroundColor3")
-		UI.new("UIGradient", { Rotation = 0, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.78), NumberSequenceKeypoint.new(1, 0.97) }) }, glow)
-		local cur = UI.label(focus, { Name = "Now", Font = FONT_B, TextSize = 18, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 44), Text = "..." })
-		local nxt = UI.label(focus, { Name = "Next", TextSize = 12, TextColor3 = T.sub, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(14, 56), Size = UDim2.new(1, -28, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd, Text = "" })
-		ly.focus = { cur = cur, nxt = nxt, res = res }
-	end
+	ly.res = res
 	local box = UI.new("Frame", { Name = "Lines", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3 }, sv)
-	UI.list(box, synced and 10 or 4)
-	UI.pad(box, 8, 8, 12, 0)
-	local function esc(x)
-		return (string.gsub(string.gsub(string.gsub(x, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
-	end
+	UI.list(box, synced and 3 or 10)
+	UI.pad(box, 4, 4, 4, 0)
 	for k, line in ipairs(res.lines) do
-		local text = line.text ~= "" and line.text or (synced and "• • •" or " ")
-		local tr = Core.LyricsTr and Core.LyricsTr.line(res, k)
-		local both = tr and S.lyricsBoth ~= false
 		local props = {
 			Name = "Line",
 			BackgroundTransparency = 1,
-			Text = both and (esc(text) .. "\n<font size=\"" .. (synced and 13 or 11) .. "\">" .. esc(tr) .. "</font>") or tr or text,
-			RichText = both or nil,
 			Font = FONT_B,
-			TextSize = synced and 16 or 13,
+			TextSize = synced and 20 or 17,
 			TextColor3 = T.text,
-			TextTransparency = synced and 0.6 or 0.1,
+			TextTransparency = synced and 0.35 or 0.05,
 			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
+			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			LayoutOrder = k,
 		}
 		local lab
 		if synced then
-			lab = UI.button(box, props)
 			local t = line.t
-			lab.Activated:Connect(function()
+			local row = UI.button(box, {
+				Name = "Cue", LayoutOrder = k, BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 42), AutomaticSize = Enum.AutomaticSize.Y,
+			})
+			UI.corner(row, 18)
+			UI.accent(row, "BackgroundColor3")
+			UI.pad(row, 14, 14, 12, 12)
+			lab = UI.label(row, props)
+			row.Activated:Connect(function()
 				local now = NP.info(NP.src)
-				if now.has and now.len > 0 then NP.seek(NP.src, math.max(0, t - 0.15)) end
+				if now.has and now.key == i.key and now.len > 0 then
+					ly.userUntil = 0
+					NP.seek(NP.src, math.max(0, t - 0.15))
+				end
 			end)
-			ly.times[k] = t
 		else
 			lab = UI.label(box, props)
 		end
 		ly.labels[k] = lab
 	end
 	UI.new("Frame", { Name = "Space", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, synced and 140 or 10), LayoutOrder = 4 }, sv)
+	MP.updateWords()
 	if synced then MP.lyricsTick(true) end
 end
 
 function MP.lyricsTick(instant)
 	local ly = MP.ly
-	if ly.status ~= "synced" or #ly.times == 0 then return end
+	if ly.status ~= "synced" or not ly.res then return end
 	local i = NP.info(NP.src)
 	if not i.has or i.key ~= ly.key then return end
-	local idx = 0
-	local p = i.pos + 0.25
-	local lo, hi = 1, #ly.times
-	while lo <= hi do
-		local mid = (lo + hi) // 2
-		if ly.times[mid] <= p then
-			idx = mid
-			lo = mid + 1
-		else
-			hi = mid - 1
-		end
-	end
-	if idx == ly.cur then return end
-	local t = instant and 0 or 0.3
+	local idx = LY.at(ly.res, i.pos)
+	local resume = ly.userUntil > 0 and os.clock() >= ly.userUntil
+	if idx == ly.cur and not resume and not instant then return end
+	local t = instant and 0 or 0.24
 	local old = ly.labels[ly.cur]
-	if old then UI.tween(old, t, { TextTransparency = 0.6, TextColor3 = T.text }) end
-	ly.cur = idx
-	if ly.focus then
-		local f = ly.focus
-		f.cur.Text = idx == 0 and "..." or LY.lineText(f.res, idx)
-		f.nxt.Text = LY.lineText(f.res, idx + 1)
-		if not instant and S.animations then
-			f.cur.TextTransparency = 0.7
-			f.cur.Position = UDim2.fromOffset(14, 16)
-			UI.tween(f.cur, 0.35, { TextTransparency = 0, Position = UDim2.fromOffset(14, 8) })
-		end
+	if old and idx ~= ly.cur then
+		UI.tween(old, t, { TextTransparency = 0.35 })
+		UI.tween(old.Parent, t, { BackgroundTransparency = 1 })
 	end
+	ly.cur = idx
+	if resume then ly.userUntil = 0 end
 	local lab = ly.labels[idx]
-	if not lab then return end
-	UI.tween(lab, t, { TextTransparency = 0, TextColor3 = accentColor() })
-	if os.clock() < ly.userUntil then return end
+	if lab then
+		UI.tween(lab, t, { TextTransparency = 0 })
+		UI.tween(lab.Parent, t, { BackgroundTransparency = 0.82 })
+	end
+	if ly.userUntil > 0 then return end
 	local sv = MP.views[2]
-	local sc = math.max(0.01, L.scale)
+	ly.scrollId = ly.scrollId + 1
+	local id = ly.scrollId
 	task.delay(instant and 0.1 or 0, function()
-		if not lab.Parent or ly.labels[ly.cur] ~= lab then return end
-		local rel = (lab.AbsolutePosition.Y - sv.AbsolutePosition.Y) / sc + sv.CanvasPosition.Y
+		if id ~= ly.scrollId or not MP.shown(2) or ly.userUntil > 0 then return end
+		local sc = math.max(0.01, L.scale * (Core.stageScale.Scale or 1))
 		local view = sv.AbsoluteSize.Y / sc
 		local canvas = sv.AbsoluteCanvasSize.Y / sc
-		local y = math.clamp(rel - view * 0.36 + lab.AbsoluteSize.Y / sc / 2, 0, math.max(0, canvas - view))
-		local t2 = instant and 0 or 0.45
-		ly.autoUntil = os.clock() + t2 + 0.15
-		UI.tween(sv, t2, { CanvasPosition = Vector2.new(0, y) }, Enum.EasingStyle.Quad)
+		local y = 0
+		if lab and lab.Parent then
+			local row = lab.Parent
+			local rel = (row.AbsolutePosition.Y - sv.AbsolutePosition.Y) / sc + sv.CanvasPosition.Y
+			y = math.clamp(rel - math.max(0, (view - row.AbsoluteSize.Y / sc) * 0.5), 0, math.max(0, canvas - view))
+		end
+		local t2 = instant and 0 or 0.38
+		ly.scrolling = true
+		local tw = UI.tween(sv, t2, { CanvasPosition = Vector2.new(0, y) }, Enum.EasingStyle.Quad)
+		UI.done(tw, function()
+			if id ~= ly.scrollId then return end
+			ly.scrolling = false
+			ly.autoUntil = os.clock() + 0.12
+		end)
 	end)
 end
 
 MP.views[2]:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-	if os.clock() > MP.ly.autoUntil then MP.ly.userUntil = os.clock() + 3 end
+	if MP.shown(2) and not MP.ly.scrolling and os.clock() > MP.ly.autoUntil then MP.ly.userUntil = os.clock() + 3 end
 end)
 
 function MP.showLyrics(force)
 	local i = NP.info(NP.src)
 	local key = i.has and i.key or nil
-	if force or MP.ly.key ~= key or MP.ly.status == "loading" or MP.ly.status == nil then MP.renderLyrics() end
+	local ly = MP.ly
+	if ly.key ~= key or (not ly.res and (force or ly.status == nil or ly.status == "loading")) then
+		MP.renderLyrics()
+	elseif force then
+		local res = LY.get(i, true)
+		if res ~= ly.res then return MP.renderLyrics() end
+		MP.updateWords()
+		MP.lyricsTick(true)
+	end
 end
 
 MP.lib = { side = "local" }
@@ -24592,14 +24622,15 @@ do
 		x = string.sub(Util.trim(string.gsub(tostring(x or ""), "[%c<>]", "")), 1, 30)
 		if x == S.lyricsLang then return end
 		S.lyricsLang = x
+		S.lyricsAuto = x ~= ""
 		saveSettings()
 		NP.refresh()
-		if MP.renderLyrics and Panel.page == "player" then pcall(MP.renderLyrics) end
+		if MP.shown(2) then MP.showLyrics(true) end
 	end)
 	Ctl.toggle(ov, 17, "Keep the original lines", nil, function() return S.lyricsBoth end, function(x)
 		S.lyricsBoth = x
 		saveSettings()
-		if MP.renderLyrics and Panel.page == "player" then pcall(MP.renderLyrics) end
+		if MP.shown(2) then MP.showLyrics(true) end
 	end)
 	MP.sleep = Ctl.choice(ov, 14, "Sleep timer", { { 0, "Off" }, { -1, "Song" }, { 15, "15m" }, { 30, "30m" }, { 60, "1h" } }, function() return Player.sleepMins end, function(x)
 		Player.setSleep(x)
@@ -24789,12 +24820,13 @@ function MP.syncSpotify()
 end
 
 MP.onTab = function(i)
+	if i ~= 2 then MP.stopLyrics() end
 	if i == 1 then
 		MP.drawUpNext()
 		if NP.src == "spotify" then NP.loadQueue(false) end
 		NP.each(NP.render, true)
 	elseif i == 2 then
-		MP.showLyrics()
+		MP.showLyrics(true)
 	elseif i == 3 then
 		MP.showLibrary(false)
 	elseif i == 5 then
@@ -25079,7 +25111,7 @@ Bus.on("spotifyLyrics", function(key)
 	for _, v in ipairs(NP.views) do
 		v.lyKey = nil
 	end
-	if MP.shown(2) and (key == MP.ly.key or ("spot:" .. tostring(key)) == MP.ly.key) then MP.renderLyrics() end
+	if MP.shown(2) and (key == MP.ly.key or ("spot:" .. tostring(key)) == MP.ly.key) then MP.showLyrics(true) end
 end)
 Bus.on("spotifyLists", function()
 	if MP.shown(3) and MP.lib.side == "spotify" then MP.renderSpotLib() end

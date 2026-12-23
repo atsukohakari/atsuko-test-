@@ -26,7 +26,7 @@ end
 
 function Tr.target()
 	local S = ctx and ctx.S
-	return S and trim(S.lyricsLang) or ""
+	return S and S.lyricsAuto ~= false and trim(S.lyricsLang) or ""
 end
 
 local function geminiKey()
@@ -115,6 +115,21 @@ function Tr.same(from, target)
 	return from ~= "" and (from == target or string.find(target, from, 1, true) ~= nil or string.find(from, target, 1, true) ~= nil)
 end
 
+local function translateSong(lines, target)
+	local out, source = {}, nil
+	for start = 1, #lines, Tr.MAX_LINES do
+		local texts = {}
+		for i = start, math.min(#lines, start + Tr.MAX_LINES - 1) do
+			texts[#texts + 1] = tostring(lines[i].text or "")
+		end
+		local part, from = Tr.translate(texts, target)
+		if not part then return nil, from end
+		if not source or not Tr.same(from, target) then source = from end
+		for i = 1, #texts do out[start + i - 1] = part[i] or "" end
+	end
+	return out, source
+end
+
 function Tr.want(key, res)
 	local target = Tr.target()
 	if target == "" or type(res) ~= "table" or type(res.lines) ~= "table" or #res.lines == 0 then return false end
@@ -124,11 +139,7 @@ function Tr.want(key, res)
 	if not (ctx.Net and ctx.Net.request and ctx.jsonEncode) then return false end
 	res.trBusy = true
 	task.spawn(function()
-		local texts = {}
-		for i = 1, math.min(#res.lines, Tr.MAX_LINES) do
-			texts[i] = tostring(res.lines[i].text or "")
-		end
-		local okT, out, from = pcall(Tr.translate, texts, target)
+		local okT, out, from = pcall(translateSong, res.lines, target)
 		res.trBusy = false
 		if okT and type(out) == "table" then
 			res.tr, res.trFrom, res.trTarget, res.trError = out, from, target, nil
@@ -145,7 +156,8 @@ end
 function Tr.line(res, idx)
 	if type(res) ~= "table" or res.trSame or res.trTarget ~= Tr.target() or type(res.tr) ~= "table" then return nil end
 	local t = res.tr[idx]
-	if type(t) ~= "string" or t == "" then return nil end
+	local original = res.lines and res.lines[idx] and trim(res.lines[idx].text)
+	if type(t) ~= "string" or t == "" or original == "" or t == original then return nil end
 	return t
 end
 

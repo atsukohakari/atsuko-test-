@@ -110,3 +110,77 @@ do
 	Spot.call = base
 	Spot.cfg.refresh = ""
 end
+
+T.section("spotify_more: timed lyrics follow the song and seek safely")
+do
+	local MP, NP = env.core.ctx.MP, env.core.ctx.NP
+	local info, seek, lyrics, src = NP.info, NP.seek, Spot.lyrics, NP.src
+	local song = { src = "spotify", has = true, key = "spot:test", state = { id = "test" }, pos = 0, len = 155, title = "Test" }
+	local result = Spot.lyricsFrom({ syncedLyrics = "[00:02]First\n[00:12]Second\n[00:35]Third" })
+	local target
+	local tr = env.core.LyricsTr
+	T.eq(tr.target(), "English", "English is automatic")
+	local translate = tr.translate
+	tr.translate = function() return { "Hello", "Second", "Third" }, "Japanese" end
+	result.lines[1].text = "こんにちは"
+	NP.src = "spotify"
+	NP.info = function() return song end
+	NP.seek = function(_, t) target = t end
+	Spot.lyrics = function() return result end
+	MP.renderLyrics()
+	local ly = MP.ly
+	T.eq(ly.cur, 0, "before the first line")
+	T.eq(#ly.labels, 3)
+	T.eq(ly.labels[2].Parent:FindFirstChild("Time"), nil, "no timestamp gutter")
+	T.eq(ly.labels[2].TextXAlignment, Enum.TextXAlignment.Center)
+	song.pos = 12
+	MP.lyricsTick(true)
+	T.eq(ly.cur, 2)
+	T.eq(ly.labels[2].Parent.BackgroundTransparency, 0.82)
+	local rows = ly.labels
+	task.wait(0.2)
+	MP.showLyrics(true)
+	T.eq(ly.labels, rows, "translation updates the existing rows")
+	T.eq(rows[1].Text, 'こんにちは\n<font size="14">(Hello)</font>')
+	T.eq(rows[2].Text, "Second", "no duplicate translation")
+	local shown, tween = MP.shown, env.core.ctx.UI.tween
+	local scrolls = 0
+	MP.shown = function(tab) return tab == 2 end
+	env.core.ctx.UI.tween = function(o, t, props, ...)
+		if o == MP.views[2] and props.CanvasPosition then scrolls += 1 end
+		return tween(o, t, props, ...)
+	end
+	local id = ly.scrollId
+	env.core.ctx.Bus.fire("panel", false)
+	T.ok(ly.scrollId > id, "closing invalidates delayed scrolling")
+	T.eq(ly.scrolling, false)
+	MP.showLyrics(true)
+	scrolls = 0
+	task.wait(0.2)
+	T.eq(scrolls, 1, "rapid close and reopen issues only one scroll")
+	MP.shown, env.core.ctx.UI.tween = shown, tween
+	T.eq(ly.labels, rows, "reopening keeps the list")
+	T.eq(ly.cur, 2, "reopening follows the current line")
+	ly.userUntil = os.clock() + 3
+	song.pos = 36
+	MP.lyricsTick(false)
+	T.eq(ly.cur, 3, "still highlights during manual scrolling")
+	T.ok(ly.userUntil > os.clock())
+	ly.userUntil = os.clock() - 0.01
+	MP.lyricsTick(false)
+	T.eq(ly.userUntil, 0, "resumes on the same line")
+	ly.labels[2].Parent.Activated:Fire()
+	T.eq(target, 11.85)
+	song = { has = true, key = "spot:other", len = 125 }
+	ly.labels[1].Parent.Activated:Fire()
+	T.eq(target, 11.85, "a stale row cannot seek another track")
+	song = { src = "spotify", has = true, key = "spot:plain", state = { id = "plain" }, pos = 1, len = 155, title = "Plain" }
+	tr.translate = translate
+	result = Spot.lyricsFrom({ plainLyrics = "One\nTwo" })
+	result.trSame, result.trTarget = true, "English"
+	MP.renderLyrics()
+	T.eq(ly.status, "plain")
+	T.eq(ly.labels[1].Text, "One")
+	T.eq(ly.labels[1].Parent.Name, "Lines", "untimed lyrics have no seek button")
+	NP.info, NP.seek, Spot.lyrics, NP.src = info, seek, lyrics, src
+end
