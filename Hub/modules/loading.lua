@@ -964,6 +964,14 @@ function Mod.target()
 	local s = st.scale
 	local hs = (L and tonumber(L.scale)) or s
 	local pf = Pill and Pill.frame
+	if pf and pf.Parent and pf.Visible ~= false then
+		local size, pos, origin = pf.AbsoluteSize, pf.AbsolutePosition, st.root.AbsolutePosition
+		if size and pos and origin and size.X > 0 and size.Y > 0 then
+			local cx = pos.X - origin.X + size.X * 0.5
+			local cy = pos.Y - origin.Y + size.Y * 0.5
+			return cx / s, cy / s, size.X / s, size.Y / s, true, pf
+		end
+	end
 	if not (pf and L and L.W and L.H) then
 		local w, h = Mod.SMALL_W, Mod.SMALL_H
 		return st.screen.X / s / 2, (6 + h / 2) * hs / s, w * hs / s, h * hs / s, false
@@ -1058,9 +1066,18 @@ local function morph(cb)
 	tween(st.card, Mod.MOVE, goal)
 	tween(st.corner, Mod.MOVE, { CornerRadius = UDim.new(0, h / 2) }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 	local tw = tween(st.island, Mod.MOVE, { Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(w, h) }, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+	local session = st
 	st.moving = true
 	after(tw, function()
+		if st ~= session or not st.alive then return end
 		st.moving = false
+		fit()
+		local x, y, width, height, visible = Mod.target()
+		if visible then
+			st.island.Position = UDim2.fromOffset(x, y)
+			st.island.Size = UDim2.fromOffset(width, height)
+			st.corner.CornerRadius = UDim.new(0, height / 2)
+		end
 		handOff(cb)
 	end)
 end

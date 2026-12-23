@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.14"
+local HUB_VERSION = "1.6.15"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8598,6 +8598,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.15", notes = { "Music keeps untimed lyrics in text-only mode", "The intro aligns with the Dynamic Bar at its current screen position" } },
 	{ version = "1.6.14", notes = { "Dynamic Island intro with a dim backdrop and no file counts", "Noclip follows the active character and restores collisions", "Fling reports conflicts and unconfirmed launches", "Music adds word highlighting and estimated lyric timing" } },
 	{ version = "1.6.13", notes = { "Live updates: checks for new releases every minute and returns to your page", "Music: bilingual lyrics and smoother scrolling when reopening the hub" } },
 	{ version = "1.6.12", notes = { "Energy Blade: Flourish (X) works with the open blade", "Energy Blade: added a No cooldown setting" } },
@@ -11320,7 +11321,7 @@ end
 Core.myPicTargets = {}
 Core.provide({
 	Core = Core, UI = UI, T = T, S = S, L = L, Bus = Bus, Log = Log, Util = Util, Net = Net, X = X, HUB = HUB,
-	Panel = Panel, Shell = Shell, Runner = Runner, Repo = Repo, Detail = Detail, Ctl = Ctl, Win = Win, Tools = Tools, Spot = Spot,
+	Pill = Pill, Panel = Panel, Shell = Shell, Runner = Runner, Repo = Repo, Detail = Detail, Ctl = Ctl, Win = Win, Tools = Tools, Spot = Spot,
 	Home = Home, LP = LP, Players = Players, SHARED = SHARED, HAS_FS = HAS_FS, HUB_VERSION = HUB_VERSION, FONT_B = FONT_B,
 	iconText = iconText, section = section, clearList = clearList, notify = notify, copyText = copyText, saveSettings = saveSettings,
 	textWidth = textWidth, accentColor = accentColor, jsonEncode = jsonEncode, jsonDecode = jsonDecode,
@@ -22247,24 +22248,6 @@ function LY.units(text)
 	return units, " "
 end
 
-function LY.estimate(res, duration)
-	local total, lines = 0, {}
-	for _, line in ipairs(res.lines) do
-		if line.text ~= "" then
-			local units = LY.units(line.text)
-			lines[#lines + 1] = { text = line.text, t = total }
-			total += 2 + #units
-		end
-	end
-	if total == 0 then return end
-	local pad = math.min(8, duration * 0.05)
-	for _, line in ipairs(lines) do
-		line.t = pad + (duration - 2 * pad) * line.t / total
-	end
-	res.lines, res.status, res.estimated = lines, "synced", true
-	res.tr, res.trTarget, res.trSame = nil, nil, nil
-end
-
 function LY.position(res, i)
 	local pos = i.pos
 	if i.src == "spotify" and res.lastPos and pos < res.lastPos and res.lastPos - pos < 1.25 and pos > 0.15 and res.seekId == Spot.seekId then
@@ -22278,7 +22261,6 @@ function LY.get(i, translate)
 	local q = LY.query(i)
 	if not q then return nil end
 	local res = Spot.lyrics(q)
-	if res and res.status == "plain" and i.len > 0 and not res.trBusy then LY.estimate(res, i.len) end
 	if translate and res and Core.LyricsTr then pcall(Core.LyricsTr.want, q.id, res) end
 	return res
 end
@@ -23312,7 +23294,7 @@ function MP.renderLyrics()
 	NP.setArt(art, i)
 	UI.label(hc, { Text = i.title, Font = FONT_B, TextSize = 14, Position = UDim2.fromOffset(58, 9), Size = UDim2.new(1, -144, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
 	UI.label(hc, { Text = i.artist or "", TextSize = 11, TextColor3 = T.sub, Position = UDim2.fromOffset(58, 28), Size = UDim2.new(1, -144, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
-	local tag = res and res.estimated and "ESTIMATED" or ({ synced = "SYNCED", plain = "TEXT ONLY", loading = "LOADING", instrumental = "NO WORDS" })[status]
+	local tag = ({ synced = "SYNCED", plain = "TEXT ONLY", loading = "LOADING", instrumental = "NO WORDS" })[status]
 	if tag then
 		local tw = math.ceil(textWidth(tag, 9, FONT_B)) + 16
 		local pill = UI.new("Frame", { BackgroundColor3 = T.card2, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(tw, 20) }, hc)
@@ -23454,7 +23436,7 @@ function MP.showLyrics(force)
 	local i = NP.info(NP.src)
 	local key = i.has and i.key or nil
 	local ly = MP.ly
-	if ly.key ~= key or (ly.status == "plain" and i.len > 0 and ly.res and not ly.res.trBusy) or (not ly.res and (force or ly.status == nil or ly.status == "loading")) then
+	if ly.key ~= key or (not ly.res and (force or ly.status == nil or ly.status == "loading")) then
 		MP.renderLyrics()
 	elseif force then
 		local res = LY.get(i, true)

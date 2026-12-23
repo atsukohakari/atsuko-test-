@@ -1,3 +1,7 @@
+v1.6.15
+- Music keeps untimed lyrics in text-only mode
+- The intro aligns with the Dynamic Bar at its current screen position
+
 v1.6.14
 - Dynamic Island intro with a dim backdrop and no file counts
 - Noclip follows the active character and restores collisions

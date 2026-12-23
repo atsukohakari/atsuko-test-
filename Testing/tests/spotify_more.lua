@@ -186,9 +186,17 @@ do
 	song.len = 100
 	result.lines[1].text = "One & two"
 	MP.showLyrics(true)
+	T.eq(ly.status, "plain", "duration does not create timestamps")
+	T.eq(result.lines[1].t, nil)
+	T.eq(ly.labels[1].Parent.Name, "Lines")
+	song.pos = 60
+	MP.lyricsTick(false)
+	T.eq(ly.cur, 0)
+	T.eq(ly.labels[1].Text, "One & two")
+	result = Spot.lyricsFrom({ syncedLyrics = "[00:05]One & two\n[00:09]Two" })
+	result.trSame, result.trTarget = true, "English"
+	MP.showLyrics(true)
 	T.eq(ly.status, "synced")
-	T.eq(result.estimated, true)
-	T.ok(result.lines[1].t < result.lines[2].t)
 	song.pos = 5
 	MP.lyricsTick(false)
 	T.eq(ly.labels[1].Text, "<u>One</u> &amp; two")
