@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.15"
+local HUB_VERSION = "1.6.16"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8598,6 +8598,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.16", notes = { "Prevent duplicate reloads from delayed chat events and startup update checks" } },
 	{ version = "1.6.15", notes = { "Music keeps untimed lyrics in text-only mode", "The intro aligns with the Dynamic Bar at its current screen position" } },
 	{ version = "1.6.14", notes = { "Dynamic Island intro with a dim backdrop and no file counts", "Noclip follows the active character and restores collisions", "Fling reports conflicts and unconfirmed launches", "Music adds word highlighting and estimated lyric timing" } },
 	{ version = "1.6.13", notes = { "Live updates: checks for new releases every minute and returns to your page", "Music: bilingual lyrics and smoother scrolling when reopening the hub" } },
@@ -19666,18 +19667,24 @@ do
 		end
 	end
 	local plainLast, plainAt = nil, 0
-	local heard = { text = nil, via = nil, at = -1e9 }
+	local pending = GENV.__AtsukoHubReload
+	Core.reloadEcho = type(pending) == "table" and pending.echo or {}
+	local heard = { at = -1e9 }
 	function Core.heardTwice(msg, via, now)
 		local clean = Util.trim(tostring(msg or ""))
-		if clean ~= "" and clean == heard.text and via ~= heard.via and now - heard.at < Core.CHAT_ECHO then
-			heard.text = nil
+		local key = string.lower(clean)
+		local reload = key == "-reload" or key == string.lower(S.prefix or ";") .. "reload"
+		local last = reload and Core.reloadEcho or heard
+		if reload then clean = key end
+		if clean ~= "" and clean == last.text and via ~= last.via and now - last.at < Core.CHAT_ECHO then
+			last.text = nil
 			return true
 		end
-		heard.text, heard.via, heard.at = clean, via, now
+		last.text, last.via, last.at = clean, via, now
 		return false
 	end
 	local function onChat(msg, via)
-		if type(msg) ~= "string" then return end
+		if not HUB.alive or type(msg) ~= "string" then return end
 		if Core.heardTwice(msg, via, os.clock()) then return end
 		if Core.Aiko and Core.Aiko.handleChat and Core.Aiko.handleChat(msg) then return end
 		local D = Core.Dispatch
@@ -27163,7 +27170,7 @@ Core.reloading = false
 function Core.reload(release, version)
 	if Core.reloading or not HUB.alive then return end
 	Core.reloading = true
-	GENV.__AtsukoHubReload = { at = os.clock(), page = Panel.page or "home", open = Panel.open == true, from = HUB_VERSION }
+	GENV.__AtsukoHubReload = { echo = Core.reloadEcho, at = os.clock(), page = Panel.page or "home", open = Panel.open == true, from = HUB_VERSION }
 	notify(version and "Updating" or "Reloading", version and ("Loading " .. Core.VTAG .. version .. "...") or "Closing the hub and loading it again...", "info", 2)
 	task.delay(0.4, function()
 		if not HUB.alive then return end
@@ -27405,6 +27412,7 @@ end
 HUB.ready = true
 if not Core.Boot.safe then
 	task.spawn(function()
+		if Core.reloadInfo then task.wait(60) end
 		while HUB.alive do
 			Ver.check(false)
 			task.wait(60)

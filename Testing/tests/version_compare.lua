@@ -160,3 +160,27 @@ T.eq(downloads - prior, 4, "a newer release gets its own retry budget")
 hub.alive = false
 poll()
 T.eq(downloads - prior, 4, "a closed hub stops checking")
+
+T.section("reload: delayed chat echo across hub replacement")
+local first = string.find(src, "local pending = GENV.__AtsukoHubReload", 1, true)
+local last = string.find(src, "local function onChat(msg, via)", first, true)
+local install = loadstring("return function(Core, GENV, S, Util) " .. string.sub(src, first, last - 1) .. " end")()
+local util = { trim = function(x) return string.match(x, "^%s*(.-)%s*$") end }
+for _, command in ipairs({ "-reload", ";reload" }) do
+	local shared, old, new = {}, { CHAT_ECHO = 4 }, { CHAT_ECHO = 4 }
+	install(old, shared, {}, util)
+	T.eq(old.heardTwice(command, "sending", 10), false)
+	local ver = factory(Net, X, old, { alive = true }, settings, shared, function() end)
+	local runs = 0
+	local function launch() runs += 1 end
+	old.reload(launch)
+	old.reload(launch)
+	task.wait(0.5)
+	T.eq(runs, 1, "only one launch while pending")
+	install(new, shared, {}, util)
+	shared.__AtsukoHubReload = nil
+	T.eq(new.heardTwice(";other", "sending", 11), false)
+	T.eq(new.heardTwice(command, "chatted", 12), true, "late echo consumed by replacement")
+	T.eq(new.heardTwice(command, "chatted", 12.1), false, "intentional repeat still runs")
+	T.eq(new.heardTwice(command, "sending", 20), false, "expired echoes do not block reload")
+end
