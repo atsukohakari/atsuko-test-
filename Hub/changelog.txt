@@ -1,3 +1,7 @@
+v1.6.13
+- Live updates: checks for new releases every minute and returns to your page
+- Music: bilingual lyrics and smoother scrolling when reopening the hub
+
 v1.6.12
 - Energy Blade: Flourish (X) works with the open blade
 - Energy Blade: added a No cooldown setting

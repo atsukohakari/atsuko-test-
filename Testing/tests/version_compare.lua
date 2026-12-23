@@ -79,3 +79,84 @@ T.eq(txtTop, hubVersion, "top changelog.txt block matches")
 T.eq(string.match(src, "^%-%-"), nil, "the hub starts with code, not a header comment")
 T.ok(string.match(hubVersion or "", "^%d+%.%d+%.%d+[%.%d]*$") ~= nil, "the version looks like a version: " .. tostring(hubVersion))
 T.eq(cmp(hubVersion, "1.3.0"), 1)
+
+T.section("version_compare: live release checks")
+local start = string.find(src, "local Ver = {", 1, true)
+local stop = string.find(src, "function Ver.showNews()", start, true)
+local reloadStart = string.find(src, "Core.reloading = false", stop, true)
+local reloadEnd = string.find(src, "function Core.reportReload(", reloadStart, true)
+local factory = loadstring([[
+return function(Net, X, Core, HUB, S, GENV, notify)
+	local HOME_REPO, HUB_DIR, HUB_VERSION = "mock/", "Hub", "1.2.3"
+	local Panel = { page = "player", open = true }
+	local Bus = { fire = function() end }
+	local Util = { firstLine = tostring }
+	local Origin = {}
+]] .. string.sub(src, start, stop - 1) .. "end\n" .. string.sub(src, reloadStart, reloadEnd - 1) .. "return Ver end")()
+local settings, hub, core, globals = { autoUpdate = true }, { alive = true }, { Boot = {}, VTAG = "v" }, {}
+local manifest, bundle = "1.2.3", "1.2.3"
+local reads, downloads, compiled, launched = 0, 0, 0, 0
+local Net = { get = function(url)
+	if string.find(url, "version.txt", 1, true) then
+		reads += 1
+		return true, manifest
+	end
+	downloads += 1
+	if not bundle then return false, "offline" end
+	return true, string.rep(" ", 1024) .. '\nlocal HUB_VERSION = "' .. bundle .. '"'
+end }
+local X = { loadstring = function()
+	compiled += 1
+	return function()
+		launched += 1
+	end
+end }
+local live = factory(Net, X, core, hub, settings, globals, function() end)
+T.eq(live.parse("v1.2.3.4\n"), "1.2.3.4")
+T.eq(live.parse("1.2.3.4.5"), nil)
+T.eq(live.parse("<html>1.2.4</html>"), nil)
+T.eq(live.parse("1.2.4-beta"), nil)
+local function poll()
+	live.check(false)
+	task.wait(0.05)
+end
+core.Boot.safe = true
+poll()
+T.eq(reads, 0, "safe mode skips polling")
+core.Boot.safe = false
+poll()
+T.eq(downloads, 0, "the current release stays running")
+manifest = "1.2.3.5"
+settings.autoUpdate = false
+poll()
+T.eq(live.latest, manifest)
+T.eq(downloads, 0, "notification only")
+settings.autoUpdate = true
+poll()
+T.eq(compiled, 0, "stale source never reaches the compiler")
+bundle = nil
+poll()
+T.eq(downloads, 2, "transient failures allow a retry")
+bundle = manifest
+poll()
+live.update()
+poll()
+T.eq(compiled, 1, "only one matching release is prepared")
+T.eq(globals.__AtsukoHubReload.page, "player")
+T.eq(globals.__AtsukoHubReload.open, true)
+task.wait(0.5)
+T.eq(launched, 1, "exactly one replacement")
+
+T.section("version_compare: failed releases stop retrying")
+core.reloading = false
+manifest, bundle = "1.2.4", nil
+local prior = downloads
+for _ = 1, 5 do poll() end
+T.eq(downloads - prior, 3, "a broken release has a bounded retry budget")
+T.eq(launched, 1, "no replacement on failure")
+manifest = "1.2.5"
+poll()
+T.eq(downloads - prior, 4, "a newer release gets its own retry budget")
+hub.alive = false
+poll()
+T.eq(downloads - prior, 4, "a closed hub stops checking")

@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.12"
+local HUB_VERSION = "1.6.13"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8597,6 +8597,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.13", notes = { "Live updates: checks for new releases every minute and returns to your page", "Music: bilingual lyrics and smoother scrolling when reopening the hub" } },
 	{ version = "1.6.12", notes = { "Energy Blade: Flourish (X) works with the open blade", "Energy Blade: added a No cooldown setting" } },
 	{ version = "1.6.11.5", notes = { "Phones: only a quick tap attacks, dragging the camera doesn't", "Phones: skill buttons for every hat moveset" } },
 	{ version = "1.6.11", notes = { "Energy Blade: fixed M1 freezing phones", "Better performance on low and mid phones", "Lighter effects use fewer hit checks" } },
@@ -8662,59 +8663,68 @@ do
 		return 0
 	end
 
+	function Ver.parse(body)
+		if type(body) ~= "string" then return nil end
+		return string.match(body, "^%s*v?(%d+%.%d+%.%d+%.%d+)%s*$") or string.match(body, "^%s*v?(%d+%.%d+%.%d+)%s*$")
+	end
+
 	function Ver.check(manual)
-		if Ver.checking then return end
+		if not HUB.alive or Ver.checking or Ver.updating or Core.reloading then return end
+		if Core.Boot.safe and not manual then return end
 		Ver.checking = true
 		task.spawn(function()
 			local ok, body = Net.get(HOME_REPO .. HUB_DIR .. "/version.txt?t=" .. os.time())
 			Ver.checking = false
-			if not HUB.alive then return end
-			local v = ok and type(body) == "string" and string.match(body, "%d+%.%d+%.%d+")
+			if not HUB.alive or Core.reloading then return end
+			local v = ok and Ver.parse(body)
 			if not v then
 				if manual then notify("Couldn't check for updates", "Try again in a bit", "error") end
 				return
 			end
-			if Ver.cmp(v, HUB_VERSION) > 0 then
-				Ver.latest = v
-				if Ver.told ~= v then
-					Ver.told = v
-					if S.autoUpdate ~= false and X.loadstring then
-						notify("Updating", Core.VTAG .. v .. " is out, getting it for you now", "ok", 4)
-						Ver.update()
-					else
-						notify("Update ready", Core.VTAG .. v .. " is out, open Home to update", "ok", 5)
-					end
-				end
-				Bus.fire("update", v)
-			else
-				Ver.latest = nil
+			if Ver.cmp(v, HUB_VERSION) <= 0 then
+				Ver.latest, Ver.told = nil, nil
 				Bus.fire("update", nil)
 				if manual then notify("You're up to date", Core.VTAG .. HUB_VERSION .. " is the newest", "ok") end
+				return
+			end
+			if Ver.latest ~= v then Ver.failures = 0 end
+			Ver.latest = v
+			Bus.fire("update", v)
+			if S.autoUpdate ~= false and X.loadstring and not Core.Boot.safe and (manual or Ver.failures < 3) then
+				Ver.update(true)
+			elseif manual or Ver.told ~= v then
+				Ver.told = v
+				notify("Update ready", Core.VTAG .. v .. " is out, open Home to update", "ok", 5)
 			end
 		end)
 	end
 
-	function Ver.update()
+	function Ver.update(automatic)
+		local v = Ver.latest
+		if not HUB.alive or Ver.updating or Core.reloading or Ver.checking then return end
+		if not v then return Ver.check(true) end
 		if not X.loadstring then
 			notify("Can't update here", "Your executor has no loadstring", "error")
 			return
 		end
-		notify("Updating", "Getting the newest hub...", "info")
+		Ver.updating = true
 		task.spawn(function()
 			local ok, src = Net.get(HOME_REPO .. HUB_DIR .. "/AtsukoHub.lua?t=" .. os.time())
-			if not HUB.alive then return end
-			if not ok or type(src) ~= "string" or #src < 1000 then
-				notify("Update failed", "Couldn't download it", "error")
+			Ver.updating = false
+			if not HUB.alive or Core.reloading or (automatic and S.autoUpdate == false) then return end
+			local version = ok and type(src) == "string" and #src > 1000 and string.match(src, '\nlocal HUB_VERSION = "([%d%.]+)"')
+			local fn, err
+			if version == v then
+				fn, err = X.loadstring(src, "=AtsukoHub")
+			end
+			if type(fn) ~= "function" then
+				Ver.failures = (Ver.failures or 0) + 1
+				if not automatic or Ver.failures == 1 then
+					notify("Update deferred", err and Util.firstLine(err) or "Release files don't match yet. Keeping this version.", "warn", 5)
+				end
 				return
 			end
-			local f, err = X.loadstring(src, "=AtsukoHub")
-			if type(f) ~= "function" then
-				notify("Update failed", Util.firstLine(err or "?"), "error")
-				return
-			end
-			GENV.__AtsukoHubReplace = true
-			GENV.__AtsukoHubReload = nil
-			task.spawn(f)
+			Core.reload(fn, v)
 		end)
 	end
 
@@ -21905,7 +21915,7 @@ do
 	Settings.verInfo = Ctl.info(v, 2, "Version", Core.VTAG .. HUB_VERSION .. (Origin.root and ("  ·  from " .. Origin.root) or ""))
 	Ctl.action(v, 3, "What's new", "sparkles", false, function() Ver.showNews() end)
 	Ctl.action(v, 4, "Check for updates", "download", false, function() Ver.check(true) end)
-	Ctl.toggle(v, 4, "Update automatically", "Gets new versions by itself, no reloading", function() return S.autoUpdate end, function(x)
+	Ctl.toggle(v, 4, "Update automatically", "Checks every minute and reloads the hub on a new release", function() return S.autoUpdate end, function(x)
 		S.autoUpdate = x
 		saveSettings()
 	end)
@@ -27088,14 +27098,15 @@ function Core.reloadFailed(err, fn)
 end
 
 Core.reloading = false
-function Core.reload()
+function Core.reload(release, version)
 	if Core.reloading or not HUB.alive then return end
 	Core.reloading = true
 	GENV.__AtsukoHubReload = { at = os.clock(), page = Panel.page or "home", open = Panel.open == true, from = HUB_VERSION }
-	notify("Reloading", "Closing the hub and loading it again...", "info", 2)
+	notify(version and "Updating" or "Reloading", version and ("Loading " .. Core.VTAG .. version .. "...") or "Closing the hub and loading it again...", "info", 2)
 	task.delay(0.4, function()
-		local fn = Core.SELF
-		if Origin.root and X.loadstring then
+		if not HUB.alive then return end
+		local fn = release or Core.SELF
+		if not release and Origin.root and X.loadstring then
 			local own = Origin.read(HUB_DIR .. "/AtsukoHub.lua")
 			if type(own) == "string" and #own > 1000 then
 				local f = X.loadstring(own, "=AtsukoHub")
@@ -27220,7 +27231,6 @@ if Player.cfg.resume and not Core.Boot.safe then
 	end
 end
 if Repo.state == "cached" then Core.autorun() end
-if not Core.Boot.safe then Ver.check(false) end
 
 task.spawn(function()
 	Spot.cleanArt()
@@ -27245,7 +27255,6 @@ task.spawn(function()
 		task.wait(300)
 		if not HUB.alive then break end
 		if S.autoRefresh and Repo.state ~= "loading" then Repo.refresh(false) end
-		Ver.check(false)
 	end
 end)
 
@@ -27332,6 +27341,14 @@ elseif Origin.why then
 	Log.add("info", "Hub", "not using a local folder: " .. Origin.why)
 end
 HUB.ready = true
+if not Core.Boot.safe then
+	task.spawn(function()
+		while HUB.alive do
+			Ver.check(false)
+			task.wait(60)
+		end
+	end)
+end
 
 function Core.sounds()
 	if not HUB.alive then return nil end
