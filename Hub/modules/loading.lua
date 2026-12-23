@@ -240,11 +240,6 @@ local function setText(label, text)
 	end
 end
 
-local function caption()
-	local n = st.n
-	setText(st.caption, "Step " .. st.step .. " of " .. #Mod.STEPS .. "  \194\183  " .. (n == 1 and "1 file" or (n .. " files")))
-end
-
 function Mod.stage(key)
 	if not st.alive or st.done then
 		return false
@@ -257,7 +252,7 @@ function Mod.stage(key)
 	st.inStep = 0
 	st.idle = 0
 	setText(st.sub, Mod.STEPS[i].text)
-	caption()
+	st.caption.Text = ""
 	return true
 end
 
@@ -273,7 +268,6 @@ function Mod.saw(url)
 	st.seen[name] = true
 	st.n = st.n + 1
 	st.inStep = st.inStep + 1
-	caption()
 end
 
 local function wrapNet()
@@ -580,13 +574,6 @@ function Mod.step(dt)
 	end
 	dt = tonumber(dt) or 0
 	st.t = st.t + dt
-	if not st.done and st.pulse and (ctx.S or {}).animations ~= false then
-		for i, bar in ipairs(st.pulse) do
-			local wave = 0.5 + 0.5 * math.sin(st.t * 6 - i * 0.9)
-			local height = math.floor(4 + (13 - 4 * math.abs(i - 3)) * wave + 0.5)
-			if bar.Size.Y.Offset ~= height then bar.Size = UDim2.fromOffset(3, height) end
-		end
-	end
 	if st.gradient and not st.done and (ctx.S or {}).animations ~= false then
 		st.gradient.Rotation = (st.gradient.Rotation + dt * 180) % 360
 	end
@@ -675,21 +662,6 @@ function Mod.draw(parent)
 			}),
 		}, p.wash)
 	end)
-	p.signal = UI.new("Frame", {
-		Name = "Signal", BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(23, 18),
-	}, card)
-	p.pulse = {}
-	for i = 1, 5 do
-		local bar = UI.new("Frame", {
-			Name = "Beat" .. i, BackgroundColor3 = tint, BackgroundTransparency = 1, BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, (i - 1) * 5, 0.5, 0),
-			Size = UDim2.fromOffset(3, 16 - math.abs(3 - i) * 5),
-		}, p.signal)
-		UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bar)
-		p.pulse[i] = bar
-	end
 	local body = UI.new("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.fromOffset(Mod.W, Mod.H) }, card)
 	p.body = body
 	local ring = UI.new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 17), Size = UDim2.fromOffset(38, 38) }, body)
@@ -784,7 +756,7 @@ function Mod.draw(parent)
 	p.fill = p.segs[1].fill
 	p.caption = text("Caption", {
 		Font = FONT_M,
-		Text = "Step 1 of " .. N,
+		Text = "Step 1",
 		TextSize = 10,
 		TextColor3 = DIM,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -819,9 +791,6 @@ end
 local function content(t, on)
 	local v = on and 0 or 1
 	tween(st.wash, t, { BackgroundTransparency = on and 0.84 or 1 })
-	for _, bar in ipairs(st.pulse) do
-		tween(bar, t, { BackgroundTransparency = on and not st.done and 0 or 1 })
-	end
 	for _, o in ipairs({ st.title, st.sub, st.pct, st.version, st.caption }) do
 		tween(o, t, { TextTransparency = v })
 	end
@@ -961,25 +930,18 @@ function Mod.openLook()
 	end)
 end
 
-local function dockSignal(t)
-	tween(st.signal, t, { Position = UDim2.fromOffset(39, 36) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-end
-
 local function open()
 	local session = st
 	if st.look ~= "original" then
-		dockSignal(0)
 		Mod.openLook()
 		return
 	end
 	tween(st.card, 0.25, { BackgroundTransparency = 0 })
-	for _, bar in ipairs(st.pulse) do tween(bar, 0.18, { BackgroundTransparency = 0 }) end
 	local tw = tween(st.pop, 0.32, { Scale = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	after(tw, function()
 		if session ~= st or not st.alive or st.done then
 			return
 		end
-		dockSignal(0.5)
 		tween(st.island, 0.5, { Size = UDim2.fromOffset(Mod.W, Mod.H) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		tween(st.corner, 0.5, { CornerRadius = UDim.new(0, Mod.ROUND) })
 		task.delay(0.15, function()
@@ -1104,7 +1066,6 @@ function Mod.finish(cb)
 		return
 	end
 	st.done = true
-	dockSignal(0.2)
 	unwrapNet()
 	if ctx.HAS_FS and ctx.FS and st.n >= 5 then
 		pcall(ctx.FS.write, countFile(), tostring(st.n))
@@ -1123,7 +1084,7 @@ function Mod.finish(cb)
 	st.step = #Mod.STEPS
 	st.title.Text = Mod.DONE
 	st.sub.Text = "Loaded in " .. string.format("%.1f", st.t) .. "s"
-	st.caption.Text = (st.n == 1 and "1 file" or (st.n .. " files")) .. " checked  \194\183  all set"
+	st.caption.Text = ""
 	content(0.2, true)
 	tween(st.arc, 0.25, { Transparency = 1 })
 	tween(st.track, 0.25, { Transparency = 0, Color = accent() })

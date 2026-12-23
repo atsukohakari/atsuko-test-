@@ -69,7 +69,8 @@ T.eq(p.title.TextTransparency, 0)
 T.eq(p.sub.Text, "Downloading Available Files...", "it starts by downloading files")
 T.eq(p.edge.Transparency, 0.86, "with a soft edge around the island")
 T.eq(#p.segs, #Ld.STEPS, "a bar piece for each real step")
-T.eq(p.caption.Text, "Step 1 of " .. #Ld.STEPS)
+T.eq(p.caption.Text, "Step 1")
+T.eq(Ld.state().signal, nil, "no visualizer")
 
 T.section("loading: the halo sits outside the top left corner")
 local halo = p.halo
@@ -106,7 +107,7 @@ for i = 1, 9 do
 	ctx.Net.get("https://x/Hub/modules/m" .. i .. ".lua")
 end
 T.eq(Ld.state().n, 10)
-T.eq(p.caption.Text, "Step 1 of " .. #Ld.STEPS .. "  \194\183  10 files", "a quiet file count instead")
+T.eq(p.caption.Text, "Step 1", "downloads do not add counts")
 
 T.section("loading: the five steps the owner asked for")
 local wantSteps = { "Downloading Available Files...", "Checking Files...", "Loading...", "Still loading...", "Done!" }
@@ -121,6 +122,7 @@ T.eq(Ld.stepOf("done"), nil, "Done! only comes at the end")
 
 T.section("loading: it follows the hub's real steps")
 T.eq(Ld.stage("reanim"), true)
+T.eq(p.caption.Text, "", "step two clears the caption")
 T.eq(p.sub.Text, "Checking Files...")
 T.eq(Ld.state().step, 2)
 T.eq(Ld.stage("reanim"), false, "the same step never repeats")
@@ -130,7 +132,7 @@ T.eq(Ld.stage("pack:Fun"), false, "and doesn't repeat the line")
 T.eq(Ld.stage("files"), false, "it never goes backwards")
 T.eq(Ld.stage("nonsense"), false, "unknown steps are ignored")
 T.eq(Ld.state().step, 3)
-T.eq(p.caption.Text, "Step 3 of " .. #Ld.STEPS .. "  \194\183  10 files")
+T.eq(p.caption.Text, "")
 for _ = 1, 90 do
 	Ld.step(1 / 30)
 end
@@ -143,6 +145,8 @@ T.ok(p.segs[3].fill.Size.X.Scale > 0 and p.segs[3].fill.Size.X.Scale < 1, "the c
 T.eq(p.segs[5].fill.Size.X.Scale, 0, "later steps wait")
 T.eq(p.pct.Text, math.floor(Ld.state().shown * 100 + 0.5) .. "%")
 
+T.eq(Ld.stage("gui"), true)
+T.eq(p.caption.Text, "")
 T.section("loading: Loaded! then it flies to the island")
 local said = {}
 Ld.finish(function()
@@ -152,7 +156,7 @@ T.eq(p.title.Text, Ld.DONE)
 T.eq(Ld.state().step, 5, "the last step is Done!")
 T.eq(p.pct.Text, "100%")
 T.ok(string.find(p.sub.Text, "^Loaded in %d+%.%ds$") ~= nil, "it says how long it took: " .. p.sub.Text)
-T.eq(p.caption.Text, "10 files checked  \194\183  all set")
+T.eq(p.caption.Text, "", "no file summary on completion")
 T.eq(ctx.Net.get, env.realGet, "the download watcher is removed")
 T.eq(env.files["Atsuko Hub/cache/loading.txt"], "10", "it remembers how many files there were")
 env.advance(Ld.HOLD + 0.1)
