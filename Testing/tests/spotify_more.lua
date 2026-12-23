@@ -176,11 +176,34 @@ do
 	T.eq(target, 11.85, "a stale row cannot seek another track")
 	song = { src = "spotify", has = true, key = "spot:plain", state = { id = "plain" }, pos = 1, len = 155, title = "Plain" }
 	tr.translate = translate
+	song.len = 0
 	result = Spot.lyricsFrom({ plainLyrics = "One\nTwo" })
 	result.trSame, result.trTarget = true, "English"
 	MP.renderLyrics()
 	T.eq(ly.status, "plain")
 	T.eq(ly.labels[1].Text, "One")
 	T.eq(ly.labels[1].Parent.Name, "Lines", "untimed lyrics have no seek button")
+	song.len = 100
+	result.lines[1].text = "One & two"
+	MP.showLyrics(true)
+	T.eq(ly.status, "synced")
+	T.eq(result.estimated, true)
+	T.ok(result.lines[1].t < result.lines[2].t)
+	song.pos = 5
+	MP.lyricsTick(false)
+	T.eq(ly.labels[1].Text, "<u>One</u> &amp; two")
+	song.pos = 8
+	MP.lyricsTick(false)
+	T.eq(ly.labels[1].Text, "One &amp; <u>two</u>")
+	song.pos = result.lines[2].t
+	MP.lyricsTick(false)
+	T.eq(ly.cur, 2)
+	T.eq(ly.labels[1].Text, "One & two")
+	song.pos -= 0.6
+	MP.lyricsTick(false)
+	T.eq(ly.cur, 2, "small backward poll does not reverse a cue")
+	song.pos = 6
+	MP.lyricsTick(false)
+	T.eq(ly.cur, 1, "backward seek follows playback")
 	NP.info, NP.seek, Spot.lyrics, NP.src = info, seek, lyrics, src
 end

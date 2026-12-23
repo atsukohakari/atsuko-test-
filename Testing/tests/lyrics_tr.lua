@@ -57,6 +57,17 @@ T.eq(en.trSame, true)
 T.eq(Tr.line(en, 1), nil, "no translation shown")
 T.eq(Tr.note(en), "Already in English.")
 
+T.section("lyrics_tr: mixed English and Japanese")
+local mixed = { status = "synced", lines = { { text = "Hello" }, { text = "こんにちは" } } }
+ctx.Net.request = function()
+	return 200, Http:JSONEncode({ ok = true, from = "English", languages = { "en", "ja" }, lines = { "Greetings", "Hi" } })
+end
+Tr.want("mixed", mixed)
+task.wait(0.1)
+T.eq(Tr.line(mixed, 1), nil)
+T.eq(Tr.line(mixed, 2), "Hi")
+T.eq(mixed.trSame, false)
+
 T.section("lyrics_tr: a failure is explained and not retried right away")
 local bad = { status = "synced", lines = { { t = 1, text = "x" } } }
 ctx.Net.request = function()
