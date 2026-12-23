@@ -16877,44 +16877,45 @@ do
 		usage = "noclip", offNames = { "clip", "unnoclip" },
 		desc = "Walk through walls. Turn it off to bump into things again.",
 		start = function()
-			local saved, parts, char = {}, {}, nil
-			Noclip.saved = saved
-			bind("noclip", RunService.Stepped:Connect(function()
-				local c = LP.Character
-				if not c then return end
+			local parts, char, added, removing = {}, nil, nil, nil
+			local function restore(p)
+				local original = parts[p]
+				parts[p] = nil
+				if original ~= nil then pcall(function() p.CanCollide = original end) end
+			end
+			local function clear()
+				if added then added:Disconnect() end
+				if removing then removing:Disconnect() end
+				for p in pairs(parts) do restore(p) end
+				char, added, removing = nil, nil, nil
+			end
+			Noclip.clear = clear
+			local function track(p)
+				if p:IsA("BasePart") and parts[p] == nil then parts[p] = p.CanCollide end
+			end
+			local function apply()
+				local live = liveBody()
+				local c = live and live.humanoid.Parent or LP.Character
 				if c ~= char then
+					clear()
 					char = c
-					local set = {}
-					parts = set
-					for _, p in ipairs(c:GetDescendants()) do
-						if p:IsA("BasePart") then set[p] = true end
+					if c then
+						added = c.DescendantAdded:Connect(track)
+						removing = c.DescendantRemoving:Connect(restore)
+						for _, p in ipairs(c:GetDescendants()) do track(p) end
 					end
-					bind("noclip", c.DescendantAdded:Connect(function(p)
-						if p:IsA("BasePart") then set[p] = true end
-					end))
-					bind("noclip", c.DescendantRemoving:Connect(function(p)
-						set[p] = nil
-					end))
 				end
 				for p in pairs(parts) do
-					if p.CanCollide then
-						saved[p] = true
-						p.CanCollide = false
-					end
+					if p.CanCollide then p.CanCollide = false end
 				end
-			end))
+			end
+			apply()
+			bind("noclip", RunService.Stepped:Connect(apply))
 			return true
 		end,
 		stop = function()
-			local saved = Noclip.saved
-			Noclip.saved = nil
-			if saved then
-				for p in pairs(saved) do
-					pcall(function()
-						if p.Parent then p.CanCollide = true end
-					end)
-				end
-			end
+			if Noclip.clear then Noclip.clear() end
+			Noclip.clear = nil
 		end,
 	})
 

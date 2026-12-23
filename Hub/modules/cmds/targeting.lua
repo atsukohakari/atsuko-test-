@@ -647,6 +647,7 @@ function Pack.init(ctx)
 		end
 		if run.hum then
 			pcall(function()
+				run.seated = run.hum:GetStateEnabled(Enum.HumanoidStateType.Seated)
 				run.hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
 				run.hum:ChangeState(Enum.HumanoidStateType.Physics)
 			end)
@@ -682,7 +683,7 @@ function Pack.init(ctx)
 		end)
 		if run.hum then
 			pcall(function()
-				run.hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+				if run.seated ~= nil then run.hum:SetStateEnabled(Enum.HumanoidStateType.Seated, run.seated) end
 				run.hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 			end)
 		end
@@ -694,6 +695,7 @@ function Pack.init(ctx)
 			return false
 		end
 		local started = os.clock()
+		local moved = false
 		local ok = pcall(function()
 			local tr = kit.rootOf(target)
 			if not tr then
@@ -709,6 +711,7 @@ function Pack.init(ctx)
 					break
 				end
 				if (tr.Position - startPos).Magnitude > FLING.escape then
+					moved = true
 					break
 				end
 				run.root.CFrame = tr.CFrame + FLING.offset
@@ -718,7 +721,7 @@ function Pack.init(ctx)
 			end
 		end)
 		flingEnd(run)
-		return ok
+		return ok and moved
 	end
 
 	kit.define("fling", {
@@ -729,6 +732,13 @@ function Pack.init(ctx)
 			if not list then
 				return false, why
 			end
+			if not kit.root() then return noBody() end
+			if Cmd.isOn("noclip") then return false, "Noclip is active. Fling needs collisions." end
+			local available = false
+			for _, player in ipairs(list) do
+				if player ~= LP and kit.rootOf(player) then available = true break end
+			end
+			if not available then return false, "No other player with a character is available" end
 			flingState.token += 1
 			local token = flingState.token
 			task.spawn(function()
@@ -737,12 +747,15 @@ function Pack.init(ctx)
 						break
 					end
 					if p ~= LP then
-						flingOne(p, 1.4, token)
+						local moved = flingOne(p, 1.4, token)
+						if not moved and token == flingState.token and kit.alive() and ctx.notify then
+							ctx.notify("Fling", "No launch confirmed for " .. p.Name, "info", 2.5)
+						end
 						task.wait(0.15)
 					end
 				end
 			end)
-			return true, "Flinging " .. #list .. (#list == 1 and " player" or " players")
+			return true, "Trying fling on " .. #list .. (#list == 1 and " player" or " players")
 		end,
 	})
 
