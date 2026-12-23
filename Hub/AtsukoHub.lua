@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.13"
+local HUB_VERSION = "1.6.14"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8598,6 +8598,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.14", notes = { "Dynamic Island intro with a dim backdrop and no file counts", "Noclip follows the active character and restores collisions", "Fling reports conflicts and unconfirmed launches", "Music adds word highlighting and estimated lyric timing" } },
 	{ version = "1.6.13", notes = { "Live updates: checks for new releases every minute and returns to your page", "Music: bilingual lyrics and smoother scrolling when reopening the hub" } },
 	{ version = "1.6.12", notes = { "Energy Blade: Flourish (X) works with the open blade", "Energy Blade: added a No cooldown setting" } },
 	{ version = "1.6.11.5", notes = { "Phones: only a quick tap attacks, dragging the camera doesn't", "Phones: skill buttons for every hat moveset" } },
