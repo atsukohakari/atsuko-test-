@@ -34,7 +34,7 @@ Mod.GUESS = 30
 Mod.QUIET = 25
 Mod.HOLD = 0.75
 Mod.MOVE = 0.55
-Mod.ORDER = 1001
+Mod.ORDER = 2147483647
 Mod.UNIT = 10
 Mod.TITLE = "Atsuko Hub"
 Mod.DONE = "Done!"
@@ -778,10 +778,16 @@ local function build()
 		IgnoreGuiInset = true,
 	})
 	pcall(function()
-		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+		gui.ScreenInsets = Enum.ScreenInsets.None
+		gui.ClipToDeviceSafeArea = false
 	end)
 	st.gui = gui
-	st.root = UI.new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, gui)
+	st.backdrop = UI.new("Frame", {
+		Name = "Backdrop", BorderSizePixel = 0, ZIndex = 1, Active = false,
+		BackgroundColor3 = Color3.fromRGB(8, 8, 16), BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+	}, gui)
+	st.root = UI.new("Frame", { Name = "Root", ZIndex = 2, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, gui)
 	st.uiScale = UI.new("UIScale", {}, st.root)
 	for k, v in pairs(Mod.draw(st.root)) do
 		st[k] = v
@@ -1029,6 +1035,7 @@ local function morph(cb)
 		return
 	end
 	fit()
+	tween(st.backdrop, Mod.MOVE, { BackgroundTransparency = 1 })
 	setBlur(false)
 	if st.look ~= "original" then
 		Mod.leaveLook(cb)
@@ -1156,6 +1163,7 @@ local function start(c)
 	end
 	wrapNet()
 	place(st.gui)
+	tween(st.backdrop, 0.25, { BackgroundTransparency = 0.42 })
 	setBlur(true)
 	local RS = runService()
 	if RS and RS.Heartbeat then

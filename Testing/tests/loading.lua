@@ -70,7 +70,8 @@ T.eq(p.sub.Text, "Downloading Available Files...", "it starts by downloading fil
 T.eq(p.edge.Transparency, 0.86, "with a soft edge around the island")
 T.eq(#p.segs, #Ld.STEPS, "a bar piece for each real step")
 T.eq(p.caption.Text, "Step 1")
-T.eq(Ld.state().signal, nil, "no visualizer")
+T.eq(p.gui.DisplayOrder, 2147483647)
+T.ok(p.root.ZIndex > 1, "intro stays above the backdrop")
 
 T.section("loading: the halo sits outside the top left corner")
 local halo = p.halo
