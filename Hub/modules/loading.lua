@@ -21,12 +21,12 @@ Mod.DEFAULT = { -2.25, -1.25, 1.25, 45, 30, 0 }
 Mod.SAMPLES = { { -0.25, -0.25 }, { 0.25, 0.25 }, { 0.25, -0.25 }, { -0.25, 0.25 } }
 Mod.LAYER = 0.4
 Mod.BOB = 2
-Mod.BLUR = 18
-Mod.W = 300
-Mod.H = 96
+Mod.BLUR = 10
+Mod.W = 316
+Mod.H = 104
 Mod.SMALL_W = 150
 Mod.SMALL_H = 26
-Mod.ROUND = 26
+Mod.ROUND = 32
 Mod.HALO = 38
 Mod.HALO_X = 26
 Mod.HALO_Y = -2
@@ -48,7 +48,7 @@ Mod.STEPS = {
 Mod.STAGE_OF = { files = 1, reanim = 2, commands = 3, packs = 3, pack = 3, hook = 3, gui = 4, bar = 4, repo = 4 }
 Mod.EASE = 0.35
 Mod.START = 0.15
-Mod.SEG_GAP = 4
+Mod.SEG_GAP = 3
 Mod.SAME_INTRO = true
 Mod.LOOKS = { original = true, strip = true, drawers = true, pocket = true, tiles = true, island = true, radial = true, shade = true, deck = true, pause = true, carousel = true }
 Mod.CORNERS = { pocket = "bl", radial = "br", deck = "br", tiles = "tl", carousel = "bottom", pause = "left" }
@@ -580,8 +580,15 @@ function Mod.step(dt)
 	end
 	dt = tonumber(dt) or 0
 	st.t = st.t + dt
-	if st.gradient then
-		st.gradient.Rotation = (st.gradient.Rotation + dt * 360) % 360
+	if not st.done and st.pulse and (ctx.S or {}).animations ~= false then
+		for i, bar in ipairs(st.pulse) do
+			local wave = 0.5 + 0.5 * math.sin(st.t * 6 - i * 0.9)
+			local height = math.floor(4 + (13 - 4 * math.abs(i - 3)) * wave + 0.5)
+			if bar.Size.Y.Offset ~= height then bar.Size = UDim2.fromOffset(3, height) end
+		end
+	end
+	if st.gradient and not st.done and (ctx.S or {}).animations ~= false then
+		st.gradient.Rotation = (st.gradient.Rotation + dt * 180) % 360
 	end
 	if st.halo then
 		Mod.placeHalo(st.halo, st.spot, st.t)
@@ -629,8 +636,8 @@ function Mod.draw(parent)
 	local UI = ctx.UI
 	local FONT = ctx.FONT_B or Enum.Font.GothamBold
 	local FONT_M = ctx.FONT_M or FONT
-	local GRAY = Color3.fromRGB(160, 160, 168)
-	local DIM = Color3.fromRGB(112, 112, 120)
+	local GRAY = Color3.fromRGB(192, 193, 202)
+	local DIM = Color3.fromRGB(154, 155, 166)
 	local p = {}
 	local isl = UI.new("Frame", {
 		Name = "Island",
@@ -640,7 +647,7 @@ function Mod.draw(parent)
 		Size = UDim2.fromOffset(Mod.SMALL_W, Mod.SMALL_H),
 	}, parent)
 	p.island = isl
-	p.pop = UI.new("UIScale", { Name = "Pop", Scale = 0.5 }, isl)
+	p.pop = UI.new("UIScale", { Name = "Pop", Scale = 0.86 }, isl)
 	local card = UI.new("Frame", {
 		Name = "Card",
 		BackgroundColor3 = Color3.new(0, 0, 0),
@@ -652,14 +659,45 @@ function Mod.draw(parent)
 	p.card = card
 	p.corner = UI.new("UICorner", { CornerRadius = UDim.new(0, Mod.SMALL_H / 2) }, card)
 	p.edge = UI.new("UIStroke", { Name = "Edge", Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 1 }, card)
+	local tint = accent()
+	p.wash = UI.new("Frame", {
+		Name = "Tint", Size = UDim2.fromScale(1, 1), BackgroundColor3 = tint,
+		BorderSizePixel = 0, BackgroundTransparency = 1,
+	}, card)
+	UI.new("UICorner", { CornerRadius = UDim.new(0, Mod.ROUND) }, p.wash)
+	pcall(function()
+		UI.new("UIGradient", {
+			Rotation = 22,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.74, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, p.wash)
+	end)
+	p.signal = UI.new("Frame", {
+		Name = "Signal", BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(23, 18),
+	}, card)
+	p.pulse = {}
+	for i = 1, 5 do
+		local bar = UI.new("Frame", {
+			Name = "Beat" .. i, BackgroundColor3 = tint, BackgroundTransparency = 1, BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, (i - 1) * 5, 0.5, 0),
+			Size = UDim2.fromOffset(3, 16 - math.abs(3 - i) * 5),
+		}, p.signal)
+		UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bar)
+		p.pulse[i] = bar
+	end
 	local body = UI.new("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.fromOffset(Mod.W, Mod.H) }, card)
 	p.body = body
-	local ring = UI.new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 16), Size = UDim2.fromOffset(30, 30) }, body)
+	local ring = UI.new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 17), Size = UDim2.fromOffset(38, 38) }, body)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, ring)
-	p.track = UI.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 1 }, ring)
+	p.track = UI.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Transparency = 1 }, ring)
 	local arcHolder = UI.new("Frame", { Name = "Arc", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, ring)
 	UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, arcHolder)
-	p.arc = UI.new("UIStroke", { Color = accent(), Thickness = 3, Transparency = 1 }, arcHolder)
+	p.arc = UI.new("UIStroke", { Color = accent(), Thickness = 2, Transparency = 1 }, arcHolder)
 	pcall(function()
 		p.gradient = UI.new("UIGradient", {
 			Rotation = 0,
@@ -688,11 +726,11 @@ function Mod.draw(parent)
 	p.title = text("Title", {
 		Font = FONT,
 		Text = Mod.TITLE,
-		TextSize = 15,
+		TextSize = 18,
 		TextColor3 = Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(62, 14),
-		Size = UDim2.fromOffset(Mod.W - 62 - 90, 20),
+		Position = UDim2.fromOffset(71, 14),
+		Size = UDim2.fromOffset(Mod.W - 155, 23),
 	})
 	p.version = text("Version", {
 		Font = FONT_M,
@@ -701,7 +739,7 @@ function Mod.draw(parent)
 		TextColor3 = DIM,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromOffset(Mod.W - 18, 18),
+		Position = UDim2.fromOffset(Mod.W - 23, 78),
 		Size = UDim2.fromOffset(80, 14),
 	})
 	p.sub = text("Sub", {
@@ -710,24 +748,24 @@ function Mod.draw(parent)
 		TextSize = 11,
 		TextColor3 = GRAY,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(62, 35),
-		Size = UDim2.fromOffset(Mod.W - 62 - 18 - 48, 14),
+		Position = UDim2.fromOffset(71, 38),
+		Size = UDim2.fromOffset(Mod.W - 155, 16),
 	})
 	p.pct = text("Percent", {
 		Font = FONT,
 		Text = "0%",
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(235, 235, 240),
+		TextSize = 19,
+		TextColor3 = tint,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromOffset(Mod.W - 18, 35),
-		Size = UDim2.fromOffset(44, 14),
+		Position = UDim2.fromOffset(Mod.W - 22, 23),
+		Size = UDim2.fromOffset(60, 26),
 	})
-	local steps = UI.new("Frame", { Name = "Steps", BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 62), Size = UDim2.fromOffset(Mod.W - 36, 5) }, body)
+	local steps = UI.new("Frame", { Name = "Steps", BackgroundTransparency = 1, Position = UDim2.fromOffset(23, 66), Size = UDim2.fromOffset(Mod.W - 46, 4) }, body)
 	p.bar = steps
 	p.segs = {}
 	local N = #Mod.STEPS
-	local segW = (Mod.W - 36 - Mod.SEG_GAP * (N - 1)) / N
+	local segW = (Mod.W - 46 - Mod.SEG_GAP * (N - 1)) / N
 	for i = 1, N do
 		local bg = UI.new("Frame", {
 			Name = "Step" .. i,
@@ -735,7 +773,7 @@ function Mod.draw(parent)
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset((i - 1) * (segW + Mod.SEG_GAP), 0),
-			Size = UDim2.fromOffset(segW, 5),
+			Size = UDim2.fromOffset(segW, 4),
 			ClipsDescendants = true,
 		}, steps)
 		UI.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bg)
@@ -750,8 +788,8 @@ function Mod.draw(parent)
 		TextSize = 10,
 		TextColor3 = DIM,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(18, 72),
-		Size = UDim2.fromOffset(Mod.W - 36, 14),
+		Position = UDim2.fromOffset(23, 78),
+		Size = UDim2.fromOffset(Mod.W - 132, 14),
 	})
 	p.halo = Mod.makeHalo(isl)
 	p.haloPop = UI.new("UIScale", { Scale = 0.4 }, p.halo)
@@ -780,6 +818,10 @@ end
 
 local function content(t, on)
 	local v = on and 0 or 1
+	tween(st.wash, t, { BackgroundTransparency = on and 0.84 or 1 })
+	for _, bar in ipairs(st.pulse) do
+		tween(bar, t, { BackgroundTransparency = on and not st.done and 0 or 1 })
+	end
 	for _, o in ipairs({ st.title, st.sub, st.pct, st.version, st.caption }) do
 		tween(o, t, { TextTransparency = v })
 	end
@@ -919,21 +961,29 @@ function Mod.openLook()
 	end)
 end
 
+local function dockSignal(t)
+	tween(st.signal, t, { Position = UDim2.fromOffset(39, 36) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+end
+
 local function open()
+	local session = st
 	if st.look ~= "original" then
+		dockSignal(0)
 		Mod.openLook()
 		return
 	end
 	tween(st.card, 0.25, { BackgroundTransparency = 0 })
-	local tw = tween(st.pop, 0.4, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	for _, bar in ipairs(st.pulse) do tween(bar, 0.18, { BackgroundTransparency = 0 }) end
+	local tw = tween(st.pop, 0.32, { Scale = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	after(tw, function()
-		if not st.alive or st.done then
+		if session ~= st or not st.alive or st.done then
 			return
 		end
+		dockSignal(0.5)
 		tween(st.island, 0.5, { Size = UDim2.fromOffset(Mod.W, Mod.H) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		tween(st.corner, 0.5, { CornerRadius = UDim.new(0, Mod.ROUND) })
 		task.delay(0.15, function()
-			if st.alive then
+			if session == st and st.alive and not st.done then
 				content(0.3, true)
 			end
 		end)
@@ -1054,6 +1104,7 @@ function Mod.finish(cb)
 		return
 	end
 	st.done = true
+	dockSignal(0.2)
 	unwrapNet()
 	if ctx.HAS_FS and ctx.FS and st.n >= 5 then
 		pcall(ctx.FS.write, countFile(), tostring(st.n))
@@ -1082,8 +1133,9 @@ function Mod.finish(cb)
 			tween(st.checkPop, 0.4, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		end
 	end
+	local session = st
 	task.delay(Mod.HOLD, function()
-		morph(cb)
+		if st == session then morph(cb) end
 	end)
 end
 
