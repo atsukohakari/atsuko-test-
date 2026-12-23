@@ -1907,6 +1907,7 @@ function Spot.control(what, arg)
 	elseif what == "seek" then
 		local ms = math.max(0, math.floor(tonumber(arg) or 0))
 		method, path = "PUT", "/me/player/seek?position_ms=" .. ms
+		Spot.seekId = (Spot.seekId or 0) + 1
 		if s then s.progress, s.at = ms, os.clock() end
 	elseif what == "shuffle" then
 		local on = not (s and s.shuffle)
@@ -22229,17 +22230,60 @@ function LY.query(i)
 	return { id = i.key, title = name, artist = artist, artists = artist ~= "" and { artist } or nil, duration = (t.len or 0) * 1000 }
 end
 
+function LY.units(text)
+	local units = {}
+	for word in string.gmatch(text, "%S+") do
+		units[#units + 1] = word
+	end
+	if #units == 1 and string.find(text, "[\227-\233\234-\237]") then
+		units = {}
+		for ch in string.gmatch(text, "[%z\1-\127\194-\244][\128-\191]*") do
+			units[#units + 1] = ch
+		end
+		return units, ""
+	end
+	return units, " "
+end
+
+function LY.estimate(res, duration)
+	local total, lines = 0, {}
+	for _, line in ipairs(res.lines) do
+		if line.text ~= "" then
+			local units = LY.units(line.text)
+			lines[#lines + 1] = { text = line.text, t = total }
+			total += 2 + #units
+		end
+	end
+	if total == 0 then return end
+	local pad = math.min(8, duration * 0.05)
+	for _, line in ipairs(lines) do
+		line.t = pad + (duration - 2 * pad) * line.t / total
+	end
+	res.lines, res.status, res.estimated = lines, "synced", true
+	res.tr, res.trTarget, res.trSame = nil, nil, nil
+end
+
+function LY.position(res, i)
+	local pos = i.pos
+	if i.src == "spotify" and res.lastPos and pos < res.lastPos and res.lastPos - pos < 1.25 and pos > 0.15 and res.seekId == Spot.seekId then
+		return res.lastPos
+	end
+	res.lastPos, res.seekId = pos, Spot.seekId
+	return pos
+end
+
 function LY.get(i, translate)
 	local q = LY.query(i)
 	if not q then return nil end
 	local res = Spot.lyrics(q)
+	if res and res.status == "plain" and i.len > 0 and not res.trBusy then LY.estimate(res, i.len) end
 	if translate and res and Core.LyricsTr then pcall(Core.LyricsTr.want, q.id, res) end
 	return res
 end
 
 function LY.at(res, pos)
 	if not res or res.status ~= "synced" or #res.lines == 0 then return 0 end
-	local p = pos + 0.25
+	local p = pos + 0.15
 	local idx, lo, hi = 0, 1, #res.lines
 	while lo <= hi do
 		local mid = (lo + hi) // 2
@@ -22396,7 +22440,7 @@ function NP.lines(v, i)
 	if not v.lyCur then return end
 	local res = (i.has and v.lyOn ~= false) and LY.get(i) or nil
 	local synced = res ~= nil and res.status == "synced"
-	local idx = synced and LY.at(res, i.pos) or 0
+	local idx = synced and LY.at(res, LY.position(res, i)) or 0
 	local key = (res and (i.key .. "|" .. res.status) or "none") .. "|" .. idx
 	if key == v.lyKey then return end
 	v.lyKey = key
@@ -23192,17 +23236,50 @@ function MP.updateWords()
 	local ly = MP.ly
 	local res = ly.res
 	if not res then return end
-	local function esc(x)
-		return (string.gsub(string.gsub(string.gsub(x, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
-	end
+	ly.words, ly.word = {}, nil
 	for k, lab in ipairs(ly.labels) do
 		local raw = res.lines[k].text
 		local text = raw ~= "" and raw or (ly.status == "synced" and "• • •" or " ")
 		local tr = Core.LyricsTr and Core.LyricsTr.line(res, k)
 		local both = tr and S.lyricsBoth ~= false
-		lab.RichText = both == true
-		lab.Text = both and (esc(text) .. '\n<font size="14">(' .. esc(tr) .. ')</font>') or tr or text
+		local main = both and text or tr or text
+		local suffix = both and ('\n<font size="14">(' .. MP.escapeLyric(tr) .. ')</font>') or ""
+		local units, sep = LY.units(main)
+		for j, unit in ipairs(units) do units[j] = MP.escapeLyric(unit) end
+		local base = both and (MP.escapeLyric(main) .. suffix) or main
+		ly.words[k] = { units = units, sep = sep, base = base, rich = both == true, suffix = suffix }
+		lab.RichText, lab.Text = both == true, base
 	end
+end
+
+function MP.escapeLyric(x)
+	return (string.gsub(string.gsub(string.gsub(x, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
+end
+
+function MP.highlightWord(idx, pos, duration)
+	local ly = MP.ly
+	if idx ~= ly.cur then
+		local prev = ly.words[ly.cur]
+		if prev then
+			local lab = ly.labels[ly.cur]
+			lab.RichText, lab.Text = prev.rich, prev.base
+		end
+		ly.word = nil
+	end
+	local data = ly.words[idx]
+	if not data or #data.units < 2 then return end
+	local lines = ly.res.lines
+	local start = lines[idx].t
+	local finish = lines[idx + 1] and lines[idx + 1].t or duration
+	local span = math.clamp(finish - start, 0.1, math.max(4, #data.units * 0.8))
+	local word = math.clamp(1 + math.floor((pos - start) * #data.units / span), 1, #data.units)
+	if word == ly.word then return end
+	ly.word = word
+	local parts = table.clone(data.units)
+	parts[word] = '<u>' .. parts[word] .. '</u>'
+	local lab = ly.labels[idx]
+	lab.RichText = true
+	lab.Text = table.concat(parts, data.sep) .. data.suffix
 end
 
 function MP.renderLyrics()
@@ -23233,7 +23310,7 @@ function MP.renderLyrics()
 	NP.setArt(art, i)
 	UI.label(hc, { Text = i.title, Font = FONT_B, TextSize = 14, Position = UDim2.fromOffset(58, 9), Size = UDim2.new(1, -144, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
 	UI.label(hc, { Text = i.artist or "", TextSize = 11, TextColor3 = T.sub, Position = UDim2.fromOffset(58, 28), Size = UDim2.new(1, -144, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
-	local tag = ({ synced = "SYNCED", plain = "TEXT ONLY", loading = "LOADING", instrumental = "NO WORDS" })[status]
+	local tag = res and res.estimated and "ESTIMATED" or ({ synced = "SYNCED", plain = "TEXT ONLY", loading = "LOADING", instrumental = "NO WORDS" })[status]
 	if tag then
 		local tw = math.ceil(textWidth(tag, 9, FONT_B)) + 16
 		local pill = UI.new("Frame", { BackgroundColor3 = T.card2, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(tw, 20) }, hc)
@@ -23324,7 +23401,9 @@ function MP.lyricsTick(instant)
 	if ly.status ~= "synced" or not ly.res then return end
 	local i = NP.info(NP.src)
 	if not i.has or i.key ~= ly.key then return end
-	local idx = LY.at(ly.res, i.pos)
+	local pos = LY.position(ly.res, i)
+	local idx = LY.at(ly.res, pos)
+	MP.highlightWord(idx, pos, i.len)
 	local resume = ly.userUntil > 0 and os.clock() >= ly.userUntil
 	if idx == ly.cur and not resume and not instant then return end
 	local t = instant and 0 or 0.24
@@ -23346,14 +23425,13 @@ function MP.lyricsTick(instant)
 	local id = ly.scrollId
 	task.delay(instant and 0.1 or 0, function()
 		if id ~= ly.scrollId or not MP.shown(2) or ly.userUntil > 0 then return end
-		local sc = math.max(0.01, L.scale * (Core.stageScale.Scale or 1))
-		local view = sv.AbsoluteSize.Y / sc
-		local canvas = sv.AbsoluteCanvasSize.Y / sc
+		local view = sv.AbsoluteWindowSize.Y
+		local canvas = sv.AbsoluteCanvasSize.Y
 		local y = 0
 		if lab and lab.Parent then
 			local row = lab.Parent
-			local rel = (row.AbsolutePosition.Y - sv.AbsolutePosition.Y) / sc + sv.CanvasPosition.Y
-			y = math.clamp(rel - math.max(0, (view - row.AbsoluteSize.Y / sc) * 0.5), 0, math.max(0, canvas - view))
+			local rel = row.AbsolutePosition.Y - sv.AbsolutePosition.Y + sv.CanvasPosition.Y
+			y = math.clamp(rel - math.max(0, (view - row.AbsoluteSize.Y) * 0.5), 0, math.max(0, canvas - view))
 		end
 		local t2 = instant and 0 or 0.38
 		ly.scrolling = true
@@ -23374,11 +23452,11 @@ function MP.showLyrics(force)
 	local i = NP.info(NP.src)
 	local key = i.has and i.key or nil
 	local ly = MP.ly
-	if ly.key ~= key or (not ly.res and (force or ly.status == nil or ly.status == "loading")) then
+	if ly.key ~= key or (ly.status == "plain" and i.len > 0 and ly.res and not ly.res.trBusy) or (not ly.res and (force or ly.status == nil or ly.status == "loading")) then
 		MP.renderLyrics()
 	elseif force then
 		local res = LY.get(i, true)
-		if res ~= ly.res then return MP.renderLyrics() end
+		if res ~= ly.res or (res and res.status ~= ly.status) then return MP.renderLyrics() end
 		MP.updateWords()
 		MP.lyricsTick(true)
 	end

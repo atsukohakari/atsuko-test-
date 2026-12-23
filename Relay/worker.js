@@ -780,7 +780,7 @@ async function handleTranslate(request, env) {
 	if (!target || lines.length === 0) return jsonRes({ ok: false, error: "Missing lines or target" }, 400);
 	const numbered = lines.map((l, i) => i + 1 + ". " + l).join("\n");
 	const messages = [
-		{ role: "system", content: "You translate song lyrics. Find the language they are written in, then translate every line into " + target + ". Keep the same number of lines in the same order, keep empty lines empty, keep names, and make it sound natural. Answer with JSON only: {\"from\":\"<language name in English>\",\"lines\":[\"...\"]}" },
+		{ role: "system", content: "You translate song lyrics. Detect the language of EACH line independently. Copy English lines verbatim, even in mixed songs. Copy lines already in the target language verbatim. Translate only other lines into " + target + ". Keep the same number of lines in the same order, keep empty lines empty, keep names, and make it sound natural. Return one ISO language code per input line. Answer with JSON only: {\"from\":\"<language name in English>\",\"languages\":[\"en\",\"ja\"],\"lines\":[\"...\"]}" },
 		{ role: "user", content: numbered },
 	];
 	let lastErr = null;
@@ -791,7 +791,7 @@ async function handleTranslate(request, env) {
 			const parsed = typeof got === "object" ? got : extractJson(got);
 			if (parsed && Array.isArray(parsed.lines)) {
 				const out = lines.map((_, i) => String(parsed.lines[i] ?? "").replace(/^\d+\.\s*/, "").slice(0, 300));
-				return jsonRes({ ok: true, from: String(parsed.from || "").slice(0, 30), target, lines: out });
+				return jsonRes({ ok: true, from: String(parsed.from || "").slice(0, 30), target, lines: out, languages: Array.isArray(parsed.languages) ? lines.map((_, i) => String(parsed.languages[i] || "").slice(0, 12)) : [] });
 			}
 		} catch (err) {
 			lastErr = err;

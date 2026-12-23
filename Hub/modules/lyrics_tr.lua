@@ -59,6 +59,8 @@ local function shape(lines, d)
 	local out = {}
 	for i = 1, #lines do
 		local t = d.lines[i]
+		local lang = type(d.languages) == "table" and string.lower(trim(d.languages[i])) or ""
+		if lang == "en" or lang == "english" then t = "" end
 		out[i] = type(t) == "string" and trim(string.gsub(t, "^%d+%.%s*", "")) or ""
 	end
 	return out, type(d.from) == "string" and trim(d.from) or ""
@@ -75,7 +77,7 @@ local function viaGemini(lines, target)
 		model = model,
 		temperature = 0.2,
 		messages = {
-			{ role = "system", content = "You translate song lyrics. Find the language they are written in, then translate every line into " .. target .. ". Keep the same number of lines in the same order, keep empty lines empty and keep names. Answer with JSON only: {\"from\":\"<language name in English>\",\"lines\":[\"...\"]}" },
+			{ role = "system", content = "You translate song lyrics. Detect the language of EACH line independently. Copy English lines verbatim, even in mixed songs. Copy lines already in the target language verbatim. Translate only other lines into " .. target .. ". Keep the same number of lines in the same order, keep empty lines empty and keep names. Return one ISO language code per input line. Answer with JSON only: {\"from\":\"<language name in English>\",\"languages\":[\"en\",\"ja\"],\"lines\":[\"...\"]}" },
 			{ role = "user", content = table.concat(numbered, "\n") },
 		},
 	})
@@ -144,6 +146,9 @@ function Tr.want(key, res)
 		if okT and type(out) == "table" then
 			res.tr, res.trFrom, res.trTarget, res.trError = out, from, target, nil
 			res.trSame = Tr.same(from, target)
+			for i, line in ipairs(res.lines) do
+				if Tr.line(res, i) then res.trSame = false break end
+			end
 		else
 			res.trError = okT and tostring(from or "the translation didn't come back") or tostring(out)
 			res.trFailedAt, res.trFailedFor = os.clock(), target
@@ -154,10 +159,14 @@ function Tr.want(key, res)
 end
 
 function Tr.line(res, idx)
-	if type(res) ~= "table" or res.trSame or res.trTarget ~= Tr.target() or type(res.tr) ~= "table" then return nil end
+	if type(res) ~= "table" or res.trTarget ~= Tr.target() or type(res.tr) ~= "table" then return nil end
 	local t = res.tr[idx]
 	local original = res.lines and res.lines[idx] and trim(res.lines[idx].text)
 	if type(t) ~= "string" or t == "" or original == "" or t == original then return nil end
+	local function normalized(x)
+		return string.lower((string.gsub(x, "[%s%p]", "")))
+	end
+	if original and normalized(t) == normalized(original) then return nil end
 	return t
 end
 
