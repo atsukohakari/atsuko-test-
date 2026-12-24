@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.17"
+local HUB_VERSION = "1.6.18"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8695,12 +8695,13 @@ do
 			if Ver.latest ~= v then Ver.failures = 0 end
 			Ver.latest = v
 			Bus.fire("update", v)
-			if S.autoUpdate ~= false and X.loadstring and not Core.Boot.safe and (manual or Ver.failures < 3) then
-				Ver.update(true)
-			elseif manual or Ver.told ~= v then
-				Ver.told = v
-				notify("Update ready", Core.VTAG .. v .. " is out, open Home to update", "ok", 5)
+			local automatic = S.autoUpdate ~= false and X.loadstring and not Core.Boot.safe and (manual or Ver.failures < 3)
+			if manual or Ver.told ~= v then
+				Ver.told, Ver.warnedAt = v, os.clock()
+				local hint = automatic and "Updating soon." or "Open Home to update."
+				notify("Outdated script", "Running " .. Core.VTAG .. HUB_VERSION .. " · " .. Core.VTAG .. v .. " available. " .. hint, "warn", 6)
 			end
+			if automatic then Ver.update(true) end
 		end)
 	end
 
@@ -8715,6 +8716,10 @@ do
 		Ver.updating = true
 		task.spawn(function()
 			local ok, src = Net.get(HOME_REPO .. HUB_DIR .. "/AtsukoHub.lua?t=" .. os.time())
+			if automatic and Ver.warnedAt then
+				local remaining = 3 - (os.clock() - Ver.warnedAt)
+				if remaining > 0 then task.wait(remaining) end
+			end
 			Ver.updating = false
 			if not HUB.alive or Core.reloading or (automatic and S.autoUpdate == false) then return end
 			local version = ok and type(src) == "string" and #src > 1000 and string.match(src, '\nlocal HUB_VERSION = "([%d%.]+)"')
@@ -27417,6 +27422,9 @@ HUB.ready = true
 if not Core.Boot.safe then
 	task.spawn(function()
 		if Core.reloadInfo then task.wait(60) end
+		while HUB.alive and Core.Loading and Core.Loading.state and Core.Loading.state().alive do
+			task.wait(0.25)
+		end
 		while HUB.alive do
 			Ver.check(false)
 			task.wait(60)

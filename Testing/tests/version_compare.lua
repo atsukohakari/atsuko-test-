@@ -111,7 +111,10 @@ local X = { loadstring = function()
 		launched += 1
 	end
 end }
-local live = factory(Net, X, core, hub, settings, globals, function() end)
+local warnings = {}
+local live = factory(Net, X, core, hub, settings, globals, function(title, text, kind)
+	if title == "Outdated script" and kind == "warn" then warnings[#warnings + 1] = text end
+end)
 T.eq(live.parse("v1.2.3.4\n"), "1.2.3.4")
 T.eq(live.parse("1.2.3.4.5"), nil)
 T.eq(live.parse("<html>1.2.4</html>"), nil)
@@ -131,6 +134,13 @@ settings.autoUpdate = false
 poll()
 T.eq(live.latest, manifest)
 T.eq(downloads, 0, "notification only")
+T.eq(warnings[1], "Running v1.2.3 · v1.2.3.5 available. Open Home to update.")
+poll()
+T.eq(#warnings, 1, "no repeated warnings on background checks")
+live.check(true)
+task.wait(0.05)
+T.eq(#warnings, 2, "manual checks always answer")
+task.wait(3.1)
 settings.autoUpdate = true
 poll()
 T.eq(compiled, 0, "stale source never reaches the compiler")
@@ -151,6 +161,11 @@ T.section("version_compare: failed releases stop retrying")
 core.reloading = false
 manifest, bundle = "1.2.4", nil
 local prior = downloads
+poll()
+T.eq(#warnings, 3, "automatic updates also warn for each new release")
+T.eq(warnings[3], "Running v1.2.3 · v1.2.4 available. Updating soon.")
+T.eq(live.updating, true, "warning stays visible before restart")
+task.wait(3.1)
 for _ = 1, 5 do poll() end
 T.eq(downloads - prior, 3, "a broken release has a bounded retry budget")
 T.eq(launched, 1, "no replacement on failure")
