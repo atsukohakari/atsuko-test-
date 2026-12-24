@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.19"
+local HUB_VERSION = "1.6.20"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -886,7 +886,26 @@ function Core.testerKeyPresent()
 	if Core.testerHere == nil then Core.testerHere = Core.testerCheck(Core.testerKeyRaw()) == true end
 	return Core.testerHere
 end
+do
+	local lastOwner, verifiedOwner
+	function Core.characterAccess()
+		if Core.testerKeyPresent() then return true end
+		local key = Core.ownerKeyHex()
+		if not key or #key > 300 then return false end
+		local fingerprint = Sec.sha256(key)
+		if lastOwner ~= fingerprint then
+			local proof = "atsuko-hub-character-access-v1"
+			local ok, valid = pcall(function()
+				return Sec.verify(proof, Sec.sign(proof, key, Core.OWNER_KEY), Core.OWNER_KEY)
+			end)
+			lastOwner = fingerprint
+			verifiedOwner = ok and valid == true
+		end
+		return verifiedOwner
+	end
+end
 function Core.canUse(feature)
+	if feature == "ysm" then return Core.characterAccess() end
 	if Core.ownerKeyPresent() then return true end
 	if Core.OWNER_ONLY[feature] then return false end
 	return Core.testerKeyPresent()
@@ -7418,6 +7437,10 @@ UI.onHover(Edge, function(on)
 	UI.tween(Core.edgeStroke, 0.15, { Transparency = on and 0 or 0.3 })
 end)
 
+if not Core.Boot.safe and Core.canUse("ysm") then
+	Core.AI_OFF = false
+	Core.aronaExplore = true
+end
 local Dock = { items = {}, order = {}, hidden = { emotes = true, ai = Core.AI_OFF or nil }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
 do
 	local f = UI.new("Frame", {
@@ -11265,6 +11288,11 @@ end
 
 function Core.loadModule(name, retry, context)
 	local slot = Core.mods[name]
+	if slot and slot.busy and (name == "arona" or name == "rabbit") then
+		local deadline = os.clock() + 15
+		while HUB.alive and slot.busy and os.clock() < deadline do task.wait() end
+		if slot.busy or not HUB.alive then return nil, "Character module is still loading" end
+	end
 	if slot and slot.mod then return slot.mod end
 	if slot and slot.err and not retry then return nil, slot.err end
 	slot = { busy = true }
@@ -16023,6 +16051,7 @@ function Core.aiContext()
 		ownerName = Core.OWNER_TAG,
 		aiName = Core.AI_NAME,
 		aiko = function() return Core.aiko() end,
+		aronaSay = function(text) if Core.Arona then Core.Arona.say(text) end end,
 		openVoice = function()
 			Panel.go("settings")
 			if Pages.settings then Panel.setTab(Pages.settings, 3) end
@@ -16879,6 +16908,47 @@ do
 		end,
 		onWinClose = function() Fly.up, Fly.down = 0, 0 end,
 	})
+
+	if not Core.Boot.safe and Core.canUse("ysm") then
+		Cmd.add({
+			id = "arona", name = "AI Character", aliases = { "aicharacter" }, icon = "box", cat = "Visual", kind = "toggle",
+			usage = "arona", offNames = { "unarona", "unaicharacter" }, excl = { "rabbit" },
+			desc = "Other users of this build can see Arona. Chat privately with askarona.",
+			start = function()
+				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
+				local mod, err = Core.loadModule("arona", true)
+				if not mod then return false, tostring(err) end
+				return mod.start()
+			end,
+			stop = function()
+				local slot = Core.mods.arona
+				if slot and slot.mod then slot.mod.destroy() end
+			end,
+		})
+		Cmd.add({
+			id = "askarona", name = "Ask Arona", icon = "message-circle", cat = "Utility", kind = "action",
+			usage = "askarona <message>", desc = "Ask Arona a question in her chat bubble.",
+			run = function(arg)
+				if not Core.Arona then return false, "Turn on Arona first" end
+				return Core.Arona.ask(arg)
+			end,
+		})
+		Cmd.add({
+			id = "rabbit", name = "Rabbit 01", icon = "box", cat = "Visual", kind = "toggle",
+			usage = "rabbit", offNames = { "unrabbit" }, excl = { "arona" },
+			desc = "A local YSM companion that follows you and reacts to Aiko.",
+			start = function()
+				if not Core.canUse("ysm") then return false, "Owner or tester access required" end
+				local mod, err = Core.loadModule("rabbit", true)
+				if not mod then return false, tostring(err) end
+				return mod.start()
+			end,
+			stop = function()
+				local slot = Core.mods.rabbit
+				if slot and slot.mod then slot.mod.destroy() end
+			end,
+		})
+	end
 
 	local Noclip = {}
 	Cmd.add({
@@ -21552,6 +21622,22 @@ end
 (function()
 	local v = Settings.views[3]
 	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
+	if Cmd.by.arona and Core.canUse("ysm") then
+		local companion = reg(Ctl.toggle(v, -3, "AI Character", nil, function()
+			return Cmd.isOn("arona")
+		end, function(x) Cmd.set("arona", x) end))
+		Bus.on("cmd", function(id) if id == "arona" then companion.render(false) end end)
+		reg(Ctl.toggle(v, -2, "Explore nearby terrain", nil, function()
+			return Core.aronaExplore
+		end, function(x) Core.aronaExplore = x end))
+		local status = Ctl.note(v, -1, "")
+		local function showSharing(shared)
+			local visibility = shared and "Relay connected. Nearby users of this build can see Arona." or "Local only. Character relay disconnected."
+			status.Text = visibility .. " Chat stays on your screen. Try askarona what do you see?"
+		end
+		Bus.on("characterSync", showSharing)
+		showSharing(Core.characterConnected)
+	end
 	local inputs = {}
 	local function str(field)
 		local x = Core.aiGet(field)
@@ -27462,6 +27548,20 @@ if not Core.Boot.safe then
 		local mod = Core.loadModule("relay")
 		if type(mod) == "table" then Core.Relay = mod end
 		Bus.fire("relay")
+		if mod and X.wsConnect and game.JobId and game.JobId ~= "" then
+			task.spawn(function()
+				local raw = Core.aronaData or FS.read(LOCAL_DIR .. "/arona.json")
+				if not raw or #raw > 150000 then return end
+				local sync = Core.loadModule("character_sync", true)
+				local renderer = Core.loadModule("arona", true)
+				local rig = Core.loadModule("rabbit", true)
+				if not HUB.alive or not (sync and renderer and rig) then return end
+				local room = "ai1-" .. Sec.sha256("character|" .. game.JobId):sub(1, 24)
+				sync.start(room, function(player)
+					return tonumber(Sec.sha256(room .. "|" .. player.UserId):sub(1, 12), 16)
+				end, renderer, rig.sample, raw)
+			end)
+		end
 		if Core.canUse("dummy") then Core.API.Dummy() end
 	end)
 end

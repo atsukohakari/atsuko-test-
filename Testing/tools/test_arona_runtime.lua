@@ -1,0 +1,135 @@
+local env = loadmodule("Testing/mocks/rbx_world.lua").install()
+_G.utf8 = _G.utf8 or {}
+utf8.offset = utf8.offset or function(s,n) if #s>=n then return n end end
+local R = loadmodule("Hub/modules/rabbit.lua")
+local A = loadmodule("Hub/modules/arona.lua")
+local allowed, blocked, calls, stopped = false, false, 0, false
+local gui, body, drop, casts
+local function new(class, props, parent)
+	local obj = env.newInstance(class)
+	for k,v in pairs(props) do obj[k]=v end
+	obj.Parent = parent
+	if class=="BillboardGui" then gui=obj end
+	if class=="TextLabel" then body=obj end
+	return obj
+end
+env.workspace._p.BulkMoveTo = function(self,parts,frames)
+	T.eq(#parts,513)
+	T.eq(#frames,513)
+	calls += 1
+end
+env.workspace._p.Raycast = function(self,p,d)
+	if drop then return nil end
+	if d.Y<0 then return {Position=Vector3.new(p.X,0,p.Z),Normal=Vector3.new(0,1,0),Material={Name="Grass"}} end
+	if blocked then return {Material={Name="Brick"}} end
+end
+env.workspace._p.Blockcast = function() casts=(casts or 0)+1 return blocked end
+local core = {
+	canUse=function() return allowed end, LOCAL_DIR="Testing", aronaExplore=false,
+	loadModule=function() return R end, Aiko={stopVoice=function() stopped=true end},
+	aiko=function() return {reply=function(text,opts) T.eq(opts.exec,false) return "Hi there!",{} end} end,
+}
+A.init({Core=core, UI={new=new}, LP=env.lp, FS={read=readsource},
+	jsonDecode=function(raw) return game:GetService("HttpService"):JSONDecode(raw) end,
+	RunService=env.run_service, Cmd={set=function() end}, notify=function(title,err) T.ok(false,tostring(err)) end})
+T.eq(A.start(),false)
+allowed=true
+local ok,err=A.start()
+T.ok(ok,tostring(err))
+T.ok(stopped)
+T.ok(gui.Enabled)
+env.run_service.Heartbeat:Fire(0.05)
+T.eq(calls,1)
+A.ask("what do you see?")
+T.ok(body.Text:find("grass"))
+blocked=true
+core.aronaExplore=true
+env.run_service.Heartbeat:Fire(0.05)
+T.ok(A.describe():find("brick"))
+A.ask("hello")
+T.eq(body.Text,"Hi there!")
+blocked=false
+A.say(string.rep("hello ",12).."last page")
+env.run_service.Heartbeat:Fire(11)
+T.eq(body.Text,"last page")
+env.run_service.Heartbeat:Fire(5)
+T.eq(gui.Enabled,false)
+T.ok(casts and casts>0)
+drop=true
+env.run_service.Heartbeat:Fire(0.05)
+T.eq(calls,4)
+T.ok(A.describe():find("solid ground"))
+A.destroy()
+T.eq(core.Arona,nil)
+env.run_service.Heartbeat:Fire(0.05)
+T.eq(calls,4)
+
+T.section("AI Character relay")
+local sync=loadmodule("Hub/modules/character_sync.lua")
+local http=game:GetService("HttpService")
+local ws={OnMessage=env.newInstance("BindableEvent").Event,OnClose=env.newInstance("BindableEvent").Event}
+local sent,closed,url
+function ws:Send(raw) sent=http:JSONDecode(raw) end
+function ws:Close() closed=true end
+core.Relay={url=function() return "wss://example.test" end}
+sync.init({Core=core,Players=env.Players,LP=env.lp,RunService=env.run_service,
+	X={wsConnect=function(link) url=link return ws end},
+	jsonEncode=function(p) return http:JSONEncode(p) end,
+	jsonDecode=function(raw) return http:JSONDecode(raw) end})
+drop=false
+T.ok(A.start())
+A.say("Do not broadcast this")
+sync.start("ai1-test",function(player) return player.UserId end,A,R.sample,readsource("Testing/arona.json"))
+T.eq(core.characterConnected,true)
+T.eq(url,"wss://example.test/room/ai1-test?u=1")
+local function step(dt) env.run_service.Heartbeat:Fire(dt or 0.2) end
+step()
+T.eq(sent.k,"pose")
+T.eq(sent.skin,"arona1")
+T.eq(sent.text,nil)
+local packet=sent
+A.destroy()
+step()
+T.eq(sent.k,"hide")
+allowed=false
+local before=calls
+local function receive(id)
+	packet.u=id
+	ws.OnMessage:Fire(http:JSONEncode(packet))
+	step()
+end
+receive(1)
+receive(2)
+T.eq(calls,before)
+local other=env.newInstance("Player")
+other._p.UserId=2
+other._p.Character=env.lp.Character
+other.Parent=env.Players
+env.Players.PlayerAdded:Fire(other)
+local x=packet.x
+packet.x=4000
+receive(2)
+T.eq(calls,before)
+packet.x=x
+receive(2)
+T.eq(calls,before+1)
+T.eq(core.Arona,nil)
+step()
+T.eq(calls,before+2)
+ws.OnMessage:Fire('{"k":"hide","u":2}')
+step()
+T.eq(calls,before+2)
+receive(2)
+step(3.5)
+T.eq(calls,before+3)
+receive(2)
+env.Players.PlayerRemoving:Fire(other)
+step()
+T.eq(calls,before+4)
+ws.OnClose:Fire()
+T.eq(core.characterConnected,false)
+step(6)
+T.eq(core.characterConnected,true)
+sync.destroy()
+T.eq(core.characterConnected,false)
+T.ok(closed)

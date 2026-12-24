@@ -245,6 +245,7 @@ function Aiko.world()
 		prefs = readPrefs(),
 		recent = watch and watch.recent(8) or {},
 	}
+	if ctx.Core and ctx.Core.Arona then w.arona = ctx.Core.Arona.describe() end
 	local R = ctx.Core and ctx.Core.Reanim
 	if w.reanimated and R and R.provider then
 		local ok, p = pcall(R.provider)
@@ -448,6 +449,10 @@ function Aiko.reply(text, opts)
 	text = U.trim(tostring(text or ""))
 	if not ctx or not state.alive then return nil, {}, "off", 0 end
 	state.lastTalk = os.clock()
+	if ctx.Core and ctx.Core.Arona then
+		local observation = ctx.Core.Arona.observation(text)
+		if observation then return observation, {}, "local", 0 end
+	end
 	local world = Aiko.world()
 	if knowledge then knowledge.setRuntime(world) end
 	local reply, acts, via
@@ -533,6 +538,7 @@ function Aiko.voiceCheck()
 end
 
 function Aiko.speak(text, opts)
+	if ctx and ctx.Core and ctx.Core.Arona then return false end
 	if not voice then return false end
 	return voice.speak(U.cut(text, Aiko.MAX_VOICE_TEXT), opts)
 end
@@ -559,6 +565,7 @@ end
 function Aiko.say(text, kind, dur)
 	if not ctx or not state.alive or type(text) ~= "string" or text == "" then return end
 	state.lastTalk = os.clock()
+	if ctx.Core and ctx.Core.Arona then return ctx.Core.Arona.say(text) end
 	if ctx.notify then ctx.notify(Aiko.NAME, text, kind or "info", dur or 4.5) end
 	Aiko.speak(text)
 	replyBack(text)
@@ -727,7 +734,7 @@ end
 function Aiko.syncVoice()
 	if not ctx or not state.alive then return end
 	local S = ctx.S
-	if not (S and S.voiceBeta) then
+	if (ctx.Core and ctx.Core.Arona) or not (S and S.voiceBeta) then
 		Aiko.disconnectVoice()
 		Aiko.stopVoice()
 		return

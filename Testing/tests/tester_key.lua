@@ -48,6 +48,10 @@ end
 
 T.section("tester key: a tester gets everything except atadmin and Hina")
 local tester = Runner.boot({ seconds = 6, files = { ["Atsuko Hub/tester.key"] = KEY_ME } })
+T.eq(tester.core.canUse("ysm"), true, "tester character access")
+for _, command in ipairs({ "arona", "aicharacter", "askarona", "rabbit" }) do
+	T.eq(tester.core.ctx.Cmd.by[command] ~= nil, true, "tester " .. command)
+end
 T.ok(tester.mainOk, "the hub starts: " .. tostring(tester.mainErr))
 local C = tester.core
 T.eq(C.ownerKeyPresent(), false, "a tester isn't the owner")
@@ -90,6 +94,10 @@ T.eq(C.makeTesterKey(0), nil, "a tester can't sign new keys")
 
 T.section("tester key: everyone else")
 local plain = Runner.boot({ seconds = 6 })
+T.eq(plain.core.canUse("ysm"), false, "plain character access")
+for _, command in ipairs({ "arona", "aicharacter", "askarona", "rabbit" }) do
+	T.eq(plain.core.ctx.Cmd.by[command] ~= nil, false, "plain " .. command)
+end
 T.eq(plain.core.testerKeyPresent(), false)
 T.eq(plain.core.canUse("designs"), false, "no key, no tester features")
 T.eq(plain.core.designOwner(), false)
@@ -98,11 +106,19 @@ T.eq(ph["Plain"], true)
 T.eq(ph["Soon"], nil, "tester scripts stay hidden")
 T.eq(ph["Hina (moves)"], nil)
 local stolen = Runner.boot({ seconds = 6, files = { ["Atsuko Hub/tester.key"] = KEY_OTHER } })
+T.eq(stolen.core.canUse("ysm"), false, "stolen character access")
+for _, command in ipairs({ "arona", "aicharacter", "askarona", "rabbit" }) do
+	T.eq(stolen.core.ctx.Cmd.by[command] ~= nil, false, "stolen " .. command)
+end
 T.eq(stolen.core.testerKeyPresent(), false, "someone else's key doesn't work for you")
 T.eq(stolen.core.canUse("designs"), false)
 
 T.section("tester key: the owner makes them")
 local owner = Runner.boot({ seconds = 6, files = { ["Atsuko Hub/owner.key"] = "atsuko-owner-key:v1:" .. TEST_D } })
+T.eq(owner.core.canUse("ysm"), true, "owner character access")
+for _, command in ipairs({ "arona", "aicharacter", "askarona", "rabbit" }) do
+	T.eq(owner.core.ctx.Cmd.by[command] ~= nil, true, "owner " .. command)
+end
 local O = owner.core
 T.eq(O.ownerKeyPresent(), true)
 T.eq(O.canUse("atadmin"), true, "the owner keeps everything")

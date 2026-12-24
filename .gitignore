@@ -14,3 +14,6 @@ __pycache__/
 Relay/.wrangler/
 Relay/node_modules/
 Relay/.dev.vars
+
+# Local Arona skin conversion
+/Testing/arona.json
