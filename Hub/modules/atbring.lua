@@ -1,11 +1,11 @@
 local Bring = {}
 
 Bring.WORD = "atbring"
-Bring.KIND = "bring"
+Bring.KIND = "bringInvite"
 Bring.ALL = { all = true, everyone = true, others = true }
 Bring.RADIUS = 4
 Bring.GAP = 2
-Bring.FRESH = 120
+Bring.FRESH = 90
 Bring.UNSIT = 0.15
 
 local ctx
@@ -15,28 +15,23 @@ local function lower(s)
 	return string.lower(tostring(s or ""))
 end
 
-local function named(p, who)
-	local n, d = lower(p.Name), lower(p.DisplayName)
-	return n == who or d == who or string.sub(n, 1, #who) == who or string.sub(d, 1, #who) == who
-end
-
 function Bring.find(who)
-	who = lower(who)
-	if Bring.ALL[who] then
-		return who
-	end
-	local best
+	who = lower(who):match("^%s*(.-)%s*$")
+	if who == "" then return nil end
+	if Bring.ALL[who] then return "all" end
+	local match, ambiguous
 	for _, p in ipairs(ctx.Players:GetPlayers()) do
 		if p ~= ctx.LP then
-			if lower(p.Name) == who or lower(p.DisplayName) == who then
-				return p
-			end
-			if not best and named(p, who) then
-				best = p
+			local name, display = lower(p.Name), lower(p.DisplayName)
+			if name == who then return p end
+			if name:sub(1, #who) == who or display:sub(1, #who) == who then
+				if match then ambiguous = true end
+				match = p
 			end
 		end
 	end
-	return best
+	if ambiguous then return nil, "Multiple matches. Use the full username." end
+	return match
 end
 
 function Bring.spot(target, userId)
@@ -59,55 +54,55 @@ local function move(char, root, target)
 	end)
 end
 
-function Bring.heard(who, fromId)
-	local Core, LP = ctx.Core, ctx.LP
-	who = lower(who)
-	if (Core.ownerKeyPresent and Core.ownerKeyPresent()) or who == "" or not (Bring.ALL[who] or named(LP, who)) then
-		return false
-	end
-	local now = os.clock()
-	if now - last < Bring.GAP then
-		return false
-	end
-	last = now
-	local _, target = rootOf(ctx.Players:GetPlayerByUserId(tonumber(fromId) or Core.OWNER_ID))
-	local char, root = rootOf(LP)
-	if not (target and char and root) then
-		return false
-	end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.SeatPart then
-		hum.Sit = false
-		task.delay(Bring.UNSIT, function()
-			move(char, root, target)
-		end)
-		return true
-	end
-	return move(char, root, target)
-end
-
 function Bring.relayed(p)
-	if type(p) ~= "table" or p.k ~= Bring.KIND then
-		return false
+	if type(p) ~= "table" or p.k ~= Bring.KIND or p.c ~= "s" then return false end
+	local core, lp = ctx.Core, ctx.LP
+	if not core.verifyOwner or not core.verifyOwner(p) or core.ownerKeyPresent() then return false end
+	if math.abs(os.time() - (tonumber(p.ts) or 0)) > Bring.FRESH then return false end
+	if p.t ~= "all" and lower(p.t) ~= lower(lp.Name) then return false end
+	local id = tonumber(p.u)
+	local host = id and ctx.Players:GetPlayerByUserId(id)
+	local char, root = rootOf(lp)
+	local _, target = rootOf(host)
+	local now = os.clock()
+	if not root or not target or host == lp or now - last < Bring.GAP then return false end
+	last = now
+	local answered = false
+	local function valid()
+		return (not ctx.HUB or ctx.HUB.alive) and lp.Character == char
+			and ctx.Players:GetPlayerByUserId(id) == host and select(2, rootOf(host)) == target
+			and select(2, rootOf(lp)) == root and os.clock() - now <= 12
 	end
-	if ctx.Core.verifyOwner then
-		if not ctx.Core.verifyOwner(p) then
-			return false
+	local shown = core.notices and core.notices.invite and core.notices:invite(host.Name, function(accepted)
+		if answered then return end
+		answered = true
+		if not accepted or not valid() then return end
+		local function join()
+			if valid() and not move(char, root, target) then
+				ctx.notify("atbring", "Couldn't move your character", "error")
+			end
 		end
-	elseif tonumber(p.u) ~= ctx.Core.OWNER_ID then
-		return false
-	end
-	if math.abs(os.time() - (tonumber(p.ts) or 0)) > Bring.FRESH then
-		return false
-	end
-	return Bring.heard(p.t, p.u)
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.SeatPart then
+			hum.Sit = false
+			task.delay(Bring.UNSIT, join)
+		else
+			join()
+		end
+	end)
+	if not shown then ctx.notify("atbring", "Couldn't show the invitation", "error") end
+	return shown
 end
 
 function Bring.send(name)
 	local Chat = ctx.Core.Chat
+	if Chat and Chat.keyState == "checking" then return false, "Owner key verification is still in progress" end
 	if not (Chat and Chat.keyHex) then
 		return false, "Your owner key isn't loaded"
 	end
+	if ctx.S and ctx.S.chatOn == false then return false, "Enable Hub Chat to send invitations" end
+	if Chat.start and not Chat.running then Chat.start() end
+	if Chat.err and not Chat.running then return false, Chat.err end
 	if not Chat.sTopic then
 		return false, "This needs a live server"
 	end
@@ -119,16 +114,16 @@ function Bring.run(arg)
 		ctx.notify("atbring", "Who? atbring <player> or atbring all", "error")
 		return false
 	end
-	local hit = Bring.find(string.match(arg, "^%s*(%S+)"))
+	local hit, reason = Bring.find(arg)
 	if not hit then
-		ctx.notify("atbring", "No player called " .. arg, "error")
+		ctx.notify("atbring", reason or "No player called " .. arg, "error")
 		return false
 	end
 	local all = type(hit) == "string"
 	task.spawn(function()
 		local ok, why = Bring.send(all and hit or hit.Name)
 		if ok then
-			ctx.notify("atbring", all and "Bringing everyone using the hub" or ("Bringing " .. hit.DisplayName), "info")
+			ctx.notify("atbring", all and "Invitation sent to Hub Chat" or ("Invitation sent for @" .. hit.Name .. ". Waiting for their choice."), "info")
 		else
 			ctx.notify("atbring", tostring(why or "Couldn't send it"), "error")
 		end
@@ -144,7 +139,7 @@ function Bring.init(c)
 			id = Bring.WORD,
 			kind = "action",
 			usage = "atbring <player>",
-			desc = "Brings someone using the hub to you. atbring all brings everyone.",
+			desc = "Invite a Hub Chat user to join you. Use all to invite everyone. Each player chooses whether to join.",
 			needsPlayer = true,
 			run = Bring.run,
 		} }, { label = "Atsuko" })

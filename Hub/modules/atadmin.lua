@@ -236,8 +236,8 @@ function Admin.relayed(p)
 	if not action or not (target == "all" or Admin.isMe(target)) then
 		return false
 	end
-	local ok = pcall(Admin.run, action, arg)
-	return ok
+	local ok, handled = pcall(Admin.run, action, arg)
+	return ok and handled == true
 end
 
 local function send(action, name, arg)
@@ -245,36 +245,15 @@ local function send(action, name, arg)
 	if not (Chat and Chat.keyHex) then
 		return false, "Your owner key isn't loaded"
 	end
+	if ctx.S and ctx.S.chatOn == false then return false, "Hub Chat is disabled" end
 	if not Chat.sTopic then
 		return false, "This needs a live server"
 	end
 	return Chat.publish(Chat.payload(Admin.KIND, "s", Admin.pack(action, name, arg)))
 end
 
-local VERB = {
-	kill = "Killed",
-	explode = "Exploded",
-	fling = "Flung",
-}
-
-local function verbOf(action, arg)
-	if VERB[action] then
-		return VERB[action]
-	end
-	if action == "loopkill" then
-		return arg == "on" and "Loop-killing" or "Stopped loop-killing"
-	end
-	if action == "freeze" then
-		return arg == "on" and "Froze" or "Unfroze"
-	end
-	if action == "jail" then
-		return arg == "on" and "Jailed" or "Unjailed"
-	end
-	return "Kicked"
-end
-
 function Admin.cmd(action, text, state)
-	if not text or text == "" then
+	if not text or not string.find(text, "%S") then
 		ctx.notify("atadmin", "Who? try " .. action .. " <player> or " .. action .. " all", "error")
 		return false
 	end
@@ -290,7 +269,7 @@ function Admin.cmd(action, text, state)
 	task.spawn(function()
 		local ok, why = send(action, name, arg)
 		if ok then
-			ctx.notify("atadmin", verbOf(action, state or arg) .. " " .. (all and "everyone using the hub" or hit.DisplayName), "info")
+			ctx.notify("atadmin", "Relay accepted the request. Delivery and execution are unconfirmed.", "info")
 		else
 			ctx.notify("atadmin", tostring(why or "Couldn't send it"), "error")
 		end

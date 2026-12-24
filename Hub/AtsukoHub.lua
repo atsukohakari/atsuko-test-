@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.16"
+local HUB_VERSION = "1.6.17"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8598,6 +8598,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.17", notes = { "atbring sends a Join or Decline invitation through Hub Chat", "Owner commands report relay status and missing signatures" } },
 	{ version = "1.6.16", notes = { "Prevent duplicate reloads from delayed chat events and startup update checks" } },
 	{ version = "1.6.15", notes = { "Music keeps untimed lyrics in text-only mode", "The intro aligns with the Dynamic Bar at its current screen position" } },
 	{ version = "1.6.14", notes = { "Dynamic Island intro with a dim backdrop and no file counts", "Noclip follows the active character and restores collisions", "Fling reports conflicts and unconfirmed launches", "Music adds word highlighting and estimated lyric timing" } },
@@ -25615,6 +25616,9 @@ function Chat.publish(p)
 		local ok, sig = pcall(Sec.sign, Chat.signText(p), Chat.keyHex, Core.OWNER_KEY)
 		if ok then p.s = sig end
 	end
+	if (p.k == "bringInvite" or p.k == "cmd") and type(p.s) ~= "string" then
+		return false, "Owner signature unavailable. Nothing sent."
+	end
 	local body = jsonEncode(p)
 	if not body then return false, "Couldn't pack the message" end
 	local code = Net.request("POST", Chat.base() .. "/" .. topic, { ["Content-Type"] = "text/plain" }, body)
@@ -25635,7 +25639,7 @@ end
 
 function Chat.valid(p, ch)
 	if type(p) ~= "table" or p.a ~= "atsuko" or tonumber(p.v) ~= 1 then return false end
-	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bring" and p.k ~= "cmd" then return false end
+	if p.k ~= "msg" and p.k ~= "hi" and p.k ~= "bringInvite" and p.k ~= "cmd" then return false end
 	if p.c ~= ch then return false end
 	local u = tonumber(p.u)
 	if not u or u <= 0 or u % 1 ~= 0 then return false end
@@ -25701,7 +25705,7 @@ function Chat.receive(p, ch)
 	local mine = u == LP.UserId
 	if not mine and Chat.flooding(u) then return end
 	local owner = Chat.isOwner(p)
-	if p.k == "bring" then
+	if p.k == "bringInvite" then
 		if owner and ch == "s" and Core.AtBring then Core.AtBring.relayed(p) end
 		return
 	end

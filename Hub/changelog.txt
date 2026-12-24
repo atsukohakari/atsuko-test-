@@ -1,3 +1,7 @@
+v1.6.17
+- atbring sends a Join or Decline invitation through Hub Chat
+- Owner commands report relay status and missing signatures
+
 v1.6.16
 - Prevent duplicate reloads from delayed chat events and startup update checks
 

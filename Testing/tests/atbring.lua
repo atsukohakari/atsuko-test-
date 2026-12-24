@@ -39,7 +39,12 @@ local function boot(meId, hasKey, verify)
 			ownerKeyPresent = function()
 				return hasKey == true
 			end,
-			verifyOwner = verify,
+			verifyOwner = verify or function(p) return p.sig == "ok" and tonumber(p.u) == OWNER end,
+			notices = { invite = function(_, name, respond)
+				registered.respond = respond
+				registered.host = name
+				return true
+			end },
 			Dispatch = { register = function(_, id, kind, cmds, opts)
 				registered = { id = id, kind = kind, cmds = cmds, opts = opts }
 				return {}
@@ -82,7 +87,7 @@ local function boot(meId, hasKey, verify)
 end
 
 local function relay(who, extra)
-	local p = { k = "bring", u = tostring(OWNER), ts = os.time(), t = who }
+	local p = { k = "bringInvite", c = "s", sig = "ok", u = tostring(OWNER), ts = os.time(), t = who }
 	for k, v in pairs(extra or {}) do
 		p[k] = v
 	end
@@ -90,15 +95,26 @@ local function relay(who, extra)
 end
 
 T.section("atbring: Bobby's hub only listens to Atsuko's hidden message")
-local Bring, ctx, owner, me, said = boot(222)
+local Bring, ctx, owner, me, said, _, prompt = boot(222)
 T.eq(Bring.relayed(relay("bobby", { u = "333" })), false, "someone else sending it does nothing")
 T.eq(Bring.relayed(relay("alice")), false, "Atsuko bringing someone else leaves Bobby alone")
 T.eq(Bring.relayed(relay("bobby", { ts = os.time() - 600 })), false, "an old one from earlier is ignored")
 T.eq(Bring.relayed(relay("bobby", { k = "msg" })), false)
 T.eq(me.Character.at, nil)
 
-T.section("atbring: Bobby gets brought to Atsuko")
-T.eq(Bring.relayed(relay("bob")), true, "a short name works")
+T.section("atbring: invitation requires explicit acceptance")
+T.eq(Bring.relayed(relay("bob")), false, "partial recipient names are rejected")
+T.eq(Bring.relayed(relay("bobby", { c = "g" })), false)
+T.eq(Bring.relayed(relay("bobby", { k = "bring" })), false)
+T.eq(Bring.relayed(relay("bobby")), true)
+T.eq(prompt.host, "AtsukoHakari")
+T.eq(me.Character.at, nil)
+prompt.respond(false)
+prompt.respond(true)
+T.eq(me.Character.at, nil, "a declined invitation stays declined")
+env.advance(Bring.GAP + 0.1)
+T.eq(Bring.relayed(relay("bobby")), true)
+prompt.respond(true)
 local at = me.Character.at
 T.ok(at ~= nil)
 local gap = at.Position - owner.Character.root.Position
@@ -107,16 +123,20 @@ T.ok(math.abs(gap.Y) < 1e-6)
 local face = (owner.Character.root.Position - at.Position).Unit
 T.ok((at.LookVector - face).Magnitude < 1e-6, "facing Atsuko")
 T.eq(me.Character.root.AssemblyLinearVelocity.Magnitude, 0, "without flying off")
-T.eq(#said, 0, "nothing pops up for Bobby")
+T.eq(#said, 0, "no error after accepting")
 me.Character.at = nil
-Bring.relayed(relay("bob"))
+Bring.relayed(relay("bobby"))
 T.eq(me.Character.at, nil, "the same message twice brings them once")
 env.advance(Bring.GAP + 0.1)
-Bring.relayed(relay("BobbyDisplay"))
-T.ok(me.Character.at ~= nil, "the display name works too")
+T.eq(Bring.relayed(relay("BobbyDisplay")), false, "display names cannot redirect an invitation")
+Bring.relayed(relay("bobby"))
+env.advance(13)
+prompt.respond(true)
+T.eq(me.Character.at, nil, "expired invitations cannot move the character")
 env.advance(Bring.GAP + 0.1)
 me.Character.at = nil
 Bring.relayed(relay("all"))
+prompt.respond(true)
 T.ok(me.Character.at ~= nil, "atbring all brings everyone")
 
 T.section("atbring: seats")
@@ -125,6 +145,8 @@ me.Character.at = nil
 me.Character.hum.SeatPart = {}
 me.Character.hum.Sit = true
 Bring.relayed(relay("bobby"))
+T.eq(me.Character.hum.Sit, true)
+prompt.respond(true)
 T.eq(me.Character.hum.Sit, false, "it gets them out of a seat first")
 T.eq(me.Character.at, nil)
 env.advance(Bring.UNSIT + 0.05)
@@ -142,13 +164,13 @@ local run = reg.cmds[1].run
 T.eq(run("bob"), true)
 env.advance(0.1)
 T.eq(sent[1] and sent[1].t, "Bobby", "it sends Bobby's full name")
-T.eq(sent[1].k, "bring", "through the hub's hidden relay, not the game chat")
+T.eq(sent[1].k, "bringInvite", "through the hub's hidden relay, not the game chat")
 T.eq(sent[1].c, "s", "only to this server")
-T.eq(said[1], "atbring: Bringing BobbyDisplay", "and only Atsuko sees it")
+T.eq(said[1], "atbring: Invitation sent for @Bobby. Waiting for their choice.", "and only Atsuko sees it")
 run("all")
 env.advance(0.1)
 T.eq(sent[2].t, "all")
-T.eq(said[#said], "atbring: Bringing everyone using the hub")
+T.eq(said[#said], "atbring: Invitation sent to Hub Chat")
 T.eq(run("nobody"), false)
 T.eq(said[#said], "atbring: No player called nobody")
 T.eq(run(nil), false, "it asks who")
@@ -176,9 +198,11 @@ end)
 local alt = player(555, "Cleo", Vector3.new(-40, 5, -40))
 alist[#alist + 1] = alt
 local function altBring(sig)
-	return { k = "bring", u = "555", ts = os.time(), t = "bobby", sig = sig }
+	return { k = "bringInvite", c = "s", u = "555", ts = os.time(), t = "bobby", sig = sig }
 end
 T.eq(aBring.relayed(altBring("ok")), true, "a signed bring from an alt owner account works")
+T.eq(ame.Character.at, nil)
+areg.respond(true)
 local landed = ame.Character.at
 T.ok(landed ~= nil)
 local gap = landed.Position - alt.Character.root.Position

@@ -19,6 +19,21 @@ function Router.new(opts)
 	return self
 end
 
+function Router:invite(name, respond)
+	local callback = Instance.new("BindableFunction")
+	callback.OnInvoke = function(choice)
+		respond(choice == "Join")
+	end
+	local ok = pcall(function()
+		game:GetService("StarterGui"):SetCore(Router.KEY, {
+			Title = "Atsuko Hub", Text = "Move next to @" .. name .. "?",
+			Button1 = "Join", Button2 = "Decline", Duration = 12, Callback = callback,
+		})
+	end)
+	task.delay(13, function() callback:Destroy() end)
+	return ok
+end
+
 function Router:arm(seconds)
 	self.armedUntil = self.now() + (tonumber(seconds) or 20)
 end
