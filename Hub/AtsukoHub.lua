@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.25"
+local HUB_VERSION = "1.6.26"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -1045,6 +1045,7 @@ local DEFAULTS = {
 	editorWrap = false,
 	lastVersion = "",
 	voiceBeta = false,
+	characterSkin = "arona1",
 	aronaExplore = false,
 	aronaRadius = 45,
 	aronaChatter = true,
@@ -7444,6 +7445,7 @@ end)
 
 if not Core.Boot.safe and Core.canUse("ysm") then
 	Core.AI_OFF = false
+	Core.characterSkin = S.characterSkin == "deepseek1" and "deepseek1" or "arona1"
 	Core.aronaExplore = S.aronaExplore == true
 	Core.aronaChatter = S.aronaChatter ~= false
 	Core.aronaRadius = math.clamp(tonumber(S.aronaRadius) or 45, 12, 120)
@@ -16923,9 +16925,9 @@ do
 		Cmd.add({
 			id = "arona", name = "AI Character", aliases = { "aicharacter" }, icon = "box", cat = "Visual", kind = "toggle",
 			usage = "arona", offNames = { "unarona", "unaicharacter" }, excl = { "rabbit" },
-			desc = "Nearby owners and testers can see Arona. Whisper with /w Arona in Hub Chat or the command bar, not Roblox chat.",
+			desc = "Choose Arona or Deepseek in AI Characters. Whisper with /w followed by her name in Hub Chat or the command bar.",
 			start = function()
-				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
+				if not Core.canUse("ysm") or Core.AI_OFF then return false, "AI Character requires tester or owner access and AI" end
 				if not Core.aiUnlocked() then return false, "Add your AI key first: AI page, settings, AI key, then Test the connection" end
 				Core.aiko()
 				local mod, err = Core.loadModule("arona", true)
@@ -19436,11 +19438,15 @@ function Cmd.pal.fill()
 	end)
 end
 
+function Core.characterName()
+	return Core.characterSkin == "deepseek1" and "Deepseek" or "Arona"
+end
+
 function Core.parseWhisper(text)
 	if type(text) ~= "string" then return nil end
 	local cmd, who, body = text:match("^%s*(/%a+)%s+(@?[^%s]+)%s*(.*)$")
 	if not cmd or (cmd:lower() ~= "/w" and cmd:lower() ~= "/whisper") then return nil end
-	if who:lower():gsub("^@", ""):gsub("[:,]$", "") ~= "arona" then return nil end
+	if who:lower():gsub("^@", ""):gsub("[:,]$", "") ~= (Core.characterSkin == "deepseek1" and "deepseek" or "arona") then return nil end
 	return body
 end
 
@@ -19449,20 +19455,21 @@ function Core.strayWhisper(text)
 	local low = text:lower()
 	return low:match("^%s*[/;]%s*w%f[%W]") ~= nil or low:match("^%s*[/;]%s*whisper") ~= nil
 		or low:match("^%s*[/;]%s*w%a*%s*@?arona") ~= nil
+		or low:match("^%s*[/;]%s*w%a*%s*@?deepseek") ~= nil
 end
 
 function Core.whisper(body)
 	if not Core.Arona or not Core.canUse("ysm") then
-		notify("Private whisper", "Arona is unavailable. Nothing was sent.", "info", 3)
+		notify("Private whisper", Core.characterName() .. " is unavailable. Nothing was sent.", "info", 3)
 		return
 	end
 	if body ~= "" then
 		local ok, why = Core.Arona.whisper(body)
-		if not ok then notify("Arona", why or "Could not reply", "info", 3) end
+		if not ok then notify(Core.characterName(), why or "Could not reply", "info", 3) end
 		return
 	end
 	local window = Win.show("aronaWhisper", {
-		title = "Whisper to Arona", sub = "Local only", icon = "message-circle",
+		title = "Whisper to " .. Core.characterName(), sub = "Local only", icon = "message-circle",
 		w = 340, h = 200, minW = 245, minH = 180, noScroll = true,
 		build = function(w, parent)
 			w.reply = UI.label(parent, {
@@ -19477,7 +19484,7 @@ function Core.whisper(body)
 			local box = UI.new("TextBox", {BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 0),
 				Size = UDim2.new(1, -56, 1, 0), Text = "", TextSize = 13, TextColor3 = T.text,
 				TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, Font = FONT_M,
-				PlaceholderText = "Message Arona…", PlaceholderColor3 = T.dim}, bar)
+				PlaceholderText = "Message " .. Core.characterName() .. "…", PlaceholderColor3 = T.dim}, bar)
 			w.input = box
 			local send = UI.button(bar, {Size = UDim2.fromOffset(34, 34), Position = UDim2.new(1, -37, 0, 3)})
 			UI.corner(send, 9)
@@ -19569,7 +19576,7 @@ function Cmd.pal.submit()
 	if Core.strayWhisper(P2.box.Text) then
 		P2.box.Text = ""
 		Cmd.pal.close()
-		notify("Private whisper", "Use /w Arona. Nothing was sent.", "info", 3)
+		notify("Private whisper", "Use /w " .. Core.characterName() .. ". Nothing was sent.", "info", 3)
 		return
 	end
 	local text = Util.trim(string.gsub(P2.box.Text, "^[;:/!%-]+", ""))
@@ -21711,9 +21718,27 @@ end
 	local v = Settings.views[3]
 	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
 	if Cmd.by.arona and Core.canUse("ysm") then
+		local switching = false
+		reg(Ctl.choice(v, -15, "AI Characters", {{"arona1", "Arona"}, {"deepseek1", "Deepseek"}}, function()
+			return Core.characterSkin
+		end, function(id)
+			if switching or not Core.canUse("ysm") then return end
+			switching = true
+			local previous, running = Core.characterSkin, Cmd.isOn("arona")
+			if running then Cmd.set("arona", false, nil, true) end
+			Core.characterSkin = id
+			if running and not Cmd.set("arona", true) then
+				Core.characterSkin = previous
+				Cmd.set("arona", true, nil, true)
+			end
+			S.characterSkin = Core.characterSkin
+			switching = false
+			Bus.fire("characterSync", Core.characterConnected)
+			saveSettings()
+		end))
 		local companion = reg(Ctl.toggle(v, -14, "AI Character", nil, function()
 			return Cmd.isOn("arona")
-		end, function(x) Cmd.set("arona", x) end))
+		end, function(x) if not switching then Cmd.set("arona", x) end end))
 		Bus.on("cmd", function(id) if id == "arona" then companion.render(false) end end)
 		local explore = reg(Ctl.toggle(v, -12, "Free roam", nil, function()
 			return Core.aronaExplore
@@ -21722,7 +21747,7 @@ end
 			saveSettings()
 			if Core.Arona then Core.Arona.setExplore(x) else Core.aronaExplore = x end
 		end))
-		Ctl.action(v, -13, "Whisper to Arona", "message-circle", false, function() Core.whisper("") end)
+		Ctl.action(v, -13, "Whisper to character", "message-circle", false, function() Core.whisper("") end)
 		reg(Ctl.slider(v, -11, "Roaming distance", 12, 120, 1, function() return Core.aronaRadius end, function(x)
 			S.aronaRadius, Core.aronaRadius = x, x
 			saveSettings()
@@ -21737,7 +21762,7 @@ end
 		end))
 		Ctl.action(v, -8, "View character memory", "eye", false, function()
 			local mod = Core.loadModule("arona_state", true)
-			if not mod then return notify("Arona", "Memory unavailable", "info") end
+			if not mod then return notify(Core.characterName(), "Memory unavailable", "info") end
 			local mem = Core.characterMemory or mod.new(Core.ctx)
 			Win.close("aronaMemory")
 			Win.show("aronaMemory", {title = "Character memory", icon = "eye", w = 340, h = 330,
@@ -21745,12 +21770,12 @@ end
 		end)
 		Ctl.action(v, -7, "Clear character memory", "trash-2", true, function()
 			local mod = Core.loadModule("arona_state", true)
-			if not mod then return notify("Arona", "Memory unavailable", "info") end
+			if not mod then return notify(Core.characterName(), "Memory unavailable", "info") end
 			local mem = Core.characterMemory or mod.new(Core.ctx)
 			if Core.Arona then Core.Arona.cancel() end
 			mem:clear()
 			Win.close("aronaMemory")
-			notify("Arona", "Character memory cleared", "ok")
+			notify(Core.characterName(), "Character memory cleared", "ok")
 		end, true)
 		Ctl.action(v, -6, "Stop movement", "square", false, function()
 			if Core.Arona then Core.Arona.whisper("stop") end
@@ -21759,18 +21784,19 @@ end
 			return Core.aronaChatter
 		end, function(x) Core.aronaChatter, S.aronaChatter = x, x saveSettings() end))
 		Bus.on("aronaPrefs", function() explore.render(false) chatter.render(false) end)
-		Ctl.action(v, -3, "Call Arona back and follow me", "user", false, function()
-			if Core.Arona then Core.Arona.recall() else notify("AI Character", "Turn on Arona first", "info", 2) end
+		Ctl.action(v, -3, "Call character back and follow me", "user", false, function()
+			if Core.Arona then Core.Arona.recall() else notify("AI Character", "Turn on AI Character first", "info", 2) end
 		end)
 		Ctl.action(v, -2, "Jump", "arrow-up", false, function() Core.whisper("jump") end)
 		local status = Ctl.note(v, -1, "")
 		local activity = ""
 		local function showSharing(shared)
-			local visibility = shared and "Relay connected. Nearby owners and testers can see Arona." or "Local only. Character relay disconnected."
-			status.Text = activity .. visibility .. " In Hub Chat, type /w Arona to open a local conversation."
+			local visibility = shared and "Relay connected. Nearby owners and testers can see your character." or "Local only. Character relay disconnected."
+			local hint = Core.characterSkin == "deepseek1" and " While idle, try wave, dance, sit or jumping jacks." or ""
+			status.Text = activity .. visibility .. " In Hub Chat, type /w " .. Core.characterName() .. "." .. hint
 		end
 		Bus.on("aronaActivity", function(distance, intent)
-			activity = intent and ("Arona is " .. intent .. (distance and (" (" .. distance .. " studs away)") or "") .. ". ") or ""
+			activity = intent and (Core.characterName() .. " is " .. intent .. (distance and (" (" .. distance .. " studs away)") or "") .. ". ") or ""
 			showSharing(Core.characterConnected)
 		end)
 		Bus.on("characterSync", showSharing)
@@ -26170,7 +26196,7 @@ function Chat.send(text)
 		return true, nil, true
 	end
 	if Core.strayWhisper(text) then
-		return false, "Use /w Arona for a local whisper"
+		return false, "Use /w " .. Core.characterName() .. " for a local whisper"
 	end
 	text = Chat.clean(text)
 	if text == "" then return false end
@@ -27720,8 +27746,8 @@ if not Core.Boot.safe then
 			task.spawn(function()
 				local renderer = Core.loadModule("arona", true)
 				if not renderer or not renderer.skin then return end
-				local raw = renderer.skin()
-				if not raw or not HUB.alive then return end
+				local raw = {arona1 = renderer.skin("arona1"), deepseek1 = renderer.skin("deepseek1")}
+				if not next(raw) or not HUB.alive then return end
 				local sync = Core.loadModule("character_sync", true)
 				local rig = Core.loadModule("rabbit", true)
 				if not HUB.alive or not (sync and renderer and rig) then return end
