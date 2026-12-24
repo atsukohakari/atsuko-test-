@@ -151,10 +151,10 @@ local function build(s,data)
 			local offset = at*angle(table.unpack(r))*at:Inverse()*point(center)
 			if detail then offset *= point(detail) end
 			bone.offsets[#bone.offsets+1] = offset
-			if name=="Head" and not s.gui then bubble(s,p) end
+			if not s.remote and name=="Head" and not s.gui then bubble(s,p) end
 		end
 	end
-	assert(#s.parts==513 and s.gui,"Incomplete Arona data")
+	assert(#s.parts==513 and (s.remote or s.gui),"Incomplete Arona data")
 end
 
 local function ground(s,point)
@@ -231,28 +231,14 @@ local function navigate(s,root,dt)
 	return moving and (follow and "run" or "walk") or "idle"
 end
 
-local function frame(s,dt)
-	s.elapsed += dt
-	if s.elapsed<1/24 then return end
-	dt=math.min(s.elapsed,0.1)
-	s.time+=s.elapsed
-	s.elapsed=0
-	if s.time>=s.untilAt and s.remaining~="" then showPage(s) end
-	local char=ctx.LP.Character
-	local root=char and char:FindFirstChild("HumanoidRootPart")
-	if s.char~=char then
-		s.params.FilterDescendantsInstances={s.model,char}
-		s.char,s.pos=char,nil
-	end
-	local motion=root and navigate(s,root,dt)
-	if not motion then s.model.Parent=nil return end
+local function pose(s,motion)
 	local clip=s.clips[motion]
 	local phase=s.time%clip[1]
 	local tx,ty,tz=s.sample(clip[3],phase)
 	local at=CFrame.lookAt(s.pos,s.pos+s.face)*CFrame.new(-tx*scale,ty*scale,tz*scale)
 	s.transforms[""]=at
 	local chatting=s.time<s.untilAt
-	s.gui.Enabled=chatting
+	if s.gui then s.gui.Enabled=chatting end
 	local open=chatting and not s.busy and math.sin(15*s.time)>0
 	for _,b in ipairs(s.bones) do
 		local n,r=b.name,b.rest
@@ -274,6 +260,53 @@ local function frame(s,dt)
 	end
 	if not s.model.Parent then s.model.Parent=workspace end
 	workspace:BulkMoveTo(s.parts,s.frames,Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+local function frame(s,dt)
+	s.elapsed += dt
+	if s.elapsed<1/24 then return end
+	dt=math.min(s.elapsed,0.1)
+	s.time+=s.elapsed
+	s.elapsed=0
+	if s.time>=s.untilAt and s.remaining~="" then showPage(s) end
+	local char=ctx.LP.Character
+	local root=char and char:FindFirstChild("HumanoidRootPart")
+	if s.char~=char then
+		s.params.FilterDescendantsInstances={s.model,char}
+		s.char,s.pos=char,nil
+	end
+	local motion=root and navigate(s,root,dt)
+	if not motion then s.model.Parent=nil return end
+	s.motion=motion
+	pose(s,motion)
+end
+
+function Arona.snapshot(root)
+	local s=active
+	if not root or not s or not s.pos or not s.model.Parent then return end
+	local d=s.pos-root.Position
+	if d.Magnitude>40 then return end
+	return {k="pose",skin="arona1",x=d.X,y=d.Y,z=d.Z,fx=s.face.X,fz=s.face.Z,m=s.motion}
+end
+
+-- Remote rigs have no local AI, commands or chat UI.
+function Arona.replica(data,sample)
+	local s={remote=true,sample=sample,parts={},bones={},frames={},transforms={},time=0,untilAt=0,clips=data.clips}
+	local ok,err=pcall(build,s,data)
+	if not ok then
+		if s.model then s.model:Destroy() end
+		error(err)
+	end
+	return {
+		move=function(pos,face,motion,dt)
+			s.time+=dt
+			local t=math.min(1,dt*12)
+			s.pos=s.pos and (s.pos-pos).Magnitude<10 and s.pos:Lerp(pos,t) or pos
+			s.face=face
+			pose(s,motion)
+		end,
+		destroy=function() s.model:Destroy() end,
+	}
 end
 
 function Arona.start()

@@ -11269,6 +11269,12 @@ end
 
 function Core.loadModule(name, retry, context)
 	local slot = Core.mods[name]
+	-- The viewer and the owner toggle can request the same renderer during startup.
+	if slot and slot.busy and (name == "arona" or name == "rabbit") then
+		local deadline = os.clock() + 15
+		while HUB.alive and slot.busy and os.clock() < deadline do task.wait() end
+		if slot.busy or not HUB.alive then return nil, "Character module is still loading" end
+	end
 	if slot and slot.mod then return slot.mod end
 	if slot and slot.err and not retry then return nil, slot.err end
 	slot = { busy = true }
@@ -16887,9 +16893,9 @@ do
 
 	if Core.canUse("ysm") then
 		Cmd.add({
-			id = "arona", name = "Arona", icon = "box", cat = "Visual", kind = "toggle",
-			usage = "arona", offNames = { "unarona" }, excl = { "rabbit" },
-			desc = "A local companion with text bubbles. Use askarona to chat.",
+			id = "arona", name = "AI Character", aliases = { "aicharacter" }, icon = "box", cat = "Visual", kind = "toggle",
+			usage = "arona", offNames = { "unarona", "unaicharacter" }, excl = { "rabbit" },
+			desc = "Other users of this build can see Arona. Chat privately with askarona.",
 			start = function()
 				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
 				local mod, err = Core.loadModule("arona", true)
@@ -21599,14 +21605,20 @@ end
 	local v = Settings.views[3]
 	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
 	if Cmd.by.arona and Core.canUse("ysm") then
-		local companion = reg(Ctl.toggle(v, -3, "Arona AI companion", nil, function()
+		local companion = reg(Ctl.toggle(v, -3, "AI Character", nil, function()
 			return Cmd.isOn("arona")
 		end, function(x) Cmd.set("arona", x) end))
 		Bus.on("cmd", function(id) if id == "arona" then companion.render(false) end end)
 		reg(Ctl.toggle(v, -2, "Explore nearby terrain", nil, function()
 			return Core.aronaExplore
 		end, function(x) Core.aronaExplore = x end))
-		Ctl.note(v, -1, "Try askarona what do you see? in the command bar. Turn exploration off to have her follow you.")
+		local status = Ctl.note(v, -1, "")
+		local function showSharing(shared)
+			local visibility = shared and "Relay connected. Nearby users of this build can see Arona." or "Local only. Character relay disconnected."
+			status.Text = visibility .. " Chat stays on your screen. Try askarona what do you see?"
+		end
+		Bus.on("characterSync", showSharing)
+		showSharing(Core.characterConnected)
 	end
 	local inputs = {}
 	local function str(field)
@@ -27518,6 +27530,20 @@ if not Core.Boot.safe then
 		local mod = Core.loadModule("relay")
 		if type(mod) == "table" then Core.Relay = mod end
 		Bus.fire("relay")
+		if mod and X.wsConnect and game.JobId and game.JobId ~= "" then
+			task.spawn(function()
+				local raw = Core.aronaData or FS.read(LOCAL_DIR .. "/arona.json")
+				if not raw or #raw > 150000 then return end
+				local sync = Core.loadModule("character_sync", true)
+				local renderer = Core.loadModule("arona", true)
+				local rig = Core.loadModule("rabbit", true)
+				if not HUB.alive or not (sync and renderer and rig) then return end
+				local room = "ai1-" .. Sec.sha256("character|" .. game.JobId):sub(1, 24)
+				sync.start(room, function(player)
+					return tonumber(Sec.sha256(room .. "|" .. player.UserId):sub(1, 12), 16)
+				end, renderer, rig.sample, raw)
+			end)
+		end
 		if Core.canUse("dummy") then Core.API.Dummy() end
 	end)
 end

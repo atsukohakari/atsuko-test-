@@ -64,3 +64,73 @@ A.destroy()
 T.eq(core.Arona,nil)
 env.run_service.Heartbeat:Fire(0.05)
 T.eq(calls,4)
+
+T.section("AI Character relay")
+local sync=loadmodule("Hub/modules/character_sync.lua")
+local http=game:GetService("HttpService")
+local ws={OnMessage=env.newInstance("BindableEvent").Event,OnClose=env.newInstance("BindableEvent").Event}
+local sent,closed,url
+function ws:Send(raw) sent=http:JSONDecode(raw) end
+function ws:Close() closed=true end
+core.Relay={url=function() return "wss://example.test" end}
+sync.init({Core=core,Players=env.Players,LP=env.lp,RunService=env.run_service,
+	X={wsConnect=function(link) url=link return ws end},
+	jsonEncode=function(p) return http:JSONEncode(p) end,
+	jsonDecode=function(raw) return http:JSONDecode(raw) end})
+drop=false
+T.ok(A.start())
+A.say("Do not broadcast this")
+sync.start("ai1-test",function(player) return player.UserId end,A,R.sample,readsource("Testing/arona.json"))
+T.eq(core.characterConnected,true)
+T.eq(url,"wss://example.test/room/ai1-test?u=1")
+local function step(dt) env.run_service.Heartbeat:Fire(dt or 0.2) end
+step()
+T.eq(sent.k,"pose")
+T.eq(sent.skin,"arona1")
+T.eq(sent.text,nil)
+local packet=sent
+A.destroy()
+step()
+T.eq(sent.k,"hide")
+allowed=false
+local before=calls
+local function receive(id)
+	packet.u=id
+	ws.OnMessage:Fire(http:JSONEncode(packet))
+	step()
+end
+receive(1)
+receive(2)
+T.eq(calls,before)
+local other=env.newInstance("Player")
+other._p.UserId=2
+other._p.Character=env.lp.Character
+other.Parent=env.Players
+env.Players.PlayerAdded:Fire(other)
+local x=packet.x
+packet.x=4000
+receive(2)
+T.eq(calls,before)
+packet.x=x
+receive(2)
+T.eq(calls,before+1)
+T.eq(core.Arona,nil)
+step()
+T.eq(calls,before+2)
+ws.OnMessage:Fire('{"k":"hide","u":2}')
+step()
+T.eq(calls,before+2)
+receive(2)
+step(3.5)
+T.eq(calls,before+3)
+receive(2)
+env.Players.PlayerRemoving:Fire(other)
+step()
+T.eq(calls,before+4)
+ws.OnClose:Fire()
+T.eq(core.characterConnected,false)
+step(6)
+T.eq(core.characterConnected,true)
+sync.destroy()
+T.eq(core.characterConnected,false)
+T.ok(closed)
