@@ -291,6 +291,7 @@ function Arona.snapshot(root)
 end
 
 function Arona.replica(data,sample)
+	if not ctx.Core.canUse("ysm") then return nil end
 	local s={remote=true,sample=sample,parts={},bones={},frames={},transforms={},time=0,untilAt=0,clips=data.clips}
 	local ok,err=pcall(build,s,data)
 	if not ok then
@@ -309,12 +310,26 @@ function Arona.replica(data,sample)
 	}
 end
 
+local cachedSkin
+
+function Arona.skin()
+	if not ctx.Core.canUse("ysm") then return nil,"Owner or tester access required" end
+	if cachedSkin then return cachedSkin end
+	local raw,err=ctx.Core.fileSource("Hub/characters/arona.json",false)
+	if not raw then raw=ctx.Core.aronaData or ctx.FS.read(ctx.Core.LOCAL_DIR.."/arona.json") end
+	if not raw then return nil,err or "Arona could not load. Check your connection and retry." end
+	if #raw>150000 then return nil,"Unexpected skin file size" end
+	local ok,data=pcall(ctx.jsonDecode,raw)
+	if not ok or type(data)~="table" or data.skin~="arona1" or type(data.clips)~="table"
+		or type(data.bones)~="table" or #data.bones~=77 then return nil,"Invalid Arona model" end
+	cachedSkin=raw
+	return raw
+end
+
 function Arona.start()
-	if not ctx.Core.canUse("ysm") then return false,"Owner or tester access required" end
+	local raw,why=Arona.skin()
+	if not raw then return false,why end
 	Arona.destroy()
-	local raw=ctx.Core.aronaData or ctx.FS.read(ctx.Core.LOCAL_DIR.."/arona.json")
-	if not raw then return false,"Place arona.json in Atsuko Hub first" end
-	if #raw>150000 then return false,"Unexpected skin file size" end
 	local rig,err=ctx.Core.loadModule("rabbit",true)
 	if not rig then return false,err end
 	local s={sample=rig.sample,parts={},bones={},frames={},transforms={},time=0,elapsed=0,face=Vector3.new(0,0,-1),comment=17,params=RaycastParams.new()}

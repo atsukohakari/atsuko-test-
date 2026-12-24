@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.20"
+local HUB_VERSION = "1.6.21"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -16913,7 +16913,7 @@ do
 		Cmd.add({
 			id = "arona", name = "AI Character", aliases = { "aicharacter" }, icon = "box", cat = "Visual", kind = "toggle",
 			usage = "arona", offNames = { "unarona", "unaicharacter" }, excl = { "rabbit" },
-			desc = "Other users of this build can see Arona. Chat privately with askarona.",
+			desc = "Nearby owners and testers can see Arona. Chat privately with askarona.",
 			start = function()
 				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
 				local mod, err = Core.loadModule("arona", true)
@@ -21632,7 +21632,7 @@ end
 		end, function(x) Core.aronaExplore = x end))
 		local status = Ctl.note(v, -1, "")
 		local function showSharing(shared)
-			local visibility = shared and "Relay connected. Nearby users of this build can see Arona." or "Local only. Character relay disconnected."
+			local visibility = shared and "Relay connected. Nearby owners and testers can see Arona." or "Local only. Character relay disconnected."
 			status.Text = visibility .. " Chat stays on your screen. Try askarona what do you see?"
 		end
 		Bus.on("characterSync", showSharing)
@@ -27548,12 +27548,13 @@ if not Core.Boot.safe then
 		local mod = Core.loadModule("relay")
 		if type(mod) == "table" then Core.Relay = mod end
 		Bus.fire("relay")
-		if mod and X.wsConnect and game.JobId and game.JobId ~= "" then
+		if mod and X.wsConnect and game.JobId and game.JobId ~= "" and Core.canUse("ysm") then
 			task.spawn(function()
-				local raw = Core.aronaData or FS.read(LOCAL_DIR .. "/arona.json")
-				if not raw or #raw > 150000 then return end
-				local sync = Core.loadModule("character_sync", true)
 				local renderer = Core.loadModule("arona", true)
+				if not renderer or not renderer.skin then return end
+				local raw = renderer.skin()
+				if not raw or not HUB.alive then return end
+				local sync = Core.loadModule("character_sync", true)
 				local rig = Core.loadModule("rabbit", true)
 				if not HUB.alive or not (sync and renderer and rig) then return end
 				local room = "ai1-" .. Sec.sha256("character|" .. game.JobId):sub(1, 24)

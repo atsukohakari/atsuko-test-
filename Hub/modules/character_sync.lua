@@ -138,6 +138,7 @@ end
 
 function Sync.start(room,idFor,renderer,sample,raw)
 	Sync.destroy()
+	if not ctx.Core.canUse("ysm") then return false end
 	local s = {room=room,id=idFor(ctx.LP),renderer=renderer,sample=sample,raw=raw,
 		players={},peers={},connections={},time=0,retry=0,nextSend=0}
 	current=s

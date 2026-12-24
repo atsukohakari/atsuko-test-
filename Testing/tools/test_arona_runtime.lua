@@ -24,19 +24,28 @@ env.workspace._p.Raycast = function(self,p,d)
 	if blocked then return {Material={Name="Brick"}} end
 end
 env.workspace._p.Blockcast = function() casts=(casts or 0)+1 return blocked end
+local downloads=0
 local core = {
+	fileSource=function(path,needReturn)
+		T.eq(path,"Hub/characters/arona.json")
+		T.eq(needReturn,false)
+		downloads+=1
+		return readsource(path)
+	end,
 	canUse=function() return allowed end, LOCAL_DIR="Testing", aronaExplore=false,
 	loadModule=function() return R end, Aiko={stopVoice=function() stopped=true end},
 	aiko=function() return {reply=function(text,opts) T.eq(opts.exec,false) return "Hi there!",{} end} end,
 }
-A.init({Core=core, UI={new=new}, LP=env.lp, FS={read=readsource},
+A.init({Core=core, UI={new=new}, LP=env.lp, FS={read=function() error("unexpected manual skin lookup") end},
 	jsonDecode=function(raw) return game:GetService("HttpService"):JSONDecode(raw) end,
 	RunService=env.run_service, Cmd={set=function() end}, notify=function(title,err) T.ok(false,tostring(err)) end})
 T.eq(A.start(),false)
+T.eq(downloads,0)
 allowed=true
 local ok,err=A.start()
 T.ok(ok,tostring(err))
 T.ok(stopped)
+T.eq(downloads,1)
 T.ok(gui.Enabled)
 env.run_service.Heartbeat:Fire(0.05)
 T.eq(calls,1)
@@ -79,7 +88,16 @@ sync.init({Core=core,Players=env.Players,LP=env.lp,RunService=env.run_service,
 drop=false
 T.ok(A.start())
 A.say("Do not broadcast this")
-sync.start("ai1-test",function(player) return player.UserId end,A,R.sample,readsource("Testing/arona.json"))
+local function peerId(player) return player.UserId end
+local skin=A.skin()
+T.eq(downloads,1)
+allowed=false
+T.eq(A.skin(),nil)
+T.eq(A.replica(nil,nil),nil)
+T.eq(sync.start("ai1-test",peerId,A,R.sample,skin),false)
+T.eq(url,nil)
+allowed=true
+sync.start("ai1-test",peerId,A,R.sample,skin)
 T.eq(core.characterConnected,true)
 T.eq(url,"wss://example.test/room/ai1-test?u=1")
 local function step(dt) env.run_service.Heartbeat:Fire(dt or 0.2) end
@@ -91,7 +109,6 @@ local packet=sent
 A.destroy()
 step()
 T.eq(sent.k,"hide")
-allowed=false
 local before=calls
 local function receive(id)
 	packet.u=id
