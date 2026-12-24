@@ -9,7 +9,7 @@ Core.VTAG = "v"
 local HUB_VERSION = "1.6.19"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
-local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
+local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "ysm-rabbit-test" }
 local HOME_REPO = "https://raw.githubusercontent.com/" .. SRC.owner .. "/" .. SRC.repo .. "/" .. SRC.branch .. "/"
 local LOCAL_DIR = "Atsuko Hub"
 Core.SCRIPT_EXT = { lua = true, luau = true, txt = true }
@@ -16879,6 +16879,24 @@ do
 		end,
 		onWinClose = function() Fly.up, Fly.down = 0, 0 end,
 	})
+
+	if Core.canUse("ysm") then
+		Cmd.add({
+			id = "rabbit", name = "Rabbit 01", icon = "box", cat = "Visual", kind = "toggle",
+			usage = "rabbit", offNames = { "unrabbit" },
+			desc = "A local YSM companion that follows you and reacts to Aiko.",
+			start = function()
+				if not Core.canUse("ysm") then return false, "Owner or tester access required" end
+				local mod, err = Core.loadModule("rabbit", true)
+				if not mod then return false, tostring(err) end
+				return mod.start()
+			end,
+			stop = function()
+				local slot = Core.mods.rabbit
+				if slot and slot.mod then slot.mod.destroy() end
+			end,
+		})
+	end
 
 	local Noclip = {}
 	Cmd.add({
