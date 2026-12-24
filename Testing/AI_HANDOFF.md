@@ -26,7 +26,14 @@ if we or \"I\" get a limit, just give me a whole prompt about this (make sure to
 
 **When the work is finished, delete this file from main.**
 
-## Plan
+## Where things stand
+
+Newer owner messages: "remove aiko ai file for now" and "you can just work it for now... i forgot to ask my other ai".
+
+- main (1.6.24): Aiko's files are removed and the AI is off for everyone.
+- Branch `ai-rework`: has all the files. Do the work below there. Do not merge into main until the owner says so.
+
+## Plan (on `ai-rework`)
 
 1. One AI: Aiko is the brain, Arona is the body. Do not build a second brain. Keep all modules.
 2. New module `Hub/modules/ai_providers.lua`: OpenAI, Anthropic (native `/v1/messages`), Gemini, OpenCode Zen (`https://opencode.ai/inference/openai/v1`), OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, custom base link. No made-up model ids: list models with the user's key.

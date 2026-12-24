@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.23"
+local HUB_VERSION = "1.6.24"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -7443,7 +7443,6 @@ UI.onHover(Edge, function(on)
 end)
 
 if not Core.Boot.safe and Core.canUse("ysm") then
-	Core.AI_OFF = false
 	Core.aronaExplore = S.aronaExplore == true
 	Core.aronaChatter = S.aronaChatter ~= false
 	Core.aronaRadius = math.clamp(tonumber(S.aronaRadius) or 45, 12, 120)
