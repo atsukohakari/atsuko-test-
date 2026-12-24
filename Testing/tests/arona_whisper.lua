@@ -75,3 +75,12 @@ Live.answer(s, "go to the fountain then go to the shop", true)
 Live.answer(s, "stop", true)
 T.eq(s.queue, nil)
 T.eq(s.path, nil)
+
+T.section("Selected body and private Deepseek messages")
+T.eq(Core.parseWhisper("/w Deepseek hello"),nil)
+Core.characterSkin="deepseek1"
+T.eq(Core.parseWhisper("/w Deepseek"),"")
+T.eq(Core.parseWhisper("/whisper @DeepSeek, wave"),"wave")
+T.eq(Core.parseWhisper("/w Arona hello"),nil)
+T.ok(Core.strayWhisper("/wDeepseek private"))
+T.ok(Core.strayWhisper("/w Arona private"))

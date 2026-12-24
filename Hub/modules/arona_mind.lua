@@ -106,12 +106,12 @@ function Mind.answer(s,ctx,text)
 	local m=memory(s)
 	m.nextTalk=math.max(m.nextTalk,s.time+15)
 	local q=text:lower():gsub("[%p%s]+"," "):match("^%s*(.-)%s*$")
-	q=q:gsub("^hey ",""):gsub("^arona ",""):gsub("^please ",""):gsub(" please$","")
+	q=q:gsub("^hey ",""):gsub("^arona ",""):gsub("^deepseek ",""):gsub("^please ",""):gsub(" please$","")
 	q=q:gsub("^can you ",""):gsub("^could you ",""):gsub("^would you ",""):gsub("^please ","")
 	if q=="who are you" or q=="what s your name" or q=="what can you do" then
-		return "I'm Arona! I can explore, follow you, stay, and jump. Try 'explore for 20 seconds then follow me'."
+		return "I'm "..(s.profile and s.profile.name or "Arona").."! I can explore, follow you, stay, and jump. Try 'explore for 20 seconds then follow me'."
 	end
-	if q=="hi" or q=="hello" or q=="hey" or q=="hi arona" or q=="hello arona" then
+	if q=="hi" or q=="hello" or q=="hey" or q=="hi arona" or q=="hello arona" or q=="hi deepseek" or q=="hello deepseek" then
 		return "Hi! "..plan(s)
 	end
 	local target=q:match("^find ([%a ]+)$") or q:match("^look for ([%a ]+)$")

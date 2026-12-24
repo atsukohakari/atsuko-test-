@@ -47,7 +47,8 @@ local function receive(s,raw)
 	local player = s.players[p.u]
 	if not player or player==ctx.LP then return end
 	if p.k=="bye" or p.k=="hide" then remove(s,p.u) return end
-	if p.k~="pose" or p.skin~="arona1" or not motions[p.m] then return end
+	if p.k~="pose" or not s.raw[p.skin] then return end
+	if not motions[p.m] and not (p.skin=="deepseek1" and (p.m=="wave" or p.m=="jacks" or p.m=="dance" or p.m=="sit")) then return end
 	if not (bounded(p.x,4096) and bounded(p.y,4096) and bounded(p.z,4096)
 		and bounded(p.fx,1) and bounded(p.fz,1)) then return end
 	if p.h~=nil and (not bounded(p.h,24) or p.h<7.5) then return end
@@ -57,6 +58,8 @@ local function receive(s,raw)
 	local owner = root(player)
 	if not owner or offset.Magnitude>4096 or face.Magnitude<0.5 then return end
 	local peer = s.peers[p.u] or {elapsed=0}
+	if peer.skin~=p.skin and peer.rig then peer.rig.destroy() peer.rig=nil end
+	peer.skin=p.skin
 	peer.pos,peer.face,peer.motion = owner.Position+offset,face.Unit,p.m
 	peer.height,peer.jumpPhase = p.h or 7.5,p.j
 	peer.last = s.time
@@ -127,8 +130,8 @@ local function tickSync(s,dt)
 			elseif peer.elapsed>=(distance<60 and 1/20 or 1/8) then
 				local ok = pcall(function()
 					if not peer.rig then
-						s.data = s.data or ctx.jsonDecode(s.raw)
-						peer.rig = s.renderer.replica(s.data,s.sample,peer.height)
+						s.data[peer.skin] = s.data[peer.skin] or ctx.jsonDecode(s.raw[peer.skin])
+						peer.rig = s.renderer.replica(s.data[peer.skin],s.sample,peer.height)
 					end
 					peer.rig.move(peer.pos,peer.face,peer.motion,peer.elapsed,peer.jumpPhase,peer.height)
 				end)
@@ -142,7 +145,7 @@ end
 function Sync.start(room,idFor,renderer,sample,raw)
 	Sync.destroy()
 	if not ctx.Core.canUse("ysm") then return false end
-	local s = {room=room,id=idFor(ctx.LP),renderer=renderer,sample=sample,raw=raw,
+	local s = {room=room,id=idFor(ctx.LP),renderer=renderer,sample=sample,data={},raw=type(raw)=="table" and raw or {arona1=raw},
 		players={},peers={},connections={},time=0,retry=0,nextSend=0}
 	current=s
 	local function add(player) s.players[idFor(player)]=player end

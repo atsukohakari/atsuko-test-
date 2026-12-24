@@ -1,4 +1,10 @@
 local Arona = {}
+local profiles={
+	arona1={name="Arona",units=38,bones=77,parts=513,closed="Head_Mouth_5",open="Head_Mouth_8"},
+	deepseek1={name="Deepseek",units=48,bones=137,parts=851,closed="Head_Mouth_2",open="Head_Mouth_4"},
+}
+local tails={YuW=0,YuW2=1,YuW3=2,YuW4=3}
+local emotes={wave="wave",dance="dance",sit="sit",jacks="jacks",["jumping jacks"]="jacks"}
 local ctx, active
 local up = Vector3.new(0,1,0)
 
@@ -168,8 +174,14 @@ end
 function Arona.whisper(text)
 	if not ctx.Core.canUse("ysm") then return false,"Owner or tester access required" end
 	local s=active
-	if not s then return false,"Turn on Arona first" end
+	if not s then return false,"Turn on AI Character first" end
 	if type(text)~="string" or #text>600 then return false,"Use a shorter message." end
+	local action=emotes[text:lower():match("^%s*(.-)%s*$")]
+	if action and s.skin=="deepseek1" then
+		if s.motion and s.motion~="idle" then return false,"Tell me to stay first so I can do that." end
+		s.emote,s.emoteAt=action,s.time
+		return Arona.say("Okay!",true)
+	end
 	local reply=s.live.answer(s,text,true)
 	return Arona.say(reply,true)
 end
@@ -183,11 +195,13 @@ local function angle(x,y,z)
 end
 
 local function build(s,data)
-	local scale=s.height/38
+	local profile=profiles[data.skin]
+	assert(profile and #data.bones==profile.bones,"Wrong character data")
+	s.skin,s.profile=data.skin,profile
+	local scale=s.height/profile.units
 	s.scale=scale
-	assert(data.skin=="arona1" and #data.bones==77,"Wrong Arona skin data")
 	s.model = Instance.new("Model")
-	s.model.Name = "Arona"
+	s.model.Name = profile.name
 	local eyes = {Eyelid=true}
 	for _,item in ipairs(data.bones) do
 		local name,parent,pivot,rest,boxes = table.unpack(item)
@@ -196,7 +210,7 @@ local function build(s,data)
 		bone.inverse = bone.at:Inverse()
 		s.bones[#s.bones+1] = bone
 		for _,box in ipairs(boxes) do
-			assert(#s.parts<513,"Unexpected part count")
+			assert(#s.parts<profile.parts,"Unexpected part count")
 			local center,size,q,r,rgb,detail = table.unpack(box)
 			local p = Instance.new("Part")
 			p.Name = name
@@ -213,7 +227,7 @@ local function build(s,data)
 			if not s.remote and name=="Head" and not s.gui then bubble(s,p) end
 		end
 	end
-	assert(#s.parts==513 and (s.remote or s.gui),"Incomplete Arona data")
+	assert(#s.parts==profile.parts and (s.remote or s.gui),"Incomplete character data")
 end
 
 local function resize(s,height)
@@ -229,7 +243,7 @@ local function resize(s,height)
 		end
 	end
 	for _,part in ipairs(s.parts) do part.Size=part.Size*ratio end
-	s.height,s.scale=height,height/38
+	s.height,s.scale=height,height/s.profile.units
 	if s.gui then s.gui.StudsOffsetWorldSpace=up*(height*0.31) end
 end
 
@@ -237,6 +251,7 @@ local function pose(s,motion,dt)
 	local scale=s.scale
 	local clip=s.clips[motion] or s.clips.run
 	local phase=motion=="jump" and (s.jumpPhase or 0)*clip[1] or s.time%clip[1]
+	if s.emoteAt and s.emote==motion then phase=s.time-s.emoteAt end
 	local blend=1-math.exp(-dt*(motion=="jump" and 23 or 16))
 	local tx,ty,tz=s.sample(clip[3],phase)
 	local heading=math.atan2(s.face.X,s.face.Z)
@@ -254,6 +269,10 @@ local function pose(s,motion,dt)
 	for _,b in ipairs(s.bones) do
 		local n,r=b.name,b.rest
 		local x,y,z=s.sample(clip[2][n],phase)
+		if tails[n] then
+			local i=tails[n]
+			y+=(i==0 and 10 or 7.5)*math.cos(s.time*3.77-math.rad(50*i))
+		end
 		if n=="Head" then
 			if motion=="idle" and not chatting then
 				y+=math.sin(s.time*1.8)*12
@@ -266,10 +285,15 @@ local function pose(s,motion,dt)
 			x,y,z=b.x+(x-b.x)*blend,b.y+(y-b.y)*blend,b.z+(z-b.z)*blend
 		end
 		b.x,b.y,b.z=x,y,z
-		local cf=s.transforms[b.parent]*b.at*angle(x+r[1],y+r[2],z+r[3])*b.inverse
-		if n=="Mouth2" then cf*=CFrame.new(0,0,-1.02*scale) end
+		local parent=s.transforms[b.parent]
+		if clip[4] and clip[4][n] then
+			local dx,dy,dz=s.sample(clip[4][n],phase)
+			parent*=CFrame.new(-dx*scale,dy*scale,dz*scale)
+		end
+		local cf=parent*b.at*angle(x+r[1],y+r[2],z+r[3])*b.inverse
+		if n=="Mouth2" or (s.skin=="deepseek1" and n=="Mouth") then cf*=CFrame.new(0,0,-1.02*scale) end
 		s.transforms[n]=cf
-		local hide=(b.eye and s.time%3.7>3.56) or (n=="Head_Mouth_5" and open) or (n=="Head_Mouth_8" and not open)
+		local hide=(b.eye and s.time%3.7>3.56) or (n==s.profile.closed and open) or (n==s.profile.open and not open)
 		local alpha=hide and 1 or 0
 		for j,offset in ipairs(b.offsets) do
 			local i=b.first+j-1
@@ -308,6 +332,13 @@ local function frame(s,dt)
 		s.model.Parent=nil
 		return
 	end
+	if s.emote then
+		if motion=="idle" and s.time-s.emoteAt<s.clips[s.emote][1] then
+			motion=s.emote
+		else
+			s.emote,s.emoteAt=nil,nil
+		end
+	end
 	s.motion=motion
 	if ctx.Bus and s.time>=(s.nextStatus or 0) then
 		s.nextStatus=s.time+1
@@ -324,7 +355,7 @@ function Arona.snapshot(root)
 	if not root or not s or not s.pos or not s.model.Parent then return end
 	local d=s.pos-root.Position
 	if d.Magnitude>4096 then return end
-	return {k="pose",skin="arona1",x=d.X,y=d.Y,z=d.Z,fx=s.face.X,fz=s.face.Z,m=s.motion,h=s.height,j=s.jumpPhase}
+	return {k="pose",skin=s.skin,x=d.X,y=d.Y,z=d.Z,fx=s.face.X,fz=s.face.Z,m=s.motion,h=s.height,j=s.jumpPhase}
 end
 
 function Arona.replica(data,sample,height)
@@ -338,6 +369,10 @@ function Arona.replica(data,sample,height)
 	return {
 		move=function(pos,face,motion,dt,jumpPhase,height)
 			if height and math.abs(height-s.height)>0.35 then resize(s,height) end
+			if s.motion~=motion then
+				s.motion=motion
+				if emotes[motion] then s.emote,s.emoteAt=motion,s.time else s.emote,s.emoteAt=nil,nil end
+			end
 			s.jumpPhase=jumpPhase
 			s.time+=dt
 			local t=math.min(1,dt*12)
@@ -349,19 +384,24 @@ function Arona.replica(data,sample,height)
 	}
 end
 
-local cachedSkin
+local cachedSkin={}
 
-function Arona.skin()
+function Arona.skin(id)
 	if not ctx.Core.canUse("ysm") then return nil,"Owner or tester access required" end
-	if cachedSkin then return cachedSkin end
-	local raw,err=ctx.Core.fileSource("Hub/characters/arona.json",false)
-	if not raw then raw=ctx.Core.aronaData or ctx.FS.read(ctx.Core.LOCAL_DIR.."/arona.json") end
-	if not raw then return nil,err or "Arona could not load. Check your connection and retry." end
+	id=id or ctx.Core.characterSkin or "arona1"
+	local profile=profiles[id]
+	if not profile then return nil,"Unknown character" end
+	if cachedSkin[id] then return cachedSkin[id] end
+	local file=profile.name:lower()..".json"
+	local raw,err=ctx.Core.fileSource("Hub/characters/"..file,false)
+	if not raw and id=="arona1" then raw=ctx.Core.aronaData end
+	if not raw then raw=ctx.FS.read(ctx.Core.LOCAL_DIR.."/"..file) end
+	if not raw then return nil,err or profile.name.." could not load. Check your connection and retry." end
 	if #raw>150000 then return nil,"Unexpected skin file size" end
 	local ok,data=pcall(ctx.jsonDecode,raw)
-	if not ok or type(data)~="table" or data.skin~="arona1" or type(data.clips)~="table"
-		or type(data.bones)~="table" or #data.bones~=77 then return nil,"Invalid Arona model" end
-	cachedSkin=raw
+	if not ok or type(data)~="table" or data.skin~=id or type(data.clips)~="table"
+		or type(data.bones)~="table" or #data.bones~=profile.bones then return nil,"Invalid character model" end
+	cachedSkin[id]=raw
 	return raw
 end
 
@@ -405,13 +445,13 @@ function Arona.start()
 	local ai=ctx.Core.Aiko
 	if ai and ai.disconnectVoice then ai.disconnectVoice() end
 	if ai and ai.stopVoice then ai.stopVoice() end
-	Arona.say("Hi! Type /w Arona in Hub Chat to whisper to me.",true)
+	Arona.say("Hi! Type /w "..s.profile.name.." in Hub Chat to whisper to me.",true)
 	s.conn=ctx.RunService.Heartbeat:Connect(function(dt)
 		local good,msg=pcall(frame,s,dt)
 		if not good and active==s then
 			Arona.destroy()
 			ctx.Cmd.set("arona",false,nil,true)
-			ctx.notify("Arona",tostring(msg),"error")
+			ctx.notify(s.profile.name,tostring(msg),"error")
 		end
 	end)
 	return true
