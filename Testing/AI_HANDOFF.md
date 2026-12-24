@@ -20,13 +20,20 @@ if we or \"I\" get a limit, just give me a whole prompt about this (make sure to
 - main before this work: 13fdf7d (version 1.6.23).
 - Full backup with Aiko: branch `backup/aiko-1.6.23`.
 
+## Owner's clarification (verbatim, newer than the request above)
+
+"also, aiko and arona is the same ai okay? arona is the character, and aiko is the ACTUAL bot.. (make sure to remove the prompt if my other ai is done okay?)"
+
+**When the work is finished, delete this file from main.**
+
 ## Plan
 
-1. Aiko assistant off by default (`Core.AIKO_OFF = GENV.AtsukoAikoOn ~= true`). Keep the files: Arona uses `aiko_brain.lua`. `getgenv().AtsukoAikoOn = true` before running the hub restores Aiko for testing. Delete files only if the owner says so.
+1. One AI: Aiko is the brain, Arona is the body. Do not build a second brain. Keep all modules.
 2. New module `Hub/modules/ai_providers.lua`: OpenAI, Anthropic (native `/v1/messages`), Gemini, OpenCode Zen (`https://opencode.ai/inference/openai/v1`), OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, custom base link. No made-up model ids: list models with the user's key.
-3. Every AI stays locked until a real reply comes back from the chosen provider, key and model. Changing any of the three locks it again. The key settings must stay reachable while locked. Access is still owner/tester only.
-4. New module `Hub/modules/arona_bot.lua`: the AI character's brain. It gets the character senses, talks like a companion/streamer bot, never narrates detections ("I spotted X", "player is in sight"), stays quiet when the API fails.
-5. Tests, then commit and push main.
+3. Every AI (Aiko, Arona, AI page, voice) stays locked until a real reply comes back from the chosen provider, key and model (`verified` stamp in `ai.json`). Changing any of them locks it again. Key settings stay reachable while locked. Access is still owner/tester only.
+4. `aiko_cloud.lua` sends Aiko's thinking through the verified provider. Arona starts Aiko and speaks through her.
+5. Persona: talks like a companion/streamer bot using the senses, never narrates detections ("I spotted X", "player is in sight"). Remove the canned lines of that kind in `arona_live.lua`.
+6. Tests, commit, push main.
 
 ## Rules that must stay true
 
