@@ -80,7 +80,11 @@ function Cloud.new(deps)
 		local c = deps.context(world)
 		local me = world.me or {}
 		local lines = {}
-		section(lines, nil, p.identity)
+		if world.arona then
+			lines[#lines + 1] = "You are Arona, a friendly text-only companion. Keep replies under 80 characters. Terrain sensors report: " .. world.arona
+		else
+			section(lines, nil, p.identity)
+		end
 		local mood = c.mood == "fond" and "You really like this player, they've been sweet to you." or c.mood == "grumpy" and "This player was mean to you earlier. You're a little hurt but you forgive easily." or "You like this player."
 		lines[#lines + 1] = mood
 		section(lines, nil, p.style)

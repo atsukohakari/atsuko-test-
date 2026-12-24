@@ -7418,6 +7418,10 @@ UI.onHover(Edge, function(on)
 	UI.tween(Core.edgeStroke, 0.15, { Transparency = on and 0 or 0.3 })
 end)
 
+if Core.canUse("ysm") and not Core.Boot.safe then
+	Core.AI_OFF = false
+	Core.aronaExplore = true
+end
 local Dock = { items = {}, order = {}, hidden = { emotes = true, ai = Core.AI_OFF or nil }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
 do
 	local f = UI.new("Frame", {
@@ -16023,6 +16027,7 @@ function Core.aiContext()
 		ownerName = Core.OWNER_TAG,
 		aiName = Core.AI_NAME,
 		aiko = function() return Core.aiko() end,
+		aronaSay = function(text) if Core.Arona then Core.Arona.say(text) end end,
 		openVoice = function()
 			Panel.go("settings")
 			if Pages.settings then Panel.setTab(Pages.settings, 3) end
@@ -16882,8 +16887,31 @@ do
 
 	if Core.canUse("ysm") then
 		Cmd.add({
+			id = "arona", name = "Arona", icon = "box", cat = "Visual", kind = "toggle",
+			usage = "arona", offNames = { "unarona" }, excl = { "rabbit" },
+			desc = "A local companion with text bubbles. Use askarona to chat.",
+			start = function()
+				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
+				local mod, err = Core.loadModule("arona", true)
+				if not mod then return false, tostring(err) end
+				return mod.start()
+			end,
+			stop = function()
+				local slot = Core.mods.arona
+				if slot and slot.mod then slot.mod.destroy() end
+			end,
+		})
+		Cmd.add({
+			id = "askarona", name = "Ask Arona", icon = "message-circle", cat = "Utility", kind = "action",
+			usage = "askarona <message>", desc = "Ask Arona a question in her chat bubble.",
+			run = function(arg)
+				if not Core.Arona then return false, "Turn on Arona first" end
+				return Core.Arona.ask(arg)
+			end,
+		})
+		Cmd.add({
 			id = "rabbit", name = "Rabbit 01", icon = "box", cat = "Visual", kind = "toggle",
-			usage = "rabbit", offNames = { "unrabbit" },
+			usage = "rabbit", offNames = { "unrabbit" }, excl = { "arona" },
 			desc = "A local YSM companion that follows you and reacts to Aiko.",
 			start = function()
 				if not Core.canUse("ysm") then return false, "Owner or tester access required" end
@@ -21570,6 +21598,16 @@ end
 (function()
 	local v = Settings.views[3]
 	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
+	if Cmd.by.arona and Core.canUse("ysm") then
+		local companion = reg(Ctl.toggle(v, -3, "Arona AI companion", nil, function()
+			return Cmd.isOn("arona")
+		end, function(x) Cmd.set("arona", x) end))
+		Bus.on("cmd", function(id) if id == "arona" then companion.render(false) end end)
+		reg(Ctl.toggle(v, -2, "Explore nearby terrain", nil, function()
+			return Core.aronaExplore
+		end, function(x) Core.aronaExplore = x end))
+		Ctl.note(v, -1, "Try askarona what do you see? in the command bar. Turn exploration off to have her follow you.")
+	end
 	local inputs = {}
 	local function str(field)
 		local x = Core.aiGet(field)

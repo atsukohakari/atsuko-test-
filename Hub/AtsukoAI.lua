@@ -941,6 +941,7 @@ return function(ctx)
 			local m
 			if reply then
 				m = { role = "assistant", content = reply }
+				if ctx.aronaSay then pcall(ctx.aronaSay, reply) end
 				if table.find(AI.store.chats, cur) then AI.touch(cur) end
 			else
 				m = { role = "error", content = err, retry = true }
