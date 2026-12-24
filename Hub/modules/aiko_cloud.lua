@@ -1,6 +1,5 @@
 local Cloud = {}
 
-Cloud.GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 Cloud.GEMINI_MODEL = "gemini-3.8-flash"
 Cloud.MAX_SYSTEM = 8000
 Cloud.QUOTA_REST = 600
@@ -64,7 +63,15 @@ function Cloud.new(deps)
 	function self.on()
 		if not ctx.S or ctx.S.aikoCloud == false then return false end
 		if not (ctx.Net and ctx.Net.request) then return false end
-		return self.geminiKey() ~= nil or deps.baseUrl() ~= nil
+		return self.provider() ~= nil or deps.baseUrl() ~= nil
+	end
+
+	function self.provider()
+		local P = deps.providers
+		local get = ctx.Core and ctx.Core.aiGet
+		if not P or type(get) ~= "function" or ctx.S.aikoGemini == false then return nil end
+		local ok, c = pcall(function() return P.ready(get) and P.setup(get) or nil end)
+		return ok and c or nil
 	end
 
 	local function section(lines, title, list)
@@ -184,38 +191,24 @@ function Cloud.new(deps)
 		return brain and brain:history() or {}
 	end
 
-	function self.gemini(text, system, auto)
-		local key, model = self.geminiKey()
-		if not key then return nil end
+	function self.direct(text, system, auto)
+		local c = self.provider()
+		if not c or os.clock() < (self.directRest or 0) then return nil end
 		local messages = { { role = "system", content = system } }
 		for _, t in ipairs(history(auto)) do
 			messages[#messages + 1] = { role = t.role, content = t.content }
 		end
 		messages[#messages + 1] = { role = "user", content = text }
-		local payload = { model = model, messages = messages, temperature = 0.85, reasoning_effort = "low" }
-		local headers = { ["Content-Type"] = "application/json", Authorization = "Bearer " .. key }
-		local function send()
-			local body = ctx.jsonEncode(payload)
-			if not body then return false end
-			return pcall(ctx.Net.request, "POST", Cloud.GEMINI_URL, headers, body)
+		local function post(url, headers, body)
+			local ok, code, raw = pcall(ctx.Net.request, "POST", url, headers, body)
+			if not ok then return 0, "" end
+			return code, raw
 		end
-		local ok, code, raw = send()
-		if ok and code == 400 and type(raw) == "string" and string.find(string.lower(raw), "reasoning", 1, true) then
-			payload.reasoning_effort = nil
-			ok, code, raw = send()
-		end
-		if not ok or code ~= 200 then return nil end
-		local d = decode(raw)
-		local choice = d and type(d.choices) == "table" and d.choices[1]
-		local content = type(choice) == "table" and type(choice.message) == "table" and choice.message.content or nil
-		if type(content) == "table" then
-			local parts = {}
-			for _, part in ipairs(content) do
-				if type(part) == "table" and type(part.text) == "string" then parts[#parts + 1] = part.text end
-			end
-			content = table.concat(parts)
-		end
-		return self.parse(content, "gemini", auto)
+		local json = { encode = ctx.jsonEncode, decode = decode }
+		local content, code = deps.providers.chat(post, json, c, messages, { temperature = 0.85, effort = "low", maxTokens = 1500 })
+		if code == 429 then self.directRest = os.clock() + Cloud.QUOTA_REST end
+		if not content then return nil end
+		return self.parse(content, c.id, auto)
 	end
 
 	function self.relay(text, world, system)
@@ -261,7 +254,7 @@ function Cloud.new(deps)
 	function self.think(text, world)
 		if world.privateCharacter or not self.on() then return nil end
 		local system = self.prompt(world, text)
-		local r, a, extra = self.gemini(text, system, world.characterEvent)
+		local r, a, extra = self.direct(text, system, world.characterEvent)
 		if r then return r, a, extra end
 		return self.relay(text, world, system)
 	end

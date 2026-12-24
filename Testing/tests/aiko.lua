@@ -9,6 +9,16 @@ local MODS = {
 	aiko_cloud = loadmodule("Hub/modules/aiko_cloud.lua"),
 	aiko_knowledge = loadmodule("Hub/modules/aiko_knowledge.lua"),
 }
+local Providers = loadmodule("Hub/modules/ai_providers.lua")
+local function verified(cfg)
+	cfg.brain = "gemini"
+	cfg.verified = Providers.stamp(Providers.setup(function(f) return cfg[f] end))
+	return cfg
+end
+local function unlock(e)
+	e.genv.AtsukoAIOn = true
+	e.genv.__AtsukoAIConfig = verified({ geminiKey = "g-key" })
+end
 local PERSONA = loadmodule("AikoAI/persona.lua")
 local PACKS = { hub = loadmodule("AikoAI/knowledge/hub.lua"), luau = loadmodule("AikoAI/knowledge/luau.lua") }
 
@@ -315,6 +325,7 @@ local function fakeCtx(opts)
 	local requests = {}
 	local ctx = {
 		Core = {
+			loadModule = function(name) if name == "ai_providers" then return Providers end end,
 			LOCAL_DIR = "Atsuko Hub",
 			Dispatch = { handle = function(self, line)
 				ran[#ran + 1] = line
@@ -645,10 +656,10 @@ do
 	local ctx, got = fakeCtx({
 		relay = "https://relay.test",
 		aiGet = function(field)
-			return ({ geminiKey = "g-key", geminiModel = "" })[field]
+			return verified({ geminiKey = "g-key" })[field]
 		end,
 		cloud = function(url, body)
-			if url == Aiko.GEMINI_URL then
+			if string.find(url, "generativelanguage", 1, true) then
 				local d = Http:JSONDecode(body)
 				asked[#asked + 1] = d
 				if mode == "reasoning" and d.reasoning_effort then
@@ -666,7 +677,7 @@ do
 	local reply, actions, via = Aiko.reply("what's the meaning of life")
 	T.eq(via, "gemini", "your key is used first")
 	T.eq(reply, "Hi from my big brain.")
-	T.eq(asked[1].model, MODS.aiko_cloud.GEMINI_MODEL, "with the default model")
+	T.eq(asked[1].model, "gemini-3.8-flash", "with the default model")
 	T.eq(asked[1].messages[1].role, "system")
 	T.ok(string.find(asked[1].messages[1].content, "Aiko", 1, true) ~= nil, "she knows who she is")
 	T.ok(string.find(asked[1].messages[1].content, "JSON", 1, true) ~= nil, "and how to answer")
@@ -713,7 +724,7 @@ end
 
 T.section("aiko: Enable Aiko in Settings, AI")
 do
-	local env = Runner.boot({ seconds = 6, before = function(e) e.genv.AtsukoAIOn = true end })
+	local env = Runner.boot({ seconds = 6, before = unlock })
 	local hub, core = env.hub, env.core
 	local S = hub.S
 	T.eq(S.voiceBeta, false, "voiceBeta is off by default")
@@ -752,9 +763,9 @@ do
 	T.eq(S.voiceBeta, false, "tapping again turns her off")
 end
 
-T.section("aiko: the AI page talks with Aiko's own brain, no key needed")
+T.section("aiko: the AI page talks with Aiko's own brain once a key is tested")
 do
-	local env = Runner.boot({ seconds = 6, before = function(e) e.genv.AtsukoAIOn = true end })
+	local env = Runner.boot({ seconds = 6, before = unlock })
 	local hub, core = env.hub, env.core
 	local before = #env.errors
 	hub.Panel.go("ai")
@@ -764,7 +775,7 @@ do
 	if api then
 		T.eq(api.cfg.provider, "aiko", "Aiko is the default")
 		T.eq(api.name(), "Aiko", "and that's her name")
-		T.eq(api.ready(), true, "ready without a key")
+		T.eq(api.ready(), true, "ready once a key has been tested")
 		api.send("make me fly")
 		env.run(1.5)
 		local last = api.msgs[#api.msgs]

@@ -945,6 +945,7 @@ local function build()
 	if Cloud then
 		cloud = Cloud.new({
 			ctx = ctx,
+			providers = ctx.Core.loadModule and ctx.Core.loadModule("ai_providers") or nil,
 			util = U,
 			baseUrl = Aiko.baseUrl,
 			brain = function() return brain end,

@@ -17,13 +17,17 @@ local ctx = {
 	Net={request=function(method,url,headers,body)
 		calls+=1
 		sent=body
-		if url==Cloud.GEMINI_URL then
+		if url:find("generativelanguage",1,true) then
 			return 200,http:JSONEncode({choices={{message={content=http:JSONEncode(eventResponse)}}}})
 		end
 		return 200,http:JSONEncode(eventResponse)
 	end},
 }
+local Providers=loadmodule("Hub/modules/ai_providers.lua")
+local config={brain="gemini",geminiKey="key"}
+config.verified=Providers.stamp(Providers.setup(function(f) return config[f] end))
 local C=Cloud.new({
+	providers=Providers,
 	ctx=ctx, util=Util, baseUrl=function() return "https://example.test" end,
 	persona=function() return Persona end,
 	context=function() return {players={"private"},facts={"private"},prefs=string.rep("private",3000),recent={"private"}} end,
@@ -51,7 +55,7 @@ T.eq(calls,0)
 scene.privateCharacter=false
 scene.characterEvent=true
 for _,provider in ipairs({"relay","gemini"}) do
-	if provider=="gemini" then ctx.Core={aiGet=function() return "key" end} end
+	if provider=="gemini" then ctx.Core={aiGet=function(f) return config[f] end} end
 	r,a,x=C.think("EVENT: idle",scene)
 	T.eq(r,"")
 	T.eq(#a,1)
