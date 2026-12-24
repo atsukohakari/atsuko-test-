@@ -2,6 +2,7 @@ local env = loadmodule("Testing/mocks/rbx_world.lua").install()
 _G.utf8 = _G.utf8 or {}
 utf8.offset = utf8.offset or function(s,n) if #s>=n then return n end end
 local R = loadmodule("Hub/modules/rabbit.lua")
+local modules={rabbit=R,arona_nav=loadmodule("Hub/modules/arona_nav.lua"),arona_mind=loadmodule("Hub/modules/arona_mind.lua")}
 local A = loadmodule("Hub/modules/arona.lua")
 local allowed, blocked, calls, stopped = false, false, 0, false
 local gui, body, drop, casts
@@ -33,10 +34,10 @@ local core = {
 		return readsource(path)
 	end,
 	canUse=function() return allowed end, LOCAL_DIR="Testing", aronaExplore=false,
-	loadModule=function() return R end, Aiko={stopVoice=function() stopped=true end},
+	loadModule=function(n) return modules[n] end, Aiko={stopVoice=function() stopped=true end},
 	aiko=function() return {reply=function(text,opts) T.eq(opts.exec,false) return "Hi there!",{} end} end,
 }
-A.init({Core=core, UI={new=new}, LP=env.lp, FS={read=function() error("unexpected manual skin lookup") end},
+A.init({Core=core,Bus={fire=function() end}, UI={new=new}, LP=env.lp, FS={read=function() error("unexpected manual skin lookup") end},
 	jsonDecode=function(raw) return game:GetService("HttpService"):JSONDecode(raw) end,
 	RunService=env.run_service, Cmd={set=function() end}, notify=function(title,err) T.ok(false,tostring(err)) end})
 T.eq(A.start(),false)
@@ -47,17 +48,27 @@ T.ok(ok,tostring(err))
 T.ok(stopped)
 T.eq(downloads,1)
 T.ok(gui.Enabled)
+T.eq(gui.MaxDistance,65)
+local camera=env.workspace.CurrentCamera
+camera.ViewportSize=Vector2.new(1280,720)
+camera.CFrame=CFrame.new(0,0,1)
 env.run_service.Heartbeat:Fire(0.05)
 T.eq(calls,1)
+local near=gui.Size.X.Offset
+T.eq(near,282)
+camera.CFrame=CFrame.new(0,0,45)
 A.ask("what do you see?")
 T.ok(body.Text:find("grass"))
 blocked=true
 core.aronaExplore=true
 env.run_service.Heartbeat:Fire(0.05)
 T.ok(A.describe():find("brick"))
-A.ask("hello")
+T.ok(gui.Size.X.Offset<near/2)
+A.ask("Tell me a story")
 T.eq(body.Text,"Hi there!")
 blocked=false
+T.ok(A.ask("stay here"))
+core.aronaChatter=false
 A.say(string.rep("hello ",12).."last page")
 env.run_service.Heartbeat:Fire(11)
 T.eq(body.Text,"last page")
@@ -103,6 +114,16 @@ T.eq(url,"wss://example.test/room/ai1-test?u=1")
 local function step(dt) env.run_service.Heartbeat:Fire(dt or 0.2) end
 step()
 T.eq(sent.k,"pose")
+T.ok(sent.h>=7.5)
+T.ok(A.ask("jump"))
+step(0.2)
+T.eq(sent.m,"jump")
+step(0.2)
+T.ok(sent.j>0 and sent.j<1)
+A.recall()
+T.eq(core.aronaExplore,false)
+step(0.2)
+T.eq(sent.m,"idle")
 T.eq(sent.skin,"arona1")
 T.eq(sent.text,nil)
 local packet=sent
@@ -123,11 +144,12 @@ other._p.UserId=2
 other._p.Character=env.lp.Character
 other.Parent=env.Players
 env.Players.PlayerAdded:Fire(other)
-local x=packet.x
-packet.x=4000
+packet.x=5000
 receive(2)
 T.eq(calls,before)
-packet.x=x
+packet.x=90
+packet.j=0.5
+packet.m="jump"
 receive(2)
 T.eq(calls,before+1)
 T.eq(core.Arona,nil)

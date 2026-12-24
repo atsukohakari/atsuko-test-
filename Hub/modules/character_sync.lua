@@ -1,6 +1,6 @@
 local Sync = {}
 local ctx, current
-local motions = {idle=true, walk=true, run=true}
+local motions = {idle=true, walk=true, run=true, jump=true}
 
 function Sync.init(context)
 	ctx = context
@@ -48,14 +48,17 @@ local function receive(s,raw)
 	if not player or player==ctx.LP then return end
 	if p.k=="bye" or p.k=="hide" then remove(s,p.u) return end
 	if p.k~="pose" or p.skin~="arona1" or not motions[p.m] then return end
-	if not (bounded(p.x,40) and bounded(p.y,40) and bounded(p.z,40)
+	if not (bounded(p.x,4096) and bounded(p.y,4096) and bounded(p.z,4096)
 		and bounded(p.fx,1) and bounded(p.fz,1)) then return end
+	if p.h~=nil and (not bounded(p.h,24) or p.h<7.5) then return end
+	if p.j~=nil and (not bounded(p.j,1) or p.j<0) then return end
 	local offset = Vector3.new(p.x,p.y,p.z)
 	local face = Vector3.new(p.fx,0,p.fz)
 	local owner = root(player)
-	if not owner or offset.Magnitude>40 or face.Magnitude<0.5 then return end
+	if not owner or offset.Magnitude>4096 or face.Magnitude<0.5 then return end
 	local peer = s.peers[p.u] or {elapsed=0}
 	peer.pos,peer.face,peer.motion = owner.Position+offset,face.Unit,p.m
+	peer.height,peer.jumpPhase = p.h or 7.5,p.j
 	peer.last = s.time
 	s.peers[p.u] = peer
 end
@@ -100,7 +103,7 @@ local function tickSync(s,dt)
 	end
 	local me = root(ctx.LP)
 	if s.time>=s.nextSend then
-		s.nextSend = s.time+0.15
+		s.nextSend = s.time+0.1
 		local actor = ctx.Core.Arona
 		local packet = actor and actor.snapshot(me)
 		if packet or s.sent then
@@ -114,7 +117,7 @@ local function tickSync(s,dt)
 	end
 	for id,peer in pairs(s.peers) do
 		local owner = root(s.players[id])
-		if not me or not owner or s.time-peer.last>3 or (owner.Position-peer.pos).Magnitude>55 then
+		if not me or not owner or s.time-peer.last>3 or (owner.Position-peer.pos).Magnitude>4200 then
 			remove(s,id)
 		else
 			local distance = (me.Position-peer.pos).Magnitude
@@ -125,9 +128,9 @@ local function tickSync(s,dt)
 				local ok = pcall(function()
 					if not peer.rig then
 						s.data = s.data or ctx.jsonDecode(s.raw)
-						peer.rig = s.renderer.replica(s.data,s.sample)
+						peer.rig = s.renderer.replica(s.data,s.sample,peer.height)
 					end
-					peer.rig.move(peer.pos,peer.face,peer.motion,peer.elapsed)
+					peer.rig.move(peer.pos,peer.face,peer.motion,peer.elapsed,peer.jumpPhase,peer.height)
 				end)
 				peer.elapsed=0
 				if not ok then remove(s,id) end

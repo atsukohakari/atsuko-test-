@@ -1,7 +1,6 @@
 local Arona = {}
 local ctx, active
 local up = Vector3.new(0,1,0)
-local scale = 0.11
 
 function Arona.init(c)
 	ctx = c
@@ -12,42 +11,78 @@ function Arona.destroy()
 	active = nil
 	if ctx and ctx.Core.Arona == Arona then ctx.Core.Arona = nil end
 	if not s then return end
+	if ctx.Bus then ctx.Bus.fire("aronaActivity") end
 	if s.conn then s.conn:Disconnect() end
 	if s.model then s.model:Destroy() end
+end
+
+local function characterHeight(char)
+	local height = 5
+	if char then
+		local _,size = char:GetBoundingBox()
+		height = math.max(height,size.Y)
+		local root = char:FindFirstChild("HumanoidRootPart")
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if root and hum then
+			height = math.max(height,root.Size.Y + 2*math.max(0,hum.HipHeight or 0))
+		end
+	end
+	return math.clamp(height*1.22,7.5,24)
+end
+
+local function updateBubble(s)
+	if not s.gui or not s.gui.Enabled then return end
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local distance = (cam.CFrame.Position-s.gui.Adornee.Position).Magnitude
+	local width = math.floor(math.min(282,cam.ViewportSize.X*0.85,282*18/math.max(1,distance))+0.5)
+	if width==s.chatWidth then return end
+	s.chatWidth = width
+	local ratio = width/282
+	s.chatScale.Scale = ratio
+	s.gui.Size = UDim2.fromOffset(width,math.ceil(232*ratio))
 end
 
 local function bubble(s, head)
 	local ui = ctx.UI
 	local gui = ui.new("BillboardGui", {
-		Name = "AronaChat", Adornee = head, AlwaysOnTop = true, MaxDistance = 70,
-		Size = UDim2.fromOffset(282,116), StudsOffsetWorldSpace = up * 2.35, Enabled = false,
-	}, head)
-	local dark, face, border = Color3.fromRGB(10,16,32), Color3.fromRGB(24,35,56), Color3.fromRGB(130,223,255)
+		Name="AronaChat", Adornee=head, AlwaysOnTop=true, MaxDistance=65,
+		Size=UDim2.fromOffset(282,232), StudsOffsetWorldSpace=up*((s.height or 7.5)*0.31), Enabled=false,
+	},head)
+	local canvas = ui.new("Frame", {
+		Name="PixelBubble", BackgroundTransparency=1, Size=UDim2.fromOffset(282,116),
+	},gui)
+	s.chatScale = ui.new("UIScale",{Scale=1},canvas)
+	local ink,white = Color3.fromRGB(12,17,25),Color3.fromRGB(255,255,255)
+	local blue,cyan = Color3.fromRGB(10,89,151),Color3.fromRGB(88,207,246)
 	local function block(x,y,w,h,color)
-		ui.new("Frame", {Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(w,h),
-			BorderSizePixel=0, BackgroundColor3=color},gui)
+		ui.new("Frame",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),
+			BorderSizePixel=0,BackgroundColor3=color},canvas)
 	end
 	local function panel(i,c)
 		block(i+6,i,270-2*i,98-2*i,c)
 		block(i,i+6,282-2*i,86-2*i,c)
 	end
-	panel(0,dark)
-	panel(3,border)
-	panel(5,face)
-	for i=0,2 do
-		block(126+5*i,98+5*i,30-10*i,5,dark)
-		block(129+5*i,95+5*i,24-10*i,5,border)
+	panel(0,ink)
+	panel(3,cyan)
+	panel(5,white)
+	for i=0,2 do block(126+5*i,98+5*i,30-10*i,5,ink) end
+	for i=0,2 do block(129+5*i,95+5*i,24-10*i,5,cyan) end
+	block(131,92,20,5,white)
+	block(136,97,10,5,white)
+	block(15,14,9,9,blue)
+	block(15,14,6,6,cyan)
+	local function label(x,y,w,h,font,size,color)
+		return ui.new("TextLabel",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),
+			Font=font,TextSize=size,BackgroundTransparency=1,TextColor3=color,
+			TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,Text="",RichText=false,
+			TextStrokeTransparency=1,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=2},canvas)
 	end
-	local function label(y,h,font,size,color)
-		return ui.new("TextLabel",{Position=UDim2.fromOffset(14,y),Size=UDim2.fromOffset(254,h),
-			Font=font, TextSize=size, BackgroundTransparency=1, TextColor3=color,
-			TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true, Text="", RichText=false,
-			TextStrokeTransparency=0.4, TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=2},gui)
-	end
-	label(9,20,Enum.Font.Arcade,14,border).Text = "ARONA"
-	s.text = label(29,61,Enum.Font.Code,15,Color3.new(1,1,1))
-	s.gui = gui
+	label(31,9,236,20,Enum.Font.Arcade,14,blue).Text="ARONA"
+	s.text=label(14,29,254,61,Enum.Font.Code,15,ink)
+	s.gui=gui
 end
+
 
 local function showPage(s)
 	local text = s.remaining
@@ -76,18 +111,33 @@ function Arona.say(text)
 end
 
 function Arona.describe()
-	local s = active
-	if not s or not s.pos then return "I'm looking for solid ground." end
-	local wall = workspace:Raycast(s.pos+up*2.5,s.face*8,s.params)
-	local path = wall and ("There's a " .. string.lower(wall.Material.Name) .. " obstacle ahead.") or "The way ahead looks clear."
-	return "I'm on " .. s.surface .. ". " .. path
+	return active and active.brainModule.describe(active) or "I'm looking for solid ground."
+end
+
+function Arona.context()
+	return active and active.brainModule.context(active) or Arona.describe()
 end
 
 function Arona.observation(text)
-	local q = string.lower(text)
-	if q:find("what do you see",1,true) or q:find("look around",1,true) or q:find("where are you",1,true) then
-		return Arona.describe()
+	if active then return active.brainModule.answer(active,ctx,text) end
+end
+
+function Arona.setExplore(enabled)
+	ctx.Core.aronaExplore=enabled
+	if active then
+		active.nextOrder,active.search,active.result=nil,nil,nil
+		active.hold=false
+		if not active.jumpPhase then active.nav=nil end
 	end
+	ctx.Bus.fire("aronaPrefs")
+end
+
+function Arona.recall()
+	local s=active
+	if not s then return end
+	Arona.setExplore(false)
+	s.nav,s.pos,s.jumpPhase,s.requestJump=nil,nil,nil,nil
+	if not s.busy then Arona.say("I'm back! I'll follow you.") end
 end
 
 function Arona.ask(text)
@@ -95,9 +145,9 @@ function Arona.ask(text)
 	local s = active
 	if not s then return false, "Turn on Arona first" end
 	if not text or text == "" then return false, "Use askarona followed by a question" end
-	if s.busy then return false, "Arona is thinking" end
 	local observation = Arona.observation(text)
 	if observation then return Arona.say(observation) end
+	if s.busy then return false, "Arona is thinking" end
 	s.busy = true
 	Arona.say("Thinking...")
 	task.spawn(function()
@@ -118,7 +168,7 @@ function Arona.ask(text)
 	return true
 end
 
-local function point(p)
+local function point(p,scale)
 	return CFrame.new(p[1]*scale,p[2]*scale,p[3]*scale)
 end
 
@@ -127,6 +177,8 @@ local function angle(x,y,z)
 end
 
 local function build(s,data)
+	local scale=s.height/38
+	s.scale=scale
 	assert(data.skin=="arona1" and #data.bones==77,"Wrong Arona skin data")
 	s.model = Instance.new("Model")
 	s.model.Name = "Arona"
@@ -134,7 +186,7 @@ local function build(s,data)
 	for _,item in ipairs(data.bones) do
 		local name,parent,pivot,rest,boxes = table.unpack(item)
 		if eyes[parent] then eyes[name] = true end
-		local bone = {name=name,parent=parent,at=point(pivot),rest=rest,first=#s.parts+1,offsets={},eye=eyes[name]}
+		local bone = {name=name,parent=parent,at=point(pivot,scale),rest=rest,first=#s.parts+1,offsets={},eye=eyes[name]}
 		bone.inverse = bone.at:Inverse()
 		s.bones[#s.bones+1] = bone
 		for _,box in ipairs(boxes) do
@@ -148,9 +200,9 @@ local function build(s,data)
 			p.Size = Vector3.new(table.unpack(size))*scale
 			p.Parent = s.model
 			s.parts[#s.parts+1] = p
-			local at = point(q)
-			local offset = at*angle(table.unpack(r))*at:Inverse()*point(center)
-			if detail then offset *= point(detail) end
+			local at = point(q,scale)
+			local offset = at*angle(table.unpack(r))*at:Inverse()*point(center,scale)
+			if detail then offset *= point(detail,scale) end
 			bone.offsets[#bone.offsets+1] = offset
 			if not s.remote and name=="Head" and not s.gui then bubble(s,p) end
 		end
@@ -158,85 +210,37 @@ local function build(s,data)
 	assert(#s.parts==513 and (s.remote or s.gui),"Incomplete Arona data")
 end
 
-local function ground(s,point)
-	local hit = workspace:Raycast(point+up*2, -up*6, s.params)
-	if hit and hit.Normal.Y >= 0.68 and hit.Material ~= Enum.Material.Water then return hit end
-end
-
-local function clear(s,from,direction)
-	return not workspace:Blockcast(CFrame.new(from+up*2.55),Vector3.new(1.25,3.35,1.25),direction,s.params)
-end
-
-local function material(hit)
-	return string.lower(hit.Material.Name)
-end
-
-local function navigate(s,root,dt)
-	local center = root.Position
-	if not s.pos or (center-s.pos).Magnitude>36 then
-		local hit = ground(s,(root.CFrame*CFrame.new(3,-2,2)).Position) or ground(s,center-up*2)
-		if not hit then s.pos=nil return end
-		s.pos,s.surface,s.goal,s.plan = hit.Position,material(hit),nil,0
+local function resize(s,height)
+	local ratio=height/s.height
+	local function scaled(cf)
+		return cf + cf.Position*(ratio-1)
 	end
-	local follow = (center-s.pos).Magnitude>12 or not ctx.Core.aronaExplore
-	if follow ~= s.follow then s.goal,s.plan,s.follow = nil,0,follow end
-	if s.time>=s.plan then
-		s.plan = s.time + (follow and 0.5 or 3+math.random()*2)
-		local aim = (root.CFrame*CFrame.new(2.7,0,2)).Position
-		s.goal = nil
-		for i=1,6 do
-			local a = math.random()*math.pi*2
-			local goal = follow and aim or center+Vector3.new(math.cos(a),0,math.sin(a))*math.random(4,9)
-			local path = Vector3.new(goal.X-s.pos.X,0,goal.Z-s.pos.Z)
-			if path.Magnitude < 0.7 then break end
-			local step = path.Unit * math.min(path.Magnitude,5)
-			local hit = ground(s,s.pos+step)
-			if hit and math.abs(hit.Position.Y-s.pos.Y)<1.5 and clear(s,s.pos,step) then
-				s.goal=goal
-				break
-			end
-			if follow then break end
+	for _,b in ipairs(s.bones) do
+		b.at=scaled(b.at)
+		b.inverse=b.at:Inverse()
+		for i,offset in ipairs(b.offsets) do
+			b.offsets[i]=scaled(offset)
 		end
 	end
-	local moving = false
-	if s.goal then
-		local path=Vector3.new(s.goal.X-s.pos.X,0,s.goal.Z-s.pos.Z)
-		if path.Magnitude>0.35 then
-			local step=path.Unit*math.min(path.Magnitude,(follow and 9 or 4)*dt)
-			local hit=ground(s,s.pos+step)
-			if hit and math.abs(hit.Position.Y-s.pos.Y)<0.85 and clear(s,s.pos,step) then
-				s.pos,s.surface,s.face=hit.Position,material(hit),path.Unit
-				moving=true
-			else
-				s.goal=nil
-			end
-		else
-			s.goal=nil
-		end
-	end
-	if not moving then
-		local hit=ground(s,s.pos)
-		if not hit then s.pos=nil return end
-		s.pos,s.surface=hit.Position,material(hit)
-		local toward=Vector3.new(center.X-s.pos.X,0,center.Z-s.pos.Z)
-		if toward.Magnitude>0.1 then s.face=toward.Unit end
-	end
-	if s.time>s.comment and not s.busy and s.time>s.untilAt then
-		s.comment=s.time+35
-		local observation=Arona.describe()
-		if observation~=s.lastComment then
-			s.lastComment=observation
-			Arona.say(observation)
-		end
-	end
-	return moving and (follow and "run" or "walk") or "idle"
+	for _,part in ipairs(s.parts) do part.Size=part.Size*ratio end
+	s.height,s.scale=height,height/38
+	if s.gui then s.gui.StudsOffsetWorldSpace=up*(height*0.31) end
 end
 
-local function pose(s,motion)
-	local clip=s.clips[motion]
-	local phase=s.time%clip[1]
+local function pose(s,motion,dt)
+	local scale=s.scale
+	local clip=s.clips[motion] or s.clips.run
+	local phase=motion=="jump" and (s.jumpPhase or 0)*clip[1] or s.time%clip[1]
+	local blend=1-math.exp(-dt*(motion=="jump" and 23 or 16))
 	local tx,ty,tz=s.sample(clip[3],phase)
-	local at=CFrame.lookAt(s.pos,s.pos+s.face)*CFrame.new(-tx*scale,ty*scale,tz*scale)
+	local heading=math.atan2(s.face.X,s.face.Z)
+	if s.heading then
+		local delta=(heading-s.heading+math.pi)%(2*math.pi)-math.pi
+		heading=s.heading+math.clamp(delta,-dt*7,dt*7)
+	end
+	s.heading=heading
+	local facing=Vector3.new(math.sin(heading),0,math.cos(heading))
+	local at=CFrame.lookAt(s.pos,s.pos+facing)*CFrame.new(-tx*scale,ty*scale,tz*scale)
 	s.transforms[""]=at
 	local chatting=s.time<s.untilAt
 	if s.gui then s.gui.Enabled=chatting end
@@ -245,9 +249,17 @@ local function pose(s,motion)
 		local n,r=b.name,b.rest
 		local x,y,z=s.sample(clip[2][n],phase)
 		if n=="Head" then
+			if motion=="idle" and not chatting then
+				y+=math.sin(s.time*1.8)*12
+				x+=math.sin(s.time*1.3)*3
+			end
 			x+=chatting and math.sin(7*s.time)*3 or 0
 			z+=s.busy and 9 or 0
 		end
+		if b.x then
+			x,y,z=b.x+(x-b.x)*blend,b.y+(y-b.y)*blend,b.z+(z-b.z)*blend
+		end
+		b.x,b.y,b.z=x,y,z
 		local cf=s.transforms[b.parent]*b.at*angle(x+r[1],y+r[2],z+r[3])*b.inverse
 		if n=="Mouth2" then cf*=CFrame.new(0,0,-1.02*scale) end
 		s.transforms[n]=cf
@@ -274,37 +286,55 @@ local function frame(s,dt)
 	local root=char and char:FindFirstChild("HumanoidRootPart")
 	if s.char~=char then
 		s.params.FilterDescendantsInstances={s.model,char}
-		s.char,s.pos=char,nil
+		s.char,s.pos,s.nav,s.jumpPhase,s.measureAt=char,nil,nil,nil,0
 	end
-	local motion=root and navigate(s,root,dt)
-	if not motion then s.model.Parent=nil return end
+	if root and s.time>=(s.measureAt or 0) then
+		s.measureAt=s.time+2
+		local height=characterHeight(char)
+		if math.abs(height-s.height)>0.35 then resize(s,height) end
+	end
+	s.brainModule.advance(s,ctx)
+	local motion=root and s.navigation.step(s,root,dt,ctx.Core.aronaExplore)
+	if not motion then
+		if ctx.Bus and s.model.Parent then ctx.Bus.fire("aronaActivity",nil,"waiting for ground to load") end
+		s.model.Parent=nil
+		return
+	end
 	s.motion=motion
-	pose(s,motion)
+	if ctx.Bus and s.time>=(s.nextStatus or 0) then
+		s.nextStatus=s.time+1
+		ctx.Bus.fire("aronaActivity",math.floor((s.pos-root.Position).Magnitude+0.5),s.search and ("looking for "..s.search.kind) or s.intent)
+	end
+	s.brainModule.tick(s,ctx,Arona.say)
+	pose(s,motion,dt)
+	if s.gui.Enabled then updateBubble(s) end
 end
 
 function Arona.snapshot(root)
 	local s=active
 	if not root or not s or not s.pos or not s.model.Parent then return end
 	local d=s.pos-root.Position
-	if d.Magnitude>40 then return end
-	return {k="pose",skin="arona1",x=d.X,y=d.Y,z=d.Z,fx=s.face.X,fz=s.face.Z,m=s.motion}
+	if d.Magnitude>4096 then return end
+	return {k="pose",skin="arona1",x=d.X,y=d.Y,z=d.Z,fx=s.face.X,fz=s.face.Z,m=s.motion,h=s.height,j=s.jumpPhase}
 end
 
-function Arona.replica(data,sample)
+function Arona.replica(data,sample,height)
 	if not ctx.Core.canUse("ysm") then return nil end
-	local s={remote=true,sample=sample,parts={},bones={},frames={},transforms={},time=0,untilAt=0,clips=data.clips}
+	local s={remote=true,height=height or 7.5,sample=sample,parts={},bones={},frames={},transforms={},time=0,untilAt=0,clips=data.clips}
 	local ok,err=pcall(build,s,data)
 	if not ok then
 		if s.model then s.model:Destroy() end
 		error(err)
 	end
 	return {
-		move=function(pos,face,motion,dt)
+		move=function(pos,face,motion,dt,jumpPhase,height)
+			if height and math.abs(height-s.height)>0.35 then resize(s,height) end
+			s.jumpPhase=jumpPhase
 			s.time+=dt
 			local t=math.min(1,dt*12)
 			s.pos=s.pos and (s.pos-pos).Magnitude<10 and s.pos:Lerp(pos,t) or pos
 			s.face=face
-			pose(s,motion)
+			pose(s,motion,dt)
 		end,
 		destroy=function() s.model:Destroy() end,
 	}
@@ -332,7 +362,17 @@ function Arona.start()
 	Arona.destroy()
 	local rig,err=ctx.Core.loadModule("rabbit",true)
 	if not rig then return false,err end
-	local s={sample=rig.sample,parts={},bones={},frames={},transforms={},time=0,elapsed=0,face=Vector3.new(0,0,-1),comment=17,params=RaycastParams.new()}
+	local navigation,navErr=ctx.Core.loadModule("arona_nav",true)
+	if not navigation then return false,navErr end
+	local mind,mindErr=ctx.Core.loadModule("arona_mind",true)
+	if not mind then return false,mindErr end
+	if ctx.HUB and not ctx.HUB.alive then return false,"Hub closed" end
+	if active then return true end
+	local s={
+		height=characterHeight(ctx.LP.Character),navigation=navigation,brainModule=mind,
+		sample=rig.sample,parts={},bones={},frames={},transforms={},time=0,elapsed=0,
+		face=Vector3.new(0,0,-1),params=RaycastParams.new(),
+	}
 	s.params.FilterType=Enum.RaycastFilterType.Exclude
 	s.params.RespectCanCollide=true
 	active=s
@@ -346,7 +386,7 @@ function Arona.start()
 	local ai=ctx.Core.Aiko
 	if ai and ai.disconnectVoice then ai.disconnectVoice() end
 	if ai and ai.stopVoice then ai.stopVoice() end
-	Arona.say("Hi! I'm Arona. Ask me what I see!")
+	Arona.say("Hi! I'm Arona. Try asking me to jump or follow you!")
 	s.conn=ctx.RunService.Heartbeat:Connect(function(dt)
 		local good,msg=pcall(frame,s,dt)
 		if not good and active==s then

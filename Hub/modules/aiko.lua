@@ -245,7 +245,7 @@ function Aiko.world()
 		prefs = readPrefs(),
 		recent = watch and watch.recent(8) or {},
 	}
-	if ctx.Core and ctx.Core.Arona then w.arona = ctx.Core.Arona.describe() end
+	if ctx.Core and ctx.Core.Arona then w.arona = ctx.Core.Arona.context() end
 	local R = ctx.Core and ctx.Core.Reanim
 	if w.reanimated and R and R.provider then
 		local ok, p = pcall(R.provider)
@@ -449,7 +449,7 @@ function Aiko.reply(text, opts)
 	text = U.trim(tostring(text or ""))
 	if not ctx or not state.alive then return nil, {}, "off", 0 end
 	state.lastTalk = os.clock()
-	if ctx.Core and ctx.Core.Arona then
+	if opts.source ~= "arona" and ctx.Core and ctx.Core.Arona then
 		local observation = ctx.Core.Arona.observation(text)
 		if observation then return observation, {}, "local", 0 end
 	end

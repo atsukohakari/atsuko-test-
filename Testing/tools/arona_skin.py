@@ -69,10 +69,10 @@ def convert(path):
             parts.extend(boxes(cube, atlas, cube.get("mirror", b.get("mirror", False))))
         bones.append([name, parent, b["pivot"], b.get("rotation",[0,0,0]), parts])
     clips = {}
-    for key in ("idle","walk","run"):
+    for key in ("idle","walk","run","jump"):
         clip = animations[key]
         tracks = {n:track(b["rotation"]) for n,b in clip["bones"].items() if "rotation" in b}
-        clips[key] = [clip["animation_length"],tracks,track(clip["bones"]["Root"].get("position",[0,0,0]))]
+        clips[key] = [clip["animation_length"],tracks,track(clip["bones"].get("Root",{}).get("position",[0,0,0]))]
     return {"skin":"arona1", "bones":bones, "clips":clips}
 
 

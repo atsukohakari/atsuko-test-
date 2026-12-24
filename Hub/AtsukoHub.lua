@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.21"
+local HUB_VERSION = "1.6.22"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -7440,6 +7440,7 @@ end)
 if not Core.Boot.safe and Core.canUse("ysm") then
 	Core.AI_OFF = false
 	Core.aronaExplore = true
+	Core.aronaChatter = true
 end
 local Dock = { items = {}, order = {}, hidden = { emotes = true, ai = Core.AI_OFF or nil }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
 do
@@ -21623,18 +21624,33 @@ end
 	local v = Settings.views[3]
 	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
 	if Cmd.by.arona and Core.canUse("ysm") then
-		local companion = reg(Ctl.toggle(v, -3, "AI Character", nil, function()
+		local companion = reg(Ctl.toggle(v, -6, "AI Character", nil, function()
 			return Cmd.isOn("arona")
 		end, function(x) Cmd.set("arona", x) end))
 		Bus.on("cmd", function(id) if id == "arona" then companion.render(false) end end)
-		reg(Ctl.toggle(v, -2, "Explore nearby terrain", nil, function()
+		local explore = reg(Ctl.toggle(v, -5, "Free roam", nil, function()
 			return Core.aronaExplore
-		end, function(x) Core.aronaExplore = x end))
+		end, function(x)
+			if Core.Arona then Core.Arona.setExplore(x) else Core.aronaExplore = x end
+		end))
+		local chatter = reg(Ctl.toggle(v, -4, "Spontaneous chat", nil, function()
+			return Core.aronaChatter
+		end, function(x) Core.aronaChatter = x end))
+		Bus.on("aronaPrefs", function() explore.render(false) chatter.render(false) end)
+		Ctl.action(v, -3, "Call Arona back and follow me", "user", false, function()
+			if Core.Arona then Core.Arona.recall() else notify("AI Character", "Turn on Arona first", "info", 2) end
+		end)
+		Ctl.action(v, -2, "Jump", "arrow-up", false, function() Cmd.run("askarona", "jump") end)
 		local status = Ctl.note(v, -1, "")
+		local activity = ""
 		local function showSharing(shared)
 			local visibility = shared and "Relay connected. Nearby owners and testers can see Arona." or "Local only. Character relay disconnected."
-			status.Text = visibility .. " Chat stays on your screen. Try askarona what do you see?"
+			status.Text = activity .. visibility .. " Try askarona find grass or askarona stay."
 		end
+		Bus.on("aronaActivity", function(distance, intent)
+			activity = intent and ("Arona is " .. intent .. (distance and (" (" .. distance .. " studs away)") or "") .. ". ") or ""
+			showSharing(Core.characterConnected)
+		end)
 		Bus.on("characterSync", showSharing)
 		showSharing(Core.characterConnected)
 	end
