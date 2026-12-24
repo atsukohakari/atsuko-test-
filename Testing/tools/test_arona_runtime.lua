@@ -3,6 +3,9 @@ _G.utf8 = _G.utf8 or {}
 utf8.offset = utf8.offset or function(s,n) if #s>=n then return n end end
 local R = loadmodule("Hub/modules/rabbit.lua")
 local modules={rabbit=R,arona_nav=loadmodule("Hub/modules/arona_nav.lua"),arona_mind=loadmodule("Hub/modules/arona_mind.lua")}
+for _,name in ipairs({"arona_live","arona_path","arona_state","arona_senses","aiko_brain"}) do
+	modules[name]=loadmodule("Hub/modules/"..name..".lua")
+end
 local A = loadmodule("Hub/modules/arona.lua")
 local allowed, blocked, calls, stopped = false, false, 0, false
 local gui, body, drop, casts
@@ -37,7 +40,7 @@ local core = {
 	loadModule=function(n) return modules[n] end, Aiko={stopVoice=function() stopped=true end},
 	aiko=function() return {reply=function(text,opts) T.eq(opts.exec,false) return "Hi there!",{} end} end,
 }
-A.init({Core=core,Bus={fire=function() end}, UI={new=new}, LP=env.lp, FS={read=function() error("unexpected manual skin lookup") end},
+A.init({Core=core,Bus={fire=function() end}, UI={new=new}, LP=env.lp, FS={read=function(path) if path=="Testing/arona.json" then error("unexpected manual skin lookup") end end},
 	jsonDecode=function(raw) return game:GetService("HttpService"):JSONDecode(raw) end,
 	RunService=env.run_service, Cmd={set=function() end}, notify=function(title,err) T.ok(false,tostring(err)) end})
 T.eq(A.start(),false)
@@ -57,17 +60,17 @@ T.eq(calls,1)
 local near=gui.Size.X.Offset
 T.eq(near,282)
 camera.CFrame=CFrame.new(0,0,45)
-A.ask("what do you see?")
+A.whisper("what do you see?")
 T.ok(body.Text:find("grass"))
 blocked=true
 core.aronaExplore=true
 env.run_service.Heartbeat:Fire(0.05)
 T.ok(A.describe():find("brick"))
 T.ok(gui.Size.X.Offset<near/2)
-A.ask("Tell me a story")
-T.eq(body.Text,"Hi there!")
+A.whisper("Tell me a story")
+T.ok(#body.Text>0 and body.Text~="Hi there!")
 blocked=false
-T.ok(A.ask("stay here"))
+T.ok(A.whisper("stay here"))
 core.aronaChatter=false
 A.say(string.rep("hello ",12).."last page")
 env.run_service.Heartbeat:Fire(11)
@@ -115,7 +118,7 @@ local function step(dt) env.run_service.Heartbeat:Fire(dt or 0.2) end
 step()
 T.eq(sent.k,"pose")
 T.ok(sent.h>=7.5)
-T.ok(A.ask("jump"))
+T.ok(A.whisper("jump"))
 step(0.2)
 T.eq(sent.m,"jump")
 step(0.2)

@@ -444,16 +444,29 @@ local function knowledgeAnswer(text)
 	return knowledge.answer(text)
 end
 
+function Aiko.characterEvent(key,context,recent)
+	if not state.alive or not cloud or state.busy or not (ctx.Core and ctx.Core.Arona and ctx.Core.aronaEvents) then return nil end
+	local world={characterEvent=true,people={},cmds={},me={},arona=context.." Recent topics to avoid: "..table.concat(recent," / ")}
+	return cloud.think("EVENT: "..key,world)
+end
+
 function Aiko.reply(text, opts)
 	opts = opts or {}
 	text = U.trim(tostring(text or ""))
 	if not ctx or not state.alive then return nil, {}, "off", 0 end
 	state.lastTalk = os.clock()
-	if opts.source ~= "arona" and ctx.Core and ctx.Core.Arona then
-		local observation = ctx.Core.Arona.observation(text)
+	local actor=ctx.Core and ctx.Core.Arona
+	local hubRequest=actor and opts.source=="ai" and text:lower():match("^hub%s+")
+	if hubRequest then text=text:sub(#hubRequest+1) end
+	if actor and not hubRequest then
+		local observation=actor.observation(text)
 		if observation then return observation, {}, "local", 0 end
 	end
+	local session=actor and actor.session()
 	local world = Aiko.world()
+	if actor and not hubRequest then world.arona=actor.context(text) end
+	if hubRequest then world.arona=nil end
+	local goal
 	if knowledge then knowledge.setRuntime(world) end
 	local reply, acts, via
 	if brain then
@@ -467,11 +480,12 @@ function Aiko.reply(text, opts)
 		local extra
 		reply, acts, extra = cloud.think(text, world)
 		if reply then
+			goal = extra and extra.goal
 			via = extra and extra.via or "cloud"
 			state.lastThought = extra and extra.thought or nil
 			if brain then
 				brain:note(text, reply)
-				if extra and extra.remember then brain:addFact(extra.remember) end
+				if extra and extra.remember and not actor then brain:addFact(extra.remember) end
 			end
 		end
 	end
@@ -491,9 +505,15 @@ function Aiko.reply(text, opts)
 	if not state.alive then return nil, {}, "off", 0 end
 	acts = acts or {}
 	local ran = 0
+	if actor and (ctx.Core.Arona~=actor or actor.session()~=session) then return nil,{},"cancelled",0 end
 	if #acts > 0 and opts.exec ~= false then
 		local why
-		ran, why = actions.run(acts)
+		if actor and not hubRequest then
+			ran,why=actor.actions(acts,goal)
+			if ran>0 and why then reply=why end
+		else
+			ran,why=actions.run(acts)
+		end
 		if ran == 0 then
 			if why then
 				local sentence = (string.gsub(U.trim(why), "^%l", string.upper))
@@ -538,7 +558,7 @@ function Aiko.voiceCheck()
 end
 
 function Aiko.speak(text, opts)
-	if ctx and ctx.Core and ctx.Core.Arona then return false end
+	if ctx and ctx.Core and ctx.Core.Arona and not (opts and opts.character) then return false end
 	if not voice then return false end
 	return voice.speak(U.cut(text, Aiko.MAX_VOICE_TEXT), opts)
 end
@@ -624,6 +644,7 @@ function Aiko.quietBody()
 end
 
 function Aiko.react(event)
+	if ctx and ctx.Core and ctx.Core.Arona then return nil end
 	if not brain or not Aiko.reactOn() then return nil end
 	if (event == "died" or event == "low_hp") and Aiko.quietBody() then return nil end
 	local line = brain:react(event, Aiko.world())
@@ -678,6 +699,7 @@ function Aiko.watchOn()
 end
 
 function Aiko.observe(ev)
+	if ctx and ctx.Core and ctx.Core.Arona then return nil end
 	if type(ev) ~= "table" then return nil end
 	if ev.kind == "joined" then state.lastJoined = ev.who end
 	if not (brain and Aiko.watchOn()) then return nil end
@@ -855,7 +877,7 @@ function Aiko.idleLoop()
 			task.wait(30)
 			if not state.alive then return end
 			local S = ctx.S
-			if S and S.voiceBeta and S.aikoChatty and brain and not state.busy and os.clock() - state.lastTalk > state.idleAfter then
+			if not (ctx.Core and ctx.Core.Arona) and S and S.voiceBeta and S.aikoChatty and brain and not state.busy and os.clock() - state.lastTalk > state.idleAfter then
 				state.idleAfter = 240 + math.random(0, 240)
 				Aiko.say(brain:idle(), "info", 4)
 			end

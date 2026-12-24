@@ -7,7 +7,20 @@ end
 local function ground(s,p,rise)
 	rise = rise or 1.1
 	local hit = workspace:Raycast(p + up*rise,-up*(rise+3),s.params)
-	if hit and hit.Normal.Y>=0.7 and hit.Material~=Enum.Material.Water then return hit end
+	if not hit or hit.Normal.Y<0.7 or hit.Material==Enum.Material.Water or hit.Material==Enum.Material.CrackedLava then return end
+	if hit.Instance then
+		local name=string.lower(hit.Instance.Name)
+		if name:find("lava",1,true) or name:find("kill",1,true) or name:find("acid",1,true)
+			or name:find("spike",1,true) or name:find("damage",1,true) or name:find("hazard",1,true) then return end
+	end
+	return hit
+end
+
+local function within(s,point)
+	local n=s.nav
+	if not n.center then return true end
+	local d=flat(point-n.center).Magnitude
+	return d<=n.radius or d<flat(s.pos-n.center).Magnitude
 end
 
 local function stand(s,hit)
@@ -29,6 +42,7 @@ end
 local function launch(s,dir,distance)
 	local n = s.nav
 	local target = s.pos + dir*distance
+	if not within(s,target) then return false end
 	local hit = ground(s,target,3.4)
 	if not hit or math.abs(hit.Position.Y-s.pos.Y)>2.8 then return false end
 	if distance>0 then
@@ -88,8 +102,9 @@ local function choose(s,heading,detour)
 		local probe = s.pos + dir*3
 		local hit = ground(s,probe,2.5)
 		local midway = ground(s,s.pos+dir*1.3)
-		if hit and midway and math.abs(midway.Position.Y-s.pos.Y)<1 and math.abs(hit.Position.Y-s.pos.Y)<=2 and clear(s,s.pos,hit.Position,0.85) then
+		if hit and midway and within(s,probe) and math.abs(midway.Position.Y-s.pos.Y)<1 and math.abs(hit.Position.Y-s.pos.Y)<=2 and clear(s,s.pos,hit.Position,0.85) then
 			local value = dir:Dot(heading)*2 + math.random()*1.2
+			if not within(s,s.pos+dir*10) then value-=4 end
 			if not detour then
 				if string.lower(hit.Material.Name)~=s.surface then value+=1 end
 				for _,prev in ipairs(n.trail) do
@@ -110,8 +125,11 @@ local function choose(s,heading,detour)
 		table.insert(n.trail,s.pos)
 		if #n.trail>8 then table.remove(n.trail,1) end
 	end
-	n.goal = s.pos + best*(detour and 6 or math.random(22,52))
-	n.running = not detour and math.random()<0.32
+	local stride = detour and 6 or math.random(22,52)
+	if s.pathRoam=="wander" then stride=math.min(stride,10) end
+	while stride>3 and not within(s,s.pos+best*stride) do stride=math.max(3,stride-3) end
+	n.goal = s.pos + best*stride
+	n.running = s.pathRoam~="wander" and not detour and math.random()<0.32
 	n.detour = detour
 end
 
@@ -123,7 +141,7 @@ local function scan(s,n)
 		for i=0,7 do
 			local dir=turn(s.face,i*math.pi/4)
 			local floor=ground(s,s.pos+dir*range,3)
-			if floor and string.lower(floor.Material.Name)==goal.kind
+			if floor and within(s,floor.Position) and string.lower(floor.Material.Name)==goal.kind
 				and clear(s,s.pos,floor.Position,0.85) then
 				n.goal,n.running,n.pause=floor.Position,false,0
 				return
@@ -141,7 +159,10 @@ local function move(s,root,dt,explore)
 	local requested = s.requestJump
 	s.requestJump = false
 	if n.jump then return airborne(s,dt) end
-	local mode = s.hold and "hold" or (explore and "explore" or "follow")
+	local mode = s.hold and "hold" or (s.pathGoal and "path" or ((explore or s.pathRoam or s.search) and "explore" or "follow"))
+	n.center = mode=="explore" and root.Position or nil
+	n.radius = math.max(5,s.roamRadius or 45)
+	if s.pathRoam=="wander" then n.radius=math.min(n.radius,16) end
 	if n.mode~=mode then
 		n.mode,n.goal,n.detour,n.pause = mode,nil,false,0
 	end
@@ -163,6 +184,16 @@ local function move(s,root,dt,explore)
 	stand(s,floor)
 	n.lost = nil
 	if requested then
+		if s.pathHop and s.pathGoal then
+			s.pathHop=nil
+			local delta=flat(s.pathGoal-s.pos)
+			if delta.Magnitude>0.1 then
+				s.face=delta.Unit
+				if launch(s,s.face,math.min(7,delta.Magnitude)) then return "jump" end
+				s.event,s.intent="blocked","checking for a safe landing"
+				return "idle"
+			end
+		end
 		if launch(s,s.face,0) then return "jump" end
 		s.event,s.intent = "blocked","checking the space overhead"
 		return "idle"
@@ -171,9 +202,20 @@ local function move(s,root,dt,explore)
 		s.intent = "waiting here"
 		return "idle"
 	end
-	if not follow then scan(s,n) end
+	if mode=="path" then
+		n.goal,n.pause,n.running=s.pathGoal,0,true
+	elseif mode=="explore" then
+		local home=flat(root.Position-s.pos)
+		if home.Magnitude>n.radius then
+			if not n.detour then n.goal,n.running,n.pause=root.Position,true,0 end
+		elseif n.goal and not within(s,n.goal) then
+			n.goal,n.detour,n.pause=nil,false,0
+		end
+		scan(s,n)
+	end
 	if s.time<n.pause then return "idle" end
-	if n.goal and flat(n.goal-s.pos).Magnitude<0.6 then
+	if mode=="path" and flat(n.goal-s.pos).Magnitude<0.05 then return "idle" end
+	if mode~="path" and n.goal and flat(n.goal-s.pos).Magnitude<0.6 then
 		n.goal,n.detour = nil,false
 		if not follow then
 			s.intent,n.pause = "looking around",s.time+0.5+math.random()*1.8
@@ -181,7 +223,7 @@ local function move(s,root,dt,explore)
 		end
 	end
 	if follow and not n.detour then
-		n.goal = (root.CFrame*CFrame.new(2.7,0,2)).Position
+		n.goal = (root.CFrame*CFrame.new(3,0,4)).Position
 		if flat(n.goal-s.pos).Magnitude<0.8 then
 			local toward = flat(root.Position-s.pos)
 			if toward.Magnitude>0.1 then s.face=toward.Unit end
@@ -195,25 +237,34 @@ local function move(s,root,dt,explore)
 	local delta = flat(n.goal-s.pos)
 	local dir = delta.Unit
 	local speed = follow and math.clamp(delta.Magnitude*1.5,7,22) or (n.running and 11 or 6)
+	if mode=="path" and s.path and s.path.action=="follow" then
+		speed=math.clamp(flat(s.path.target-s.pos).Magnitude*1.4,8,22)
+	end
+	if s.pathRoam=="wander" then speed=4 end
 	local nextPos = s.pos + dir*math.min(delta.Magnitude,speed*dt)
+	if not within(s,nextPos) then n.goal=nil return "idle" end
 	local hit = ground(s,nextPos)
 	local ahead = ground(s,s.pos+dir*1.3)
 	local edge = not hit or not ahead or hit.Position.Y<s.pos.Y-0.95 or ahead.Position.Y<s.pos.Y-1.4
 	s.face = dir
 	local sweep = (nextPos-s.pos).Magnitude>1.3 and hit or ahead
 	if edge or hit.Position.Y>s.pos.Y+0.8 or ahead.Position.Y>s.pos.Y+1 or not clear(s,s.pos,sweep.Position,0.85) then
-		if launch(s,dir,5) or launch(s,dir,7) then return "jump" end
-		choose(s,dir,true)
+		if mode~="path" then
+			if launch(s,dir,5) or launch(s,dir,7) then return "jump" end
+			choose(s,dir,true)
+		end
 		s.event = edge and "edge" or "blocked"
 		s.intent = edge and "looking for a safe crossing" or "finding a way around an obstacle"
 		return "idle"
 	end
-	if not follow and not s.search and s.time>=n.nextHop then
+	if mode=="explore" and s.pathRoam~="wander" and not s.search and s.time>=n.nextHop then
 		n.nextHop = s.time+8
 		if launch(s,dir,5) then return "jump" end
 	end
 	stand(s,hit)
 	s.intent = n.detour and "taking a detour" or (follow and "following you" or "exploring a new route")
+	if mode=="path" then s.intent="following a route"
+	elseif s.pathRoam=="wander" then s.intent="strolling nearby" end
 	return speed>=10 and "run" or "walk"
 end
 

@@ -12,8 +12,8 @@ env.workspace._p.Blockcast=function(_,cf,size,dir)
 	return ceiling or (wall and dir.X>0.01)
 end
 local function new()
-	return {pos=v(0,0,0),face=v(1,0,0),time=0,height=7,params=RaycastParams.new(),
-		nav={mode="explore",goal=v(200,0,0),pause=0,nextHop=100,side=1,trail={}}}
+	return {pos=v(0,0,0),face=v(1,0,0),time=0,height=7,roamRadius=80,params=RaycastParams.new(),
+		nav={mode="explore",goal=v(60,0,0),pause=0,nextHop=100,side=1,trail={}}}
 end
 local function step(s,explore)
 	s.time+=0.1

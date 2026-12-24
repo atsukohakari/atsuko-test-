@@ -1045,6 +1045,11 @@ local DEFAULTS = {
 	editorWrap = false,
 	lastVersion = "",
 	voiceBeta = false,
+	aronaExplore = false,
+	aronaRadius = 45,
+	aronaChatter = true,
+	aronaFrequency = 2,
+	aronaEvents = false,
 	voiceSpeak = true,
 	voicePitch = 1.14,
 	voiceWake = true,
@@ -7439,8 +7444,11 @@ end)
 
 if not Core.Boot.safe and Core.canUse("ysm") then
 	Core.AI_OFF = false
-	Core.aronaExplore = true
-	Core.aronaChatter = true
+	Core.aronaExplore = S.aronaExplore == true
+	Core.aronaChatter = S.aronaChatter ~= false
+	Core.aronaRadius = math.clamp(tonumber(S.aronaRadius) or 45, 12, 120)
+	Core.aronaFrequency = math.clamp(tonumber(S.aronaFrequency) or 2, 1, 3)
+	Core.aronaEvents = S.aronaEvents == true
 end
 local Dock = { items = {}, order = {}, hidden = { emotes = true, ai = Core.AI_OFF or nil }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
 do
@@ -16914,7 +16922,7 @@ do
 		Cmd.add({
 			id = "arona", name = "AI Character", aliases = { "aicharacter" }, icon = "box", cat = "Visual", kind = "toggle",
 			usage = "arona", offNames = { "unarona", "unaicharacter" }, excl = { "rabbit" },
-			desc = "Nearby owners and testers can see Arona. Chat privately with askarona.",
+			desc = "Nearby owners and testers can see Arona. Whisper locally with /w Arona in Hub Chat.",
 			start = function()
 				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
 				local mod, err = Core.loadModule("arona", true)
@@ -16924,14 +16932,6 @@ do
 			stop = function()
 				local slot = Core.mods.arona
 				if slot and slot.mod then slot.mod.destroy() end
-			end,
-		})
-		Cmd.add({
-			id = "askarona", name = "Ask Arona", icon = "message-circle", cat = "Utility", kind = "action",
-			usage = "askarona <message>", desc = "Ask Arona a question in her chat bubble.",
-			run = function(arg)
-				if not Core.Arona then return false, "Turn on Arona first" end
-				return Core.Arona.ask(arg)
 			end,
 		})
 		Cmd.add({
@@ -19433,6 +19433,68 @@ function Cmd.pal.fill()
 	end)
 end
 
+function Core.parseWhisper(text)
+	if type(text) ~= "string" then return nil end
+	local cmd, who, body = text:match("^%s*(/%a+)%s+(@?[^%s]+)%s*(.*)$")
+	if not cmd or (cmd:lower() ~= "/w" and cmd:lower() ~= "/whisper") then return nil end
+	if who:lower():gsub("^@", ""):gsub("[:,]$", "") ~= "arona" then return nil end
+	return body
+end
+
+function Core.whisper(body)
+	if not Core.Arona or not Core.canUse("ysm") then
+		notify("Private whisper", "Arona is unavailable. Nothing was sent.", "info", 3)
+		return
+	end
+	if body ~= "" then
+		local ok, why = Core.Arona.whisper(body)
+		if not ok then notify("Arona", why or "Could not reply", "info", 3) end
+		return
+	end
+	local window = Win.show("aronaWhisper", {
+		title = "Whisper to Arona", sub = "Local only", icon = "message-circle",
+		w = 340, h = 200, minW = 245, minH = 180, noScroll = true,
+		build = function(w, parent)
+			w.reply = UI.label(parent, {
+				Text = "Only you can see this. Try “look around” or “follow me”.",
+				TextSize = 13, TextWrapped = true, RichText = false,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Size = UDim2.new(1, -16, 1, -52), Position = UDim2.fromOffset(8, 0),
+			})
+			local bar = UI.new("Frame", {BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 40),
+				Position = UDim2.new(0, 0, 1, -42)}, parent)
+			UI.corner(bar, 10)
+			local box = UI.new("TextBox", {BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 0),
+				Size = UDim2.new(1, -56, 1, 0), Text = "", TextSize = 13, TextColor3 = T.text,
+				TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, Font = FONT_M,
+				PlaceholderText = "Message Arona…", PlaceholderColor3 = T.dim}, bar)
+			w.input = box
+			local send = UI.button(bar, {Size = UDim2.fromOffset(34, 34), Position = UDim2.new(1, -37, 0, 3)})
+			UI.corner(send, 9)
+			UI.accent(send, "BackgroundColor3")
+			UI.icon("send", 15, T.ink, send, {Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5)})
+			local function submit()
+				local line = Util.trim(box.Text)
+				box.Text = ""
+				if line ~= "" then Core.whisper(Core.parseWhisper(line) or line) end
+			end
+			box.FocusLost:Connect(function(enter) if enter then submit() end end)
+			send.Activated:Connect(submit)
+		end,
+	})
+	task.defer(function()
+		if window and window.alive and window.input then window.input:CaptureFocus() end
+	end)
+end
+
+Bus.on("aronaSpeech", function(text)
+	local w = Win.get("aronaWhisper")
+	if w and w.reply then w.reply.Text = text end
+end)
+Bus.on("cmd", function(id)
+	if id == "arona" and not Core.Arona then Win.close("aronaWhisper") end
+end)
+
 function Cmd.pal.remember(text)
 	text = Util.trim(text)
 	if text == "" then return end
@@ -19487,6 +19549,13 @@ end
 
 function Cmd.pal.submit()
 	local P2 = Cmd.pal
+	local whisper = Core.parseWhisper(P2.box.Text)
+	if whisper then
+		P2.box.Text = ""
+		Cmd.pal.close()
+		Core.whisper(whisper)
+		return
+	end
 	local text = Util.trim(string.gsub(P2.box.Text, "^[;:/!%-]+", ""))
 	if text == "" then
 		local it = P2.items[P2.sel]
@@ -19667,8 +19736,10 @@ do
 			root = game,
 			dispatch = function() return Core.Dispatch end,
 			defer = function(f) task.defer(f) end,
-			claim = function(text) return Core.Aiko ~= nil and Core.Aiko.claims ~= nil and Core.Aiko.claims(text) end,
+			claim = function(text) return Core.parseWhisper(text) ~= nil or Core.Aiko ~= nil and Core.Aiko.claims ~= nil and Core.Aiko.claims(text) end,
 			take = function(text)
+				local whisper = Core.parseWhisper(text)
+				if whisper then return Core.whisper(whisper) end
 				if Core.Aiko and Core.Aiko.handleChat then Core.Aiko.handleChat(text) end
 			end,
 		})
@@ -21624,28 +21695,63 @@ end
 	local v = Settings.views[3]
 	if Core.AI_OFF then return Ctl.note(v, 1, "The AI is off for now.") end
 	if Cmd.by.arona and Core.canUse("ysm") then
-		local companion = reg(Ctl.toggle(v, -6, "AI Character", nil, function()
+		local companion = reg(Ctl.toggle(v, -14, "AI Character", nil, function()
 			return Cmd.isOn("arona")
 		end, function(x) Cmd.set("arona", x) end))
 		Bus.on("cmd", function(id) if id == "arona" then companion.render(false) end end)
-		local explore = reg(Ctl.toggle(v, -5, "Free roam", nil, function()
+		local explore = reg(Ctl.toggle(v, -12, "Free roam", nil, function()
 			return Core.aronaExplore
 		end, function(x)
+			S.aronaExplore = x
+			saveSettings()
 			if Core.Arona then Core.Arona.setExplore(x) else Core.aronaExplore = x end
 		end))
+		Ctl.action(v, -13, "Whisper to Arona", "message-circle", false, function() Core.whisper("") end)
+		reg(Ctl.slider(v, -11, "Roaming distance", 12, 120, 1, function() return Core.aronaRadius end, function(x)
+			S.aronaRadius, Core.aronaRadius = x, x
+			saveSettings()
+		end))
+		reg(Ctl.slider(v, -10, "Chattiness", 1, 3, 1, function() return Core.aronaFrequency end, function(x)
+			S.aronaFrequency, Core.aronaFrequency = x, x
+			saveSettings()
+		end, function(x) return ({"Low", "Normal", "High"})[x] end))
+		reg(Ctl.toggle(v, -9, "Use AI provider for world events", nil, function() return Core.aronaEvents end, function(x)
+			S.aronaEvents, Core.aronaEvents = x, x
+			saveSettings()
+		end))
+		Ctl.action(v, -8, "View character memory", "eye", false, function()
+			local mod = Core.loadModule("arona_state", true)
+			if not mod then return notify("Arona", "Memory unavailable", "info") end
+			local mem = Core.characterMemory or mod.new(Core.ctx)
+			Win.close("aronaMemory")
+			Win.show("aronaMemory", {title = "Character memory", icon = "eye", w = 340, h = 330,
+				build = function(_, body) local note = Ctl.note(body, 1, "") note.RichText = false note.Text = mem:view() end})
+		end)
+		Ctl.action(v, -7, "Clear character memory", "trash-2", true, function()
+			local mod = Core.loadModule("arona_state", true)
+			if not mod then return notify("Arona", "Memory unavailable", "info") end
+			local mem = Core.characterMemory or mod.new(Core.ctx)
+			if Core.Arona then Core.Arona.cancel() end
+			mem:clear()
+			Win.close("aronaMemory")
+			notify("Arona", "Character memory cleared", "ok")
+		end, true)
+		Ctl.action(v, -6, "Stop movement", "square", false, function()
+			if Core.Arona then Core.Arona.whisper("stop") end
+		end)
 		local chatter = reg(Ctl.toggle(v, -4, "Spontaneous chat", nil, function()
 			return Core.aronaChatter
-		end, function(x) Core.aronaChatter = x end))
+		end, function(x) Core.aronaChatter, S.aronaChatter = x, x saveSettings() end))
 		Bus.on("aronaPrefs", function() explore.render(false) chatter.render(false) end)
 		Ctl.action(v, -3, "Call Arona back and follow me", "user", false, function()
 			if Core.Arona then Core.Arona.recall() else notify("AI Character", "Turn on Arona first", "info", 2) end
 		end)
-		Ctl.action(v, -2, "Jump", "arrow-up", false, function() Cmd.run("askarona", "jump") end)
+		Ctl.action(v, -2, "Jump", "arrow-up", false, function() Core.whisper("jump") end)
 		local status = Ctl.note(v, -1, "")
 		local activity = ""
 		local function showSharing(shared)
 			local visibility = shared and "Relay connected. Nearby owners and testers can see Arona." or "Local only. Character relay disconnected."
-			status.Text = activity .. visibility .. " Try askarona find grass or askarona stay."
+			status.Text = activity .. visibility .. " In Hub Chat, type /w Arona to open a local conversation."
 		end
 		Bus.on("aronaActivity", function(distance, intent)
 			activity = intent and ("Arona is " .. intent .. (distance and (" (" .. distance .. " studs away)") or "") .. ". ") or ""
@@ -26042,6 +26148,14 @@ function Chat.poke()
 end
 
 function Chat.send(text)
+	local whisper = Core.parseWhisper(text)
+	if whisper then
+		Core.whisper(whisper)
+		return true, nil, true
+	end
+	if type(text) == "string" and text:lower():match("^%s*/w%f[%W]") then
+		return false, "Use /w Arona for a local whisper"
+	end
 	text = Chat.clean(text)
 	if text == "" then return false end
 	if not S.chatOn then return false, "Chat is off, turn it on in chat settings" end
@@ -26464,16 +26578,17 @@ function Chat.open()
 			local function go()
 				local text = box.Text
 				if Util.trim(text) == "" then return end
-				local ok, err = Chat.send(text)
+				local ok, err, private = Chat.send(text)
 				if ok then
 					box.Text = ""
 				elseif err then
 					notify("Chat", err, "info", 2.5)
 				end
+				return private
 			end
 			box.FocusLost:Connect(function(enter)
 				if enter then
-					go()
+					if go() then return end
 					task.defer(function()
 						if box.Parent and UserInputService.KeyboardEnabled then box:CaptureFocus() end
 					end)

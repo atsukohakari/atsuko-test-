@@ -1409,6 +1409,47 @@ function Brain.duration(w)
 	return total
 end
 
+function Brain.characterOrder(text)
+	local raw = trim(tostring(text or ""):gsub("%s+", " "):gsub("[%.!%?]+$", ""))
+	if #raw == 0 or #raw > 280 then return nil end
+	for _, prefix in ipairs({"hey", "aiko", "arona", "please", "can you", "could you", "would you", "please"}) do
+		local _, last = lower(raw):find("^" .. prefix .. ",?%s+")
+		if last then raw = raw:sub(last + 1) end
+	end
+	local first = lower(raw):find(",? please$")
+	if first then raw = raw:sub(1, first - 1) end
+	local w = lower(raw)
+	local function order(action, target, value)
+		return { type = "player", action = action, target = target, value = value }
+	end
+	if oneOf(w, {"stop","stop moving","stop following me","wait","wait here","stay","stay here","stay still","hold still","hold position","halt"}) then return order("stop") end
+	if oneOf(w, {"jump","jump now","hop","do a jump"}) then return order("jump") end
+	if oneOf(w, {"resume","resume patrol","resume goal","continue","carry on"}) then return order("resume") end
+	if oneOf(w, {"follow","follow me","come here","come back","come to me"}) then return order("follow","me") end
+	local move = starts(w, {"look around","go explore","explore","scout","wander","roam","walk freely","take a walk"})
+	if move then
+		local rest = trim(w:sub(#move + 1))
+		local duration = Brain.duration(rest)
+		if rest ~= "" and not duration then return nil end
+		local act = oneOf(move, {"wander","roam","take a walk"}) and "wander" or "explore"
+		return order(act, nil, duration or (move=="look around" and 30 or nil))
+	end
+	local prefix = starts(w, {"save this place as","save this spot as","remember this place as","remember this spot as","name this place","call this place","save place","save spot","save as","patrol between","patrol","walk to","go to","goto","head to","move to","follow","look at","face"})
+	if not prefix then return nil end
+	local target = trim(raw:sub(#prefix+1))
+	if target == "" or #target > 120 then return nil end
+	if prefix:find("^patrol") then
+		local i,j = lower(target):find("%s+and%s+")
+		if not i then i,j = lower(target):find("%s+to%s+") end
+		if i then target = target:sub(1,i-1)..","..target:sub(j+1) end
+		return order("patrol",(target:gsub("%s*,%s*",",")))
+	end
+	if starts(prefix,{"save","remember","name","call"}) then return order("save_place",target) end
+	if prefix=="follow" then return order("follow",target) end
+	if prefix=="look at" or prefix=="face" then return order("look_at",target) end
+	return order("goto",target)
+end
+
 function Brain:timerSkill(w, raw, c)
 	if any(w, { "cancel my timers", "cancel timers", "cancel the timer", "cancel timer", "stop the timer", "stop my timer", "clear timers", "cancel my reminders", "cancel reminders", "cancel the reminder" }) then
 		return self:pick("timersoff"), { { type = "aiko", action = "cancel_timers" } }, "timers"

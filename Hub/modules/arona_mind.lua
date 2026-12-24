@@ -259,7 +259,7 @@ function Mind.tick(s,ctx,say)
 		say(m.reason)
 		return
 	end
-	if ctx.Core.aronaChatter==false then m.pending=nil return end
+	if s.live or ctx.Core.aronaChatter==false then m.pending=nil return end
 	if s.time>=m.nextTalk or m.pending then
 		local char=ctx.LP and ctx.LP.Character
 		local root=char and char:FindFirstChild("HumanoidRootPart")

@@ -11,6 +11,10 @@ function Arona.destroy()
 	active = nil
 	if ctx and ctx.Core.Arona == Arona then ctx.Core.Arona = nil end
 	if not s then return end
+	s.closed=true
+	s.live.cancel(s)
+	ctx.Core.characterMemory=nil
+	if ctx.Core.Aiko and ctx.Core.Aiko.stopVoice then ctx.Core.Aiko.stopVoice() end
 	if ctx.Bus then ctx.Bus.fire("aronaActivity") end
 	if s.conn then s.conn:Disconnect() end
 	if s.model then s.model:Destroy() end
@@ -100,13 +104,18 @@ local function showPage(s)
 	s.gui.Enabled = true
 end
 
-function Arona.say(text)
+function Arona.say(text,private)
 	local s = active
 	if not s or not s.gui or type(text) ~= "string" then return false end
 	text = text:gsub("%s+"," "):match("^%s*(.-)%s*$")
 	if text == "" then return false end
 	s.remaining = text
 	showPage(s)
+	if ctx.Bus then ctx.Bus.fire("aronaSpeech",text) end
+	local ai=ctx.Core.Aiko
+	if not private and not s.private and ai and ai.speak and ctx.S and ctx.S.voiceBeta and ctx.S.voiceSpeak then
+		pcall(ai.speak,text,{character=true})
+	end
 	return true
 end
 
@@ -114,18 +123,31 @@ function Arona.describe()
 	return active and active.brainModule.describe(active) or "I'm looking for solid ground."
 end
 
-function Arona.context()
-	return active and active.brainModule.context(active) or Arona.describe()
+function Arona.context(query)
+	return active and active.live.context(active,query,false) or Arona.describe()
+end
+
+function Arona.cancel()
+	if active then active.live.cancel(active) end
 end
 
 function Arona.observation(text)
-	if active then return active.brainModule.answer(active,ctx,text) end
+	if active then return active.live.answer(active,text,false) end
+end
+
+function Arona.actions(list,goal)
+	if not active then return 0,"Character is off." end
+	return active.live.actions(active,list,goal,false)
+end
+
+function Arona.session()
+	return active and active.generation
 end
 
 function Arona.setExplore(enabled)
 	ctx.Core.aronaExplore=enabled
 	if active then
-		active.nextOrder,active.search,active.result=nil,nil,nil
+		Arona.cancel()
 		active.hold=false
 		if not active.jumpPhase then active.nav=nil end
 	end
@@ -140,32 +162,13 @@ function Arona.recall()
 	if not s.busy then Arona.say("I'm back! I'll follow you.") end
 end
 
-function Arona.ask(text)
+function Arona.whisper(text)
 	if not ctx.Core.canUse("ysm") then return false,"Owner or tester access required" end
-	local s = active
-	if not s then return false, "Turn on Arona first" end
-	if not text or text == "" then return false, "Use askarona followed by a question" end
-	local observation = Arona.observation(text)
-	if observation then return Arona.say(observation) end
-	if s.busy then return false, "Arona is thinking" end
-	s.busy = true
-	Arona.say("Thinking...")
-	task.spawn(function()
-		local ok, answer, actions = pcall(function()
-			local ai = ctx.Core.aiko()
-			if ai then return ai.reply(text,{exec=false, source="arona"}) end
-		end)
-		if active ~= s then return end
-		s.busy = false
-		if not ok or not answer then
-			Arona.say("I couldn't get an answer. Try asking what I see.")
-		elseif type(actions) == "table" and #actions > 0 then
-			Arona.say("I can chat here. Use the command bar for actions.")
-		else
-			Arona.say(answer)
-		end
-	end)
-	return true
+	local s=active
+	if not s then return false,"Turn on Arona first" end
+	if type(text)~="string" or #text>600 then return false,"Use a shorter message." end
+	local reply=s.live.answer(s,text,true)
+	return Arona.say(reply,true)
 end
 
 local function point(p,scale)
@@ -285,6 +288,7 @@ local function frame(s,dt)
 	local char=ctx.LP.Character
 	local root=char and char:FindFirstChild("HumanoidRootPart")
 	if s.char~=char then
+		if s.char then Arona.cancel() s.senses=nil s.hold=false end
 		s.params.FilterDescendantsInstances={s.model,char}
 		s.char,s.pos,s.nav,s.jumpPhase,s.measureAt=char,nil,nil,nil,0
 	end
@@ -293,6 +297,7 @@ local function frame(s,dt)
 		local height=characterHeight(char)
 		if math.abs(height-s.height)>0.35 then resize(s,height) end
 	end
+	s.live.step(s,root,dt)
 	s.brainModule.advance(s,ctx)
 	local motion=root and s.navigation.step(s,root,dt,ctx.Core.aronaExplore)
 	if not motion then
@@ -305,7 +310,8 @@ local function frame(s,dt)
 		s.nextStatus=s.time+1
 		ctx.Bus.fire("aronaActivity",math.floor((s.pos-root.Position).Magnitude+0.5),s.search and ("looking for "..s.search.kind) or s.intent)
 	end
-	s.brainModule.tick(s,ctx,Arona.say)
+	s.brainModule.tick(s,ctx,function(line) Arona.say(line,s.private) end)
+	s.live.after(s)
 	pose(s,motion,dt)
 	if s.gui.Enabled then updateBubble(s) end
 end
@@ -366,6 +372,8 @@ function Arona.start()
 	if not navigation then return false,navErr end
 	local mind,mindErr=ctx.Core.loadModule("arona_mind",true)
 	if not mind then return false,mindErr end
+	local live,liveErr=ctx.Core.loadModule("arona_live",true)
+	if not live then return false,liveErr end
 	if ctx.HUB and not ctx.HUB.alive then return false,"Hub closed" end
 	if active then return true end
 	local s={
@@ -373,6 +381,11 @@ function Arona.start()
 		sample=rig.sample,parts={},bones={},frames={},transforms={},time=0,elapsed=0,
 		face=Vector3.new(0,0,-1),params=RaycastParams.new(),
 	}
+	s.live=live
+	local ready,reason=live.initBody(s,ctx,Arona.say)
+	if not ready then return false,reason end
+	if active then return true end
+	if ctx.HUB and not ctx.HUB.alive then return false,"Hub closed" end
 	s.params.FilterType=Enum.RaycastFilterType.Exclude
 	s.params.RespectCanCollide=true
 	active=s
@@ -383,10 +396,11 @@ function Arona.start()
 	end)
 	if not ok then Arona.destroy() return false,tostring(why) end
 	ctx.Core.Arona=Arona
+	ctx.Core.characterMemory=s.memory
 	local ai=ctx.Core.Aiko
 	if ai and ai.disconnectVoice then ai.disconnectVoice() end
 	if ai and ai.stopVoice then ai.stopVoice() end
-	Arona.say("Hi! I'm Arona. Try asking me to jump or follow you!")
+	Arona.say("Hi! Type /w Arona in Hub Chat to whisper to me.",true)
 	s.conn=ctx.RunService.Heartbeat:Connect(function(dt)
 		local good,msg=pcall(frame,s,dt)
 		if not good and active==s then

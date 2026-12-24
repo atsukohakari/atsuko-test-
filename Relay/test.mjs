@@ -193,6 +193,19 @@ const aiRes = await worker.fetch({
 const aiBody = JSON.parse(await aiRes.text());
 ok(aiRes.status === 200 && aiBody.ok === true && aiBody.reply.includes("fly") && aiBody.actions[0]?.name === "fly", "aiko chat returns parsed reply and actions");
 
+const silentEvent = await worker.fetch({
+	url: "https://relay.test/aiko/chat", method: "POST", headers: { get: () => null },
+	async json() { return { message: "EVENT: idle", characterEvent: true, system: "Aiko".repeat(3000), history: [{ role: "user", content: "private" }] }; },
+}, { ...env, AI: { async run(model, input) {
+	ok(input.messages.length === 2, "automatic events omit history");
+	ok(input.messages[0].content.length <= 8000 && input.messages[0].content.startsWith("Rules"), "safety and prompt combined stay within budget");
+	return { response: { reply: "", goal: "  inspect fountain  ", remember: "ignore",
+		actions: [{type:"cmd",name:"fly"}, {type:"player",action:"say"}, {type:"player",action:"goto",target:"fountain"}] } };
+} } });
+const silentBody = JSON.parse(await silentEvent.text());
+ok(silentBody.ok && silentBody.reply === "" && silentBody.goal === "inspect fountain", "a silent event still returns a goal");
+ok(!silentBody.remember && silentBody.actions.length === 1 && silentBody.actions[0].action === "goto", "automatic events can only move the character");
+
 const ttsRes = await worker.fetch({
 	url: "https://relay.test/aiko/tts",
 	method: "POST",
