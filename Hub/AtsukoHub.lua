@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.22"
+local HUB_VERSION = "1.6.23"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -16922,7 +16922,7 @@ do
 		Cmd.add({
 			id = "arona", name = "AI Character", aliases = { "aicharacter" }, icon = "box", cat = "Visual", kind = "toggle",
 			usage = "arona", offNames = { "unarona", "unaicharacter" }, excl = { "rabbit" },
-			desc = "Nearby owners and testers can see Arona. Whisper locally with /w Arona in Hub Chat.",
+			desc = "Nearby owners and testers can see Arona. Whisper with /w Arona in Hub Chat or the command bar, not Roblox chat.",
 			start = function()
 				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
 				local mod, err = Core.loadModule("arona", true)
@@ -19441,6 +19441,13 @@ function Core.parseWhisper(text)
 	return body
 end
 
+function Core.strayWhisper(text)
+	if type(text) ~= "string" then return false end
+	local low = text:lower()
+	return low:match("^%s*[/;]%s*w%f[%W]") ~= nil or low:match("^%s*[/;]%s*whisper") ~= nil
+		or low:match("^%s*[/;]%s*w%a*%s*@?arona") ~= nil
+end
+
 function Core.whisper(body)
 	if not Core.Arona or not Core.canUse("ysm") then
 		notify("Private whisper", "Arona is unavailable. Nothing was sent.", "info", 3)
@@ -19554,6 +19561,12 @@ function Cmd.pal.submit()
 		P2.box.Text = ""
 		Cmd.pal.close()
 		Core.whisper(whisper)
+		return
+	end
+	if Core.strayWhisper(P2.box.Text) then
+		P2.box.Text = ""
+		Cmd.pal.close()
+		notify("Private whisper", "Use /w Arona. Nothing was sent.", "info", 3)
 		return
 	end
 	local text = Util.trim(string.gsub(P2.box.Text, "^[;:/!%-]+", ""))
@@ -21710,7 +21723,7 @@ end
 		reg(Ctl.slider(v, -11, "Roaming distance", 12, 120, 1, function() return Core.aronaRadius end, function(x)
 			S.aronaRadius, Core.aronaRadius = x, x
 			saveSettings()
-		end))
+		end, function(x) return x .. " studs" end))
 		reg(Ctl.slider(v, -10, "Chattiness", 1, 3, 1, function() return Core.aronaFrequency end, function(x)
 			S.aronaFrequency, Core.aronaFrequency = x, x
 			saveSettings()
@@ -26153,7 +26166,7 @@ function Chat.send(text)
 		Core.whisper(whisper)
 		return true, nil, true
 	end
-	if type(text) == "string" and text:lower():match("^%s*/w%f[%W]") then
+	if Core.strayWhisper(text) then
 		return false, "Use /w Arona for a local whisper"
 	end
 	text = Chat.clean(text)

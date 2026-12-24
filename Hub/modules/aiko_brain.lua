@@ -1434,7 +1434,8 @@ function Brain.characterOrder(text)
 		local act = oneOf(move, {"wander","roam","take a walk"}) and "wander" or "explore"
 		return order(act, nil, duration or (move=="look around" and 30 or nil))
 	end
-	local prefix = starts(w, {"save this place as","save this spot as","remember this place as","remember this spot as","name this place","call this place","save place","save spot","save as","patrol between","patrol","walk to","go to","goto","head to","move to","follow","look at","face"})
+	if oneOf(w, {"go home","return home","head home","go back home"}) then return order("goto","home") end
+	local prefix = starts(w, {"save this place as","save this spot as","remember this place as","remember this spot as","name this place","call this place","save place","save spot","save as","patrol between","patrol","walk to","go back to","return to","run to","go to","goto","head to","move to","follow","look at","face"})
 	if not prefix then return nil end
 	local target = trim(raw:sub(#prefix+1))
 	if target == "" or #target > 120 then return nil end

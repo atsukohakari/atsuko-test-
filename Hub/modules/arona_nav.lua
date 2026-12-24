@@ -174,7 +174,7 @@ local function move(s,root,dt,explore)
 	if s.pos or n.lost then
 		floor = ground(s,s.pos or n.lost)
 	elseif s.time>=n.pause then
-		floor = ground(s,(root.CFrame*CFrame.new(3,-2,2)).Position,3) or ground(s,root.Position-up*2,3)
+		floor = ground(s,(root.CFrame*CFrame.new(3,-2,4)).Position,3) or ground(s,root.Position-up*2,3)
 	end
 	if not floor then
 		n.lost,n.goal = s.pos or n.lost,nil

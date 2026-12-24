@@ -2,7 +2,13 @@
 
 The hub enables AI for owners and testers outside safe mode. The companion starts off. Turn on **Settings → AI → AI Character** or use the command bar with `aicharacter` or `arona`. Disable **Free roam** to switch to following. **Call Arona back and follow me** brings her to you immediately. Use `unarona` to remove her.
 
-Try `askarona what do you see?` for a local observation. Arona senses the ground and checks for obstacles using Roblox casts. Other questions use the existing Aiko chat configuration and may reach its configured provider. The companion command disables action execution. Replies from the AI tab also appear above her head. Only the local client sees chat bubbles. Voice output and the voice connection are disabled while Arona is active.
+## Private whispers
+
+Type `/w Arona` in Hub Chat or the command bar, or use **Whisper to Arona** in Settings on phones, to open a local window. `/w Arona follow me` sends one line. Whispers are not sent to hub chat, the character relay or an AI provider, and are not voiced. Mistyped forms such as `/w Aronna` are refused in Hub Chat and the command bar.
+
+Do not rely on Roblox's own chat box for whispers. It is only intercepted while **Hide commands from chat** is on and the executor can hook chat; otherwise Roblox handles `/w` itself.
+
+Facts and saved places stay on your device and are left out of the context sent to an AI provider. **Use AI provider for world events** is off by default.
 
 ## Exploring with Arona
 
@@ -10,19 +16,19 @@ Arona aims for 122% of avatar height, clamped to 7.5–24 studs, based on the ch
 
 Free roam chooses directions from Arona’s own position. She prefers less visited ground, tries alternate routes around obstructions, and checks overhead clearance and landing space before jumping. Her simulated jumps use the skin's jump animation. She can only explore terrain currently loaded on your client. If she runs out of loaded terrain, use the recall button. This feature moves the cosmetic character only.
 
-Use the command bar to try the following requests.
-
-| Request | Behavior |
+| Whisper | Behavior |
 | --- | --- |
-| `askarona jump` | Attempt a jump in place. The Jump button does the same thing. |
-| `askarona explore for 20 seconds then follow me` | Switch modes after a timer. Replace the plan with a movement request or use `askarona cancel plan`. |
-| `askarona find sand` | Look for a nearby Roblox material for up to 45 seconds and wait on it if found. Material names describe surfaces, not their colors. |
-| `askarona stay here` | Stop until asked to follow or explore. |
-| `askarona why did you turn` | Report a recent obstacle or current intent. |
-| `askarona where have you been` | Recall up to four recent terrain changes during this session. |
-| `askarona be quiet` | Turn off spontaneous chat. Use `askarona talk again` or the **Spontaneous chat** toggle to restore it. |
+| `follow me`, `stay`, `stop`, `jump` | Basic movement. |
+| `look around`, `wander`, `explore for 20 seconds` | Roam within the configured distance. |
+| `go to fountain` | Walk to a named object she can sense. |
+| `save this place as Home`, `return to Home`, `go home` | Save and revisit a place in this game. |
+| `patrol between Home and Shop` | Walk between two to eight places. |
+| `go to fountain then wander` | Up to five steps in order. |
+| `resume` | Return to a paused route. |
+| `what do you see?`, `why did you stop` | Answer from senses and the last result. |
+| `remember that my ...` | Keep a short local fact. |
 
-Ambient chatter, reactions, movement, and the requests above use local rules. No background provider requests are needed for them. Open-ended questions still use your configured AI. The default Aiko provider can use movement and terrain context while Arona is active.
+Movement and offline answers need no provider.
 
 ## Same-server visibility
 

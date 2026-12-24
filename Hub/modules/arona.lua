@@ -6,7 +6,10 @@ function Arona.init(c)
 	ctx = c
 end
 
+local ticket=0
+
 function Arona.destroy()
+	ticket+=1
 	local s = active
 	active = nil
 	if ctx and ctx.Core.Arona == Arona then ctx.Core.Arona = nil end
@@ -113,7 +116,7 @@ function Arona.say(text,private)
 	showPage(s)
 	if ctx.Bus then ctx.Bus.fire("aronaSpeech",text) end
 	local ai=ctx.Core.Aiko
-	if not private and not s.private and ai and ai.speak and ctx.S and ctx.S.voiceBeta and ctx.S.voiceSpeak then
+	if not private and ai and ai.speak and ctx.S and ctx.S.voiceBeta and ctx.S.voiceSpeak then
 		pcall(ai.speak,text,{character=true})
 	end
 	return true
@@ -366,6 +369,7 @@ function Arona.start()
 	local raw,why=Arona.skin()
 	if not raw then return false,why end
 	Arona.destroy()
+	local mine=ticket
 	local rig,err=ctx.Core.loadModule("rabbit",true)
 	if not rig then return false,err end
 	local navigation,navErr=ctx.Core.loadModule("arona_nav",true)
@@ -384,6 +388,7 @@ function Arona.start()
 	s.live=live
 	local ready,reason=live.initBody(s,ctx,Arona.say)
 	if not ready then return false,reason end
+	if ticket~=mine then return false,"Cancelled" end
 	if active then return true end
 	if ctx.HUB and not ctx.HUB.alive then return false,"Hub closed" end
 	s.params.FilterType=Enum.RaycastFilterType.Exclude

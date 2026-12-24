@@ -48,7 +48,7 @@ end
 function Live.context(s,query,auto)
 	if s.time>=s.nextScan then scan(s) end
 	local goal=s.memory.active
-	local state=auto and (goal and goal.action or "idle") or s.memory:describe(query)
+	local state=auto and (goal and goal.action or "idle") or s.memory:describe(query,true)
 	return state.." "..s.arona_senses.describe(s).." "..s.brainModule.context(s)
 end
 
@@ -171,8 +171,31 @@ local function reportScene(s)
 	return line
 end
 
+local function chain(text)
+	local q=text:gsub("[%.!%?]+$",""):gsub(",? [Aa]nd [Tt]hen ","\n"):gsub(",? [Tt]hen ","\n")
+	if not q:find("\n",1,true) then return nil end
+	return q
+end
+
+local function orders(s,text)
+	local q=chain(text)
+	if not q then return nil end
+	local list={}
+	for part in q:gmatch("[^\n]+") do
+		local a=s.aiko_brain.characterOrder(part)
+		if not a or a.action=="stop" or a.action=="resume" or #list>=5 then return nil end
+		table.insert(list,a)
+	end
+	if #list<2 then return nil end
+	return list
+end
+
+local instant={jump=true,look_at=true,save_place=true}
+
 function Live.answer(s,text,private)
-	interrupt(s)
+	s.generation+=1
+	s.pending=nil
+	s.nextIdle=nextIdle(s)
 	s.steps=0
 	s.private=private
 	scan(s)
@@ -185,9 +208,18 @@ function Live.answer(s,text,private)
 	if s.memory.active and (q=="what are you doing" or q=="what are you thinking" or q=="what s your plan") then
 		return "I'm working on "..s.memory.active.action.." "..(s.memory.active.target or "").."."
 	end
+	local list=orders(s,text)
+	if list then
+		s.queue,s.report=nil,nil
+		local first=table.remove(list,1)
+		local ok,reply=order(s,first,false)
+		if ok then s.queue=list reply=reply.." Then "..#list.." more." end
+		return reply
+	end
 	local a=s.aiko_brain.characterOrder(text)
 	if q=="again" and s.memory.last then a=s.memory.last end
 	if a and not q:find(" then ",1,true) then
+		if not instant[a.action] then s.queue,s.report=nil,nil end
 		local _,reply=order(s,a,false)
 		return reply
 	end
@@ -196,6 +228,7 @@ function Live.answer(s,text,private)
 	if s.search~=oldSearch or s.nextOrder~=oldTimer then
 		s.arona_path.cancel(s)
 		s.memory:stop()
+		s.queue,s.report=nil,nil
 		s.hold=q:find("^stay")~=nil
 	end
 	if line then return line end
@@ -248,7 +281,7 @@ local function react(s,key,goalResult)
 	local c=s.ctx.Core
 	local ai=c.Aiko
 	local localLine=goalResult and key or fallback(s,key)
-	if s.private or not c.aronaEvents or not ai or not ai.characterEvent or s.cloudBusy or s.time<s.nextCloud or s.steps>=3 then
+	if not c.aronaEvents or not ai or not ai.characterEvent or s.cloudBusy or s.time<s.nextCloud or s.steps>=3 then
 		speak(s,localLine)
 		return
 	end

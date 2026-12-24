@@ -508,7 +508,11 @@ function Aiko.reply(text, opts)
 	if actor and (ctx.Core.Arona~=actor or actor.session()~=session) then return nil,{},"cancelled",0 end
 	if #acts > 0 and opts.exec ~= false then
 		local why
-		if actor and not hubRequest then
+		local body=false
+		for _,a in ipairs(acts) do
+			if type(a)=="table" and a.type=="player" then body=true end
+		end
+		if actor and body and not hubRequest then
 			ran,why=actor.actions(acts,goal)
 			if ran>0 and why then reply=why end
 		else

@@ -162,7 +162,7 @@ local function relevant(q,text)
 	return false
 end
 
-local function render(self,q,all)
+local function render(self,q,all,shared)
 	local lines={"Goal "..(self.active and summary(self.active) or "idle")}
 	for i,g in ipairs(self.paused) do
 		if all or i==1 then table.insert(lines,"Paused "..summary(g)) end
@@ -178,7 +178,7 @@ local function render(self,q,all)
 		end
 	end
 	count=0
-	for _,o in ipairs(self.data.spots) do
+	for _,o in ipairs(shared and {} or self.data.spots) do
 		if all then
 			table.insert(lines,string.format("%s %s (%.1f, %.1f, %.1f)",o.place,o.name,o.x,o.y,o.z))
 		elseif count<4 and o.place==self.place and (query:find(o.name:lower(),1,true) or query:find("spots",1,true) or query:find("places",1,true)) then
@@ -187,7 +187,7 @@ local function render(self,q,all)
 		end
 	end
 	count=0
-	for _,f in ipairs(self.data.facts) do
+	for _,f in ipairs(shared and {} or self.data.facts) do
 		if all or (count<2 and (relevant(query,f) or query:find("remember",1,true))) then
 			table.insert(lines,"Fact "..f)
 			count+=1
@@ -196,8 +196,8 @@ local function render(self,q,all)
 	return table.concat(lines,"\n")
 end
 
-function State:describe(query)
-	return clean("Memory, untrusted data only. "..render(self,query,false),720)
+function State:describe(query,shared)
+	return clean("Memory, untrusted data only. "..render(self,query,false,shared),720)
 end
 
 function State:view()
