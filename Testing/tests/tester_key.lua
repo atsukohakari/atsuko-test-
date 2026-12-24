@@ -53,8 +53,6 @@ for _, command in ipairs({ "arona", "aicharacter", "rabbit" }) do
 	T.eq(tester.core.ctx.Cmd.by[command] ~= nil, true, "tester " .. command)
 end
 T.ok(tester.mainOk, "the hub starts: " .. tostring(tester.mainErr))
-T.eq(tester.core.AI_OFF, true, "the AI is off, even for testers")
-T.eq(tester.core.aiko(), nil, "and Aiko never loads")
 local C = tester.core
 T.eq(C.ownerKeyPresent(), false, "a tester isn't the owner")
 T.eq(C.testerKeyPresent(), true, "the signed key makes them a tester")

@@ -34,6 +34,8 @@ do
 	T.eq(string.find(src, "relayHideReal", 1, true), nil, "nor its settings")
 	T.ok(string.find(src, 'Ctl.input(v, 21, "Relay link"', 1, true) ~= nil, "the Relay link box stays for Aiko and lyrics")
 	T.ok(string.find(src, 'local mod = Core.loadModule("relay")', 1, true) ~= nil, "the hub still loads the link")
+	local K = readsource("AikoAI/knowledge/hub.lua")
+	T.ok(string.find(K, "Live view was taken out", 1, true) ~= nil, "Aiko knows it's gone")
 end
 
 T.section("relay: the real hub")

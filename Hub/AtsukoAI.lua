@@ -4,7 +4,7 @@ return function(ctx)
 	local page, root = ctx.page, ctx.root
 
 	local AI = { busy = false, busyChat = nil, withCode = false, order = 0, models = nil, modelsBusy = false, pics = {}, customPic = {}, defaultPic = nil, tab = "profile", view = "chat", query = "" }
-	AI.level = 3
+	AI.level = 4
 	page.api = AI
 
 	AI.FILE = ctx.dir .. "/ai.json"
@@ -16,11 +16,11 @@ return function(ctx)
 	AI.OLD_NAME = type(ctx.ownerName) == "string" and ctx.ownerName ~= "" and ctx.ownerName or "Atsuko Hakari"
 	AI.MAX_CHATS = 30
 	AI.MAX_MSGS = 40
-	AI.PROVIDERS = {
-		aiko = { name = "Aiko (built in)", url = "", model = "built in" },
-		gemini = { name = "Google Gemini (free)", url = "https://generativelanguage.googleapis.com/v1beta/openai", model = "gemini-3.8-flash", keyLink = "https://aistudio.google.com/apikey" },
-		custom = { name = "Other (OpenAI-style)", url = "", model = "" },
-	}
+	local P = ctx.providers
+	AI.PROVIDERS = { aiko = { name = "Aiko", url = "", model = "built in" } }
+	for _, info in ipairs(P.LIST) do
+		AI.PROVIDERS[info.id] = info
+	end
 	AI.LENGTHS = {
 		short = "Keep replies short, a few sentences at most. For a script, give the code and one or two short lines about it.",
 		normal = "Reply at a natural length, like a friend texting, not too long. For a script, put all of it in one ```lua code block, then explain it in a few short lines and mention which keys or buttons it uses.",
@@ -56,11 +56,9 @@ return function(ctx)
 
 	AI.DEFAULTS = {
 		provider = "aiko",
-		geminiKey = "",
-		geminiModel = "",
+		brain = "",
+		verified = "",
 		customUrl = "",
-		customKey = "",
-		customModel = "",
 		botName = "",
 		botPic = "",
 		prefs = "",
@@ -73,7 +71,13 @@ return function(ctx)
 		memory = 16,
 		notifyDone = true,
 	}
-	AI.KEEP_ON_RESET = { provider = true, geminiKey = true, geminiModel = true, customUrl = true, customKey = true, customModel = true }
+	AI.KEEP_ON_RESET = { provider = true, brain = true, verified = true, customUrl = true }
+	for _, info in ipairs(P.LIST) do
+		for _, field in ipairs({ info.id .. "Key", info.id .. "Model" }) do
+			AI.DEFAULTS[field] = ""
+			AI.KEEP_ON_RESET[field] = true
+		end
+	end
 
 	local function cut(s, n, keepLines)
 		s = tostring(s or "")
@@ -124,7 +128,6 @@ return function(ctx)
 		end
 		local c = AI.cfg
 		if not AI.PROVIDERS[c.provider] then c.provider = "aiko" end
-		if c.provider == "gemini" and c.geminiKey == "" then c.provider = "aiko" end
 		if not AI.LENGTHS[c.length] then c.length = "normal" end
 		if not AI.MOODS[c.mood] then c.mood = "balanced" end
 		if not AI.MODES[c.mode] then c.mode = "chatty" end
@@ -149,20 +152,21 @@ return function(ctx)
 	function AI.isAiko()
 		return AI.cfg.provider == "aiko"
 	end
+	local function get(field)
+		return AI.cfg[field]
+	end
 	function AI.setup()
-		local c = AI.cfg
-		if c.provider == "aiko" then
-			return "", "", AI.PROVIDERS.aiko.model
-		end
-		if c.provider == "gemini" then
-			return AI.PROVIDERS.gemini.url, c.geminiKey, (c.geminiModel ~= "" and c.geminiModel or AI.PROVIDERS.gemini.model)
-		end
-		return (string.gsub(c.customUrl, "/+$", "")), c.customKey, c.customModel
+		if AI.isAiko() then return "", "", AI.PROVIDERS.aiko.model end
+		local c = P.setup(get, AI.cfg.provider)
+		return c.url, c.key, c.model
+	end
+	function AI.unlocked()
+		return P.ready(get)
 	end
 	function AI.ready()
-		if AI.isAiko() then return type(ctx.aiko) == "function" end
-		local url, key, model = AI.setup()
-		return url ~= "" and key ~= "" and model ~= ""
+		if AI.isAiko() then return type(ctx.aiko) == "function" and AI.unlocked() end
+		local stamp = P.stamp(P.setup(get, AI.cfg.provider))
+		return stamp ~= nil and AI.cfg.verified == stamp
 	end
 	function AI.name()
 		return AI.cfg.botName ~= "" and AI.cfg.botName or AI.DEFAULT_NAME
@@ -403,8 +407,7 @@ return function(ctx)
 		return "The AI said " .. code .. (msg ~= "" and (": " .. Util.firstLine(msg)) or "")
 	end
 
-	function AI.post(url, key, body)
-		local headers = { ["Content-Type"] = "application/json", Authorization = "Bearer " .. key }
+	function AI.post(url, headers, body)
 		local t0 = os.clock()
 		local code, raw = ctx.Net.request("POST", url, headers, body)
 		if code == 0 and ctx.hub.alive and os.clock() - t0 < 8 then
@@ -415,24 +418,27 @@ return function(ctx)
 		return code, raw, os.clock() - t0
 	end
 
+	local function getRequest(url, headers)
+		return ctx.Net.request("GET", url, headers)
+	end
+
 	function AI.testConnection(done)
 		if AI.testing then return end
-		local url, key = AI.setup()
-		if url == "" or key == "" then return done(false, "Add your key first") end
+		if AI.isAiko() then return done(false, "Pick an AI service first") end
+		local c = P.setup(get, AI.cfg.provider)
+		if c.url == "" or c.key == "" then return done(false, "Add your key first") end
+		if c.model == "" then return done(false, "Pick a model first: tap Show the models my key can use") end
 		AI.testing = true
 		task.spawn(function()
-			local t0 = os.clock()
-			local code, raw = ctx.Net.request("GET", url .. "/models", { Authorization = "Bearer " .. key })
-			local took = os.clock() - t0
+			local reply, code, raw, took = P.chat(AI.post, json, c, { { role = "user", content = "Say hi in three words." } }, { maxTokens = 512 })
 			AI.testing = false
 			if not ctx.hub.alive then return end
-			if code == 200 then
-				local d = json.decode(raw)
-				local n = type(d) == "table" and type(d.data) == "table" and #d.data or 0
-				done(true, "Connected, your key works (" .. n .. " models, " .. math.floor(took * 1000 + 0.5) .. " ms)")
-			else
-				done(false, AI.why(code, raw, took))
-			end
+			if not reply then return done(false, code == 200 and "It connected but sent no text back, try another model" or AI.why(code, raw, took)) end
+			local now = P.setup(get, c.id)
+			if P.stamp(now) ~= P.stamp(c) then return done(false, "The settings changed, test again") end
+			AI.cfg.brain, AI.cfg.verified = c.id, P.stamp(c)
+			AI.save()
+			done(true, "Connected, the AI is unlocked (" .. math.floor((took or 0) * 1000 + 0.5) .. " ms)")
 		end)
 	end
 
@@ -461,65 +467,32 @@ return function(ctx)
 	function AI.ask(chat)
 		local list = chat and chat.msgs or AI.msgs
 		if AI.isAiko() then return AI.askAiko(list) end
-		local url, key, model = AI.setup()
+		if not AI.ready() then return nil, "Test your AI key first" end
+		local c = P.setup(get, AI.cfg.provider)
 		local messages = { { role = "system", content = AI.prompt() } }
 		local from = math.max(1, #list - (AI.cfg.memory - 1))
 		for i = from, #list do
 			local m = list[i]
 			if m.role == "user" or m.role == "assistant" then messages[#messages + 1] = { role = m.role, content = m.content } end
 		end
-		local payload = { model = model, messages = messages, temperature = AI.MOODS[AI.cfg.mood] or 0.5 }
-		local effort = AI.THINKING[AI.cfg.thinking]
-		if AI.cfg.provider == "gemini" and effort and not AI.noEffort then payload.reasoning_effort = effort end
-		local body = json.encode(payload)
-		if not body then return nil, "Couldn't pack the message" end
-		local code, raw, took = AI.post(url .. "/chat/completions", key, body)
+		local reply, code, raw, took = P.chat(AI.post, json, c, messages, { temperature = AI.MOODS[AI.cfg.mood] or 0.5, effort = AI.THINKING[AI.cfg.thinking] or nil })
 		if not ctx.hub.alive then return nil, "closed" end
-		if code == 400 and payload.reasoning_effort and string.find(string.lower(raw or ""), "reasoning", 1, true) then
-			AI.noEffort = true
-			payload.reasoning_effort = nil
-			body = json.encode(payload)
-			code, raw, took = AI.post(url .. "/chat/completions", key, body)
-			if not ctx.hub.alive then return nil, "closed" end
-		end
 		if code ~= 200 then return nil, AI.why(code, raw, took) end
-		local d = json.decode(raw)
-		local choice = type(d) == "table" and type(d.choices) == "table" and d.choices[1] or nil
-		local content = type(choice) == "table" and type(choice.message) == "table" and choice.message.content or nil
-		if type(content) == "table" then
-			local parts = {}
-			for _, p in ipairs(content) do
-				if type(p) == "table" and type(p.text) == "string" then parts[#parts + 1] = p.text end
-			end
-			content = table.concat(parts)
-		end
-		if type(content) ~= "string" or Util.trim(content) == "" then return nil, "The AI didn't say anything back, try asking again" end
-		return content
+		if not reply then return nil, "The AI didn't say anything back, try asking again" end
+		return reply
 	end
 
 	function AI.fetchModels(done)
 		if AI.modelsBusy then return end
-		local url, key = AI.setup()
-		if url == "" or key == "" then return done(nil, "Add your key first") end
+		if AI.isAiko() then return done(nil, "Pick an AI service first") end
+		local c = P.setup(get, AI.cfg.provider)
+		if c.url == "" or c.key == "" then return done(nil, "Add your key first") end
 		AI.modelsBusy = true
 		task.spawn(function()
-			local code, raw = ctx.Net.request("GET", url .. "/models", { Authorization = "Bearer " .. key })
+			local list, code, raw = P.models(getRequest, json, c)
 			AI.modelsBusy = false
 			if not ctx.hub.alive then return end
-			if code ~= 200 then return done(nil, AI.why(code, raw)) end
-			local d = json.decode(raw)
-			local list = {}
-			for _, m in ipairs(type(d) == "table" and type(d.data) == "table" and d.data or {}) do
-				local id = type(m) == "table" and type(m.id) == "string" and m.id or nil
-				if id then
-					id = string.gsub(id, "^models/", "")
-					local low = string.lower(id)
-					local skip = string.find(low, "embed", 1, true) or string.find(low, "image", 1, true) or string.find(low, "tts", 1, true) or string.find(low, "veo", 1, true)
-						or string.find(low, "imagen", 1, true) or string.find(low, "audio", 1, true) or string.find(low, "live", 1, true) or string.find(low, "whisper", 1, true)
-					if not skip then list[#list + 1] = id end
-				end
-			end
-			table.sort(list, function(a, b) return a > b end)
+			if not list then return done(nil, AI.why(code, raw)) end
 			done(list)
 		end)
 	end
@@ -844,7 +817,7 @@ return function(ctx)
 		local top = UI.new("Frame", { Name = "Hello", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 140), LayoutOrder = 1 }, e)
 		ring(AI.avatar(top, "bot", 74, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10) }))
 		UI.label(top, { Name = "Hi", Text = "Hi, I'm " .. AI.name(), Font = ctx.fontB(), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 94), Size = UDim2.new(1, 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd })
-		UI.label(top, { Text = AI.ready() and (AI.isAiko() and "Tell me what to do, or let's just talk" or AI.cfg.mode == "scripts" and "What do you want to make?" or "Ask me anything, or let's just talk") or "Add your free AI key to start", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 16) })
+		UI.label(top, { Text = AI.ready() and (AI.isAiko() and "Tell me what to do, or let's just talk" or AI.cfg.mode == "scripts" and "What do you want to make?" or "Ask me anything, or let's just talk") or "Add your AI key and test it to start", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 16) })
 		if not AI.ready() then
 			local b = UI.button(e, { Name = "SetUp", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 2 })
 			UI.corner(b, 14)
@@ -1008,7 +981,7 @@ return function(ctx)
 		text = Util.trim(tostring(text or ""))
 		if text == "" or AI.busy then return end
 		if not AI.ready() then
-			notify(AI.name(), "Add your free AI key first", "info", 2.5)
+			notify(AI.name(), "Test your AI key first", "info", 2.5)
 			AI.toggleSettings(true)
 			return
 		end
@@ -1333,15 +1306,37 @@ return function(ctx)
 	local function drawKey()
 		local c = AI.cfg
 		ctx.section(settings, "AI service", 1)
-		Ctl.choice(settings, 2, "Use", { { "aiko", "Aiko" }, { "gemini", "Gemini" }, { "custom", "Other" } }, function() return c.provider end, function(x)
-			c.provider = x
+		local choices = { { id = "aiko", name = "Aiko" } }
+		for _, info in ipairs(P.LIST) do
+			choices[#choices + 1] = info
+		end
+		local function pick(id)
+			c.provider = id
 			AI.models = nil
 			AI.lastTest = nil
 			AI.save()
 			AI.drawSettings()
 			AI.drawEmpty()
 			ctx.refreshHead()
-		end)
+		end
+		if AI.picking then
+			for i, info in ipairs(choices) do
+				local row = UI.button(settings, { Name = "Provider_" .. info.id, BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2 })
+				UI.corner(row, 10)
+				UI.label(row, { Text = info.name, TextSize = 12, TextColor3 = info.id == c.provider and ctx.accentColor() or T.text, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0) })
+				ctx.Ctl.hoverable(row)
+				row.Activated:Connect(function()
+					AI.picking = false
+					pick(info.id)
+				end)
+			end
+		else
+			local current = AI.PROVIDERS[c.provider]
+			Ctl.action(settings, 2, "Service: " .. current.name .. " (tap to change)", "list-start", false, function()
+				AI.picking = true
+				AI.drawSettings()
+			end).Name = "PickService"
+		end
 		local function keyInput(order, title, field)
 			local function masked()
 				local k = c[field]
@@ -1362,49 +1357,49 @@ return function(ctx)
 			inp.box.ClearTextOnFocus = true
 			return inp
 		end
+		local function forget()
+			for _, info in ipairs(P.LIST) do
+				c[info.id .. "Key"] = ""
+			end
+			c.verified, c.brain = "", ""
+			AI.models = nil
+			AI.save()
+			notify(AI.name(), "Keys removed", "ok", 2)
+			AI.drawSettings()
+			AI.drawEmpty()
+			ctx.refreshHead()
+		end
 		if c.provider == "aiko" then
-			Ctl.note(settings, 3, "Aiko is built into the hub, so there's no key and nothing to sign up for. On her own she runs commands, moves you around and chats. Add your Relay link in Main Scripts, Setup and she gets a bigger brain and a voice. For writing whole scripts, pick Gemini.")
+			local brain = P.setup(get)
+			Ctl.note(settings, 3, AI.unlocked() and ("Aiko is awake and thinks with " .. brain.name .. " (" .. brain.model .. ").") or "Aiko is locked. Pick a service above, add your key and tap Test the connection.")
 			Ctl.action(settings, 4, "Turn on her voice and Hey Aiko", "mic-vocal", false, function()
 				if ctx.openVoice then ctx.openVoice() end
 			end)
-			if c.geminiKey ~= "" or c.customKey ~= "" then
-				Ctl.action(settings, 5, "Forget my AI keys", "trash-2", true, function()
-					c.geminiKey, c.customKey = "", ""
-					AI.save()
-					notify(AI.name(), "Keys removed", "ok", 2)
-					AI.drawSettings()
-				end, true)
-			end
+			Ctl.action(settings, 5, "Forget my AI keys", "trash-2", true, forget, true)
 			return
 		end
-		if c.provider == "gemini" then
-			Ctl.note(settings, 3, "Free, no card needed:  1  Open Google AI Studio and sign in.  2  Tap Create API key.  3  Paste it below. Google says you have to be 18 or older to use it, and on the free tier people at Google may read what you send to make their AI better, so don't share personal stuff.")
-			Ctl.action(settings, 4, "Copy the Google AI Studio link", "link", false, function()
-				copyText(AI.PROVIDERS.gemini.keyLink, "AI Studio link, open it in your browser")
-			end)
-			keyInput(5, "Gemini API key", "geminiKey")
-			Ctl.input(settings, 6, "Model", AI.PROVIDERS.gemini.model, function() return c.geminiModel end, function(x)
-				c.geminiModel = Util.trim(x)
-				AI.save()
-				ctx.refreshHead()
+		local info = AI.PROVIDERS[c.provider]
+		Ctl.note(settings, 3, "Paste your own " .. info.name .. " key, pick a model, then test it. The AI stays locked until the test works. Your key may cost money and the service's rules apply, and don't share personal stuff.")
+		if info.link then
+			Ctl.action(settings, 4, "Copy the key page link", "link", false, function()
+				copyText(info.link, info.name .. " link, open it in your browser")
 			end)
 		else
-			Ctl.note(settings, 3, "Any AI service that works like OpenAI's chat API: OpenRouter, Groq, your own server and more. Paste its base link (the part before /chat/completions), your key and a model name. Check that service's rules too.")
-			Ctl.input(settings, 4, "Base link", "https://openrouter.ai/api/v1", function() return c.customUrl end, function(x)
+			Ctl.input(settings, 4, "Base link", "https://example.com/v1", function() return c.customUrl end, function(x)
 				x = Util.trim(x)
-				if x ~= "" and not string.find(x, "^https?://") then return notify(AI.name(), "That isn't a web link", "error", 2) end
+				if x ~= "" and not string.find(x, "^https://") then return notify(AI.name(), "The link has to start with https://", "error", 2) end
 				c.customUrl = x
 				AI.models = nil
 				AI.save()
 			end)
-			keyInput(5, "API key", "customKey")
-			Ctl.input(settings, 6, "Model", "the model's name", function() return c.customModel end, function(x)
-				c.customModel = Util.trim(x)
-				AI.save()
-				ctx.refreshHead()
-				AI.drawEmpty()
-			end)
 		end
+		keyInput(5, "API key", c.provider .. "Key")
+		Ctl.input(settings, 6, "Model", info.model or "tap Show the models below", function() return c[c.provider .. "Model"] end, function(x)
+			c[c.provider .. "Model"] = Util.trim(x)
+			AI.save()
+			ctx.refreshHead()
+			AI.drawEmpty()
+		end)
 		Ctl.action(settings, 7, AI.testing and "Testing..." or "Test the connection", "wifi", false, function()
 			AI.testConnection(function(ok, text)
 				AI.lastTest = { ok = ok, text = text }
@@ -1437,7 +1432,7 @@ return function(ctx)
 				UI.label(row, { Text = id, Font = Enum.Font.Code, TextSize = 11, TextColor3 = id == cur and ctx.accentColor() or T.text, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
 				ctx.Ctl.hoverable(row)
 				row.Activated:Connect(function()
-					if c.provider == "gemini" then c.geminiModel = id else c.customModel = id end
+					c[c.provider .. "Model"] = id
 					AI.save()
 					notify(AI.name(), "Using " .. id, "ok", 2)
 					ctx.refreshHead()
@@ -1446,15 +1441,7 @@ return function(ctx)
 			end
 		end
 		ctx.section(settings, "Keys", 60)
-		Ctl.action(settings, 61, "Forget my AI keys", "trash-2", true, function()
-			c.geminiKey, c.customKey = "", ""
-			AI.models = nil
-			AI.save()
-			notify(AI.name(), "Keys removed", "ok", 2)
-			AI.drawSettings()
-			AI.drawEmpty()
-			ctx.refreshHead()
-		end, true)
+		Ctl.action(settings, 61, "Forget my AI keys", "trash-2", true, forget, true)
 		Ctl.note(settings, 62, "Your keys stay on this device in the AtsukoHub folder (ai.json), never in Copy my settings.")
 	end
 

@@ -248,23 +248,8 @@ local function blocked(s)
 end
 
 local function fallback(s,key)
-	local v=s.senses or {}
-	local obj=v.objects and v.objects[1]
-	local choices={}
-	if key=="player arriving" and v.players[1] then table.insert(choices,v.players[1].name.." just came into view.") end
-	if key=="music changed" then table.insert(choices,v.song and "Oh, now it's "..v.song.."." or "The sound here just changed.") end
-	if key=="nightfall" then table.insert(choices,"It's getting late here. Night patrol?") end
-	if key=="falling" then table.insert(choices,"That was a drop. Are you okay?") end
-	if key=="low health" then table.insert(choices,"Your health is low. Want to pause here?") end
-	if obj then table.insert(choices,"I spotted "..obj.name.." "..obj.direction..". Should we investigate?") end
-	if v.water then table.insert(choices,"Water nearby. I'll keep my feet dry.") end
-	local surface=s.surface or "ground"
-	table.insert(choices,"Is this "..surface.." a good place for my tiny kingdom?")
-	table.insert(choices,"I've been keeping an eye on the "..surface..". No surprises yet.")
-	table.insert(choices,"We could name this patch of "..surface..". Any ideas?")
-	for _,line in ipairs(choices) do
-		if not table.find(s.recent,line) then return line end
-	end
+	if key=="falling" then return "That was a drop. Are you okay?" end
+	if key=="low health" then return "Your health is low. Want to pause here?" end
 end
 
 local function speak(s,line)

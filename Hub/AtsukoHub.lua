@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "Aiko"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.24"
+local HUB_VERSION = "1.6.25"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -1049,7 +1049,7 @@ local DEFAULTS = {
 	aronaRadius = 45,
 	aronaChatter = true,
 	aronaFrequency = 2,
-	aronaEvents = false,
+	aronaEvents = true,
 	voiceSpeak = true,
 	voicePitch = 1.14,
 	voiceWake = true,
@@ -7443,11 +7443,12 @@ UI.onHover(Edge, function(on)
 end)
 
 if not Core.Boot.safe and Core.canUse("ysm") then
+	Core.AI_OFF = false
 	Core.aronaExplore = S.aronaExplore == true
 	Core.aronaChatter = S.aronaChatter ~= false
 	Core.aronaRadius = math.clamp(tonumber(S.aronaRadius) or 45, 12, 120)
 	Core.aronaFrequency = math.clamp(tonumber(S.aronaFrequency) or 2, 1, 3)
-	Core.aronaEvents = S.aronaEvents == true
+	Core.aronaEvents = S.aronaEvents ~= false
 end
 local Dock = { items = {}, order = {}, hidden = { emotes = true, ai = Core.AI_OFF or nil }, sel = nil, shown = false, token = 0, vertical = false, item = 40, thick = 52, w = 400, h = 52 }
 do
@@ -16006,7 +16007,7 @@ end
 Core.AI_CACHE = LOCAL_DIR .. "/ai_module.lua"
 Core.AI_URL = HOME_REPO .. HUB_DIR .. "/AtsukoAI.lua"
 Core.AI_FILE = LOCAL_DIR .. "/ai.json"
-Core.AI_LEVEL = 2
+Core.AI_LEVEL = 4
 function Core.aiLevel(src)
 	if type(src) ~= "string" or #src < 500 or not string.find(src, "^%s*return function%(ctx%)") then return 0 end
 	return tonumber(string.match(src, "AI%.level = (%d+)")) or 1
@@ -16059,6 +16060,7 @@ function Core.aiContext()
 		ownerName = Core.OWNER_TAG,
 		aiName = Core.AI_NAME,
 		aiko = function() return Core.aiko() end,
+		providers = Core.loadModule("ai_providers"),
 		aronaSay = function(text) if Core.Arona then Core.Arona.say(text) end end,
 		openVoice = function()
 			Panel.go("settings")
@@ -16924,6 +16926,8 @@ do
 			desc = "Nearby owners and testers can see Arona. Whisper with /w Arona in Hub Chat or the command bar, not Roblox chat.",
 			start = function()
 				if not Core.canUse("ysm") or Core.AI_OFF then return false, "Arona requires tester or owner access and AI" end
+				if not Core.aiUnlocked() then return false, "Add your AI key first: AI page, settings, AI key, then Test the connection" end
+				Core.aiko()
 				local mod, err = Core.loadModule("arona", true)
 				if not mod then return false, tostring(err) end
 				return mod.start()
@@ -27667,8 +27671,28 @@ function Core.sounds()
 	return mod
 end
 
+function Core.aiUnlocked()
+	if Core.AI_OFF or not HUB.alive then return false end
+	local providers = Core.loadModule("ai_providers")
+	return providers ~= nil and providers.ready(Core.aiGet)
+end
+
+function Core.aiSync()
+	if Core.aiUnlocked() then
+		local A = Core.aiko()
+		if A and A.syncVoice then pcall(A.syncVoice) end
+		return
+	end
+	if Cmd.isOn("arona") then Cmd.set("arona", false) end
+	if Core.Aiko then
+		pcall(Core.Aiko.destroy)
+		Core.Aiko = nil
+		Core.mods.aiko = nil
+	end
+end
+
 function Core.aiko()
-	if Core.AI_OFF or not HUB.alive then return nil end
+	if not Core.aiUnlocked() then return nil end
 	if Core.Aiko then return Core.Aiko end
 	Core.provide({ Cmd = Cmd, Player = Player })
 	local mod = Core.loadModule("aiko")
@@ -27677,6 +27701,7 @@ function Core.aiko()
 end
 
 if not Core.Boot.safe then
+	if not Core.AI_OFF then Bus.on("aicfg", function() task.defer(Core.aiSync) end) end
 	task.delay(0.5, function()
 		if not HUB.alive then return end
 		local mod = Core.sounds()
