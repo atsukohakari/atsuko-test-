@@ -2,10 +2,13 @@ local env = loadmodule("Testing/mocks/rbx_world.lua").install()
 _G.utf8 = _G.utf8 or {}
 utf8.offset = utf8.offset or function(s,n) if #s>=n then return n end end
 local R = loadmodule("Hub/modules/rabbit.lua")
-local modules={rabbit=R,arona_nav=loadmodule("Hub/modules/arona_nav.lua"),arona_mind=loadmodule("Hub/modules/arona_mind.lua")}
-for _,name in ipairs({"arona_live","arona_path","arona_state","arona_senses","aiko_brain"}) do
+local modules={rabbit=R,arona_nav=loadmodule("Hub/modules/arona_nav.lua")}
+for _,name in ipairs({"arona_live","arona_path","arona_state","arona_senses","ai_chat"}) do
 	modules[name]=loadmodule("Hub/modules/"..name..".lua")
 end
+modules.ai_chat={new=function() return {ask=function(text,info,done)
+	if text=="jump" then done("Okay.",nil,"jump") elseif text=="stay here" then done("Staying.",nil,"stay") else done("Nice grass you have here.") end
+end} end}
 local A = loadmodule("Hub/modules/arona.lua")
 local allowed, blocked, calls, stopped = false, false, 0, false
 local gui, body, drop, casts
@@ -48,7 +51,6 @@ T.eq(downloads,0)
 allowed=true
 local ok,err=A.start()
 T.ok(ok,tostring(err))
-T.ok(stopped)
 T.eq(downloads,1)
 T.ok(gui.Enabled)
 T.eq(gui.MaxDistance,65)
@@ -58,34 +60,39 @@ camera.CFrame=CFrame.new(0,0,1)
 env.run_service.Heartbeat:Fire(0.05)
 T.eq(calls,1)
 local near=gui.Size.X.Offset
-T.eq(near,282)
+A.say("hi")
+local small=gui.Size.X.Offset
+T.ok(small<120,"the bubble starts small")
+A.say(string.rep("a longer sentence ",6))
+T.ok(gui.Size.X.Offset>small)
+env.run_service.Heartbeat:Fire(0.05)
+near=gui.Size.X.Offset
+T.eq(near,282,"and grows with the message")
 camera.CFrame=CFrame.new(0,0,45)
 A.whisper("what do you see?")
 T.ok(body.Text:find("grass"))
 blocked=true
 core.aronaExplore=true
 env.run_service.Heartbeat:Fire(0.05)
-T.ok(A.describe():find("brick"))
 T.ok(gui.Size.X.Offset<near/2)
 A.whisper("Tell me a story")
 T.ok(#body.Text>0 and body.Text~="Hi there!")
 blocked=false
 T.ok(A.whisper("stay here"))
 core.aronaChatter=false
-A.say(string.rep("hello ",12).."last page")
-env.run_service.Heartbeat:Fire(11)
-T.eq(body.Text,"last page")
-env.run_service.Heartbeat:Fire(5)
+A.say(string.rep("hello ",23).."last page")
+env.run_service.Heartbeat:Fire(14)
+T.ok(body.Text:find("last page$"))
+env.run_service.Heartbeat:Fire(14)
 T.eq(gui.Enabled,false)
 T.ok(casts and casts>0)
 drop=true
 env.run_service.Heartbeat:Fire(0.05)
-T.eq(calls,4)
-T.ok(A.describe():find("solid ground"))
+T.eq(calls,5)
 A.destroy()
 T.eq(core.Arona,nil)
 env.run_service.Heartbeat:Fire(0.05)
-T.eq(calls,4)
+T.eq(calls,5)
 
 T.section("AI Character relay")
 local sync=loadmodule("Hub/modules/character_sync.lua")

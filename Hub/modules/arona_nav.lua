@@ -282,7 +282,7 @@ local function move(s,root,dt,explore)
 	local edge = not hit or not ahead or hit.Position.Y<s.pos.Y-2.5 or ahead.Position.Y<s.pos.Y-2.5
 	s.face = dir
 	local sweep = (nextPos-s.pos).Magnitude>1.3 and hit or ahead
-	if edge or hit.Position.Y>s.pos.Y+2.2 or ahead.Position.Y>s.pos.Y+2.2 or not clear(s,s.pos,sweep.Position,2.3) then
+	if edge or hit.Position.Y>s.pos.Y+2.2 or ahead.Position.Y>s.pos.Y+2.2 or not clear(s,s.pos,sweep.Position,math.abs(sweep.Position.Y-s.pos.Y)>0.3 and 2.3 or 0.85) then
 		if follow then
 			if launch(s,dir,5) or launch(s,dir,7) then return "jump" end
 			n.stuck = (n.stuck or 0)+dt

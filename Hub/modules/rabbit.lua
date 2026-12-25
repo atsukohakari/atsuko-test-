@@ -87,10 +87,8 @@ local function build(data)
 		local goal = (root.CFrame * CFrame.new(3, -3, 2)).Position
 		if not pos or (goal-pos).Magnitude > 35 then pos = goal end
 		local delta = goal - pos
-		local ai = ctx.Core.Aiko
-		local state = ai and ai.barState and ai.barState()
 		local mood
-		walking, mood = Rabbit.decide(delta.Magnitude, walking, state and state.state)
+		walking, mood = Rabbit.decide(delta.Magnitude, walking)
 		if walking then pos += delta.Unit * math.min(delta.Magnitude, 18 * dt) end
 		local face = walking and delta or root.Position - pos
 		face = Vector3.new(face.X, 0, face.Z)

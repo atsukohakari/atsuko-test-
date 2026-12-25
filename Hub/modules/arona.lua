@@ -145,6 +145,7 @@ local function showPage(s)
 	layout(s,s.text.Text)
 	s.untilAt = s.time + math.clamp(3 + #s.text.Text / 13,4,13)
 	s.gui.Enabled = true
+	updateBubble(s)
 end
 
 function Arona.say(text,private)

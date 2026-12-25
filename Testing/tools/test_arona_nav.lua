@@ -52,7 +52,7 @@ s.requestJump=true
 T.eq(step(s),"idle")
 T.eq(s.event,"blocked")
 ceiling=false
-T.section("Safe gaps, ledges, spontaneous jumps and obstructions")
+T.section("Safe gaps, ledges, no random jumps and obstructions")
 s=new()
 gap=true
 T.eq(step(s),"jump")
@@ -75,8 +75,8 @@ T.ok(s.nav.detour)
 wall=false
 s=new()
 s.nav.nextHop=0
-T.eq(step(s),"jump")
-T.eq(s.event,"jump")
+T.eq(step(s),"walk")
+T.eq(s.jumpPhase,nil)
 
 s=new()
 hurdle=true

@@ -23,18 +23,6 @@ for _, text in ipairs({"hello", "/wave", "we are here", "/e dance", "what is /w 
 	T.ok(not Core.strayWhisper(text), text)
 end
 
-T.section("movement phrases")
-local Brain = loadmodule("Hub/modules/aiko_brain.lua")
-for text, want in pairs({
-	["follow me"] = "follow", ["stay"] = "stop", ["stop"] = "stop", ["jump"] = "jump", ["look around"] = "explore",
-	["go to the fountain"] = "goto", ["save this place as Home"] = "save_place", ["return to Home"] = "goto",
-	["go home"] = "goto", ["patrol between Home and Shop"] = "patrol", ["wander"] = "wander",
-	["explore for 20 seconds"] = "explore", ["resume"] = "resume",
-}) do
-	local order = Brain.characterOrder(text)
-	T.eq(order and order.action, want)
-end
-
 T.section("private memory stays local")
 local State = loadmodule("Hub/modules/arona_state.lua")
 local memory = State.new({Core = {LOCAL_DIR = "Testing"}, LP = env.lp})
@@ -46,35 +34,38 @@ local shared = memory:describe(q, true)
 T.ok(not shared:find("strawberries", 1, true))
 T.ok(not shared:find("Treehouse", 1, true))
 
-T.section("multi step orders")
-local calls = {}
+T.section("whispers go to the AI, which moves the body")
+local calls, asked, said = {}, {}, {}
+local answer = {reply = "On my way.", verb = "goto", target = "fountain"}
 local mods = {
-	aiko_brain = Brain, arona_state = State,
+	arona_state = State,
+	ai_chat = {new = function() return {ask = function(text, info, done)
+		asked[#asked + 1] = {text = text, senses = info.senses}
+		done(answer.reply, nil, answer.verb, answer.target)
+	end} end},
 	arona_senses = {scan = function() end, describe = function() return "" end, resolve = function() return Vector3.new(5, 0, 5) end},
 	arona_path = {
 		cancel = function(s) s.path = nil end,
 		start = function(s, goal) table.insert(calls, goal.action) s.path = goal return true end,
-		step = function(s)
-			if s.path then s.path = nil return "done", "arrived" end
-		end,
+		step = function() end,
 	},
 }
 local Live = loadmodule("Hub/modules/arona_live.lua")
 local ctx = {Core = {LOCAL_DIR = "Testing", loadModule = function(n) return mods[n] end, aronaChatter = false}, LP = env.lp}
-local s = {time = 0, pos = Vector3.new(0, 0, 0), face = Vector3.new(0, 0, -1), untilAt = 0, remaining = "",
-	brainModule = {answer = function() end, describe = function() return "" end, context = function() return "" end}}
-T.ok(Live.initBody(s, ctx, function() end))
-Live.answer(s, "go to the fountain then explore for 20 seconds", true)
+local s = {time = 0, pos = Vector3.new(0, 0, 0), face = Vector3.new(0, 0, -1), untilAt = 0, remaining = ""}
+T.ok(Live.initBody(s, ctx, function(line) said[#said + 1] = line end))
+s.memory:remember("my favorite thing is strawberries")
+Live.answer(s, "could you head over to the fountain, do you remember my strawberries?", true)
+T.eq(said[#said], "On my way.")
 T.eq(calls[1], "goto")
-T.eq(#s.queue, 1)
-Live.answer(s, "what do you see?", true)
-T.eq(#s.queue, 1)
-Live.step(s, nil, 0.1)
-T.eq(calls[2], "explore")
-Live.answer(s, "go to the fountain then go to the shop", true)
+T.eq(asked[1].senses:find("favorite thing", 1, true), nil, "saved private facts are not sent")
+answer = {reply = "I love rainy days."}
+Live.answer(s, "what do you think about rain", true)
+T.eq(said[#said], "I love rainy days.", "it just chats")
+T.eq(#calls, 1)
 Live.answer(s, "stop", true)
-T.eq(s.queue, nil)
 T.eq(s.path, nil)
+T.eq(#asked, 2, "stop works without asking the AI")
 
 T.section("Selected body and private Deepseek messages")
 T.eq(Core.parseWhisper("/w Deepseek hello"),nil)

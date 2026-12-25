@@ -8,7 +8,7 @@ local fired = {}
 local S = { lyricsLang = "English", relayUrl = "" }
 local ctx = {
 	S = S,
-	Core = { Aiko = { baseUrl = function() return "https://relay.test" end } },
+	Core = { Relay = { url = function() return "wss://relay.test" end } },
 	Net = { request = function(method, url, headers, body)
 		asked[#asked + 1] = { url = url, body = Http:JSONDecode(body) }
 		if string.find(url, "/aiko/translate", 1, true) then

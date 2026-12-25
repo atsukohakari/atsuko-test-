@@ -68,15 +68,63 @@ do
 	local env = Runner.boot({ seconds = 6, before = function(e) e.genv.AtsukoAIOn = true end })
 	local core = env.core
 	T.eq(core.aiUnlocked(), false)
-	T.eq(core.aiko(), nil, "Aiko doesn't load")
 	local c = { brain = "openai", openaiKey = "sk", openaiModel = "m" }
 	c.verified = P.stamp(P.setup(function(f) return c[f] end))
 	for k, v in pairs(c) do core.aiSet(k, v) end
 	env.run(1)
 	T.eq(core.aiUnlocked(), true)
-	T.ok(core.Aiko ~= nil, "Aiko wakes up once the key is good")
 	core.aiSet("openaiKey", "changed")
 	env.run(1)
-	T.eq(core.aiUnlocked(), false)
-	T.eq(core.Aiko, nil, "and goes away when the key changes")
+	T.eq(core.aiUnlocked(), false, "a changed key locks it")
+end
+
+T.section("ai_chat: plain replies, no emojis, hidden move line")
+do
+	local Chat = loadmodule("Hub/modules/ai_chat.lua")
+	local reply, verb, target = Chat.split("Sure, coming \240\159\152\128 **now**!\nACTION: goto Red Door")
+	T.eq(reply, "Sure, coming now!")
+	T.eq(verb, "goto")
+	T.eq(target, "Red Door")
+	T.eq(select(2, Chat.split("Just chatting.")), nil)
+	local asked = {}
+	local bot = Chat.new({
+		Core = { aiGet = get, loadModule = function() return P end },
+		Net = { request = function(_, _, _, body)
+			asked[#asked + 1] = json.decode(body)
+			return 200, json.encode({ choices = { { message = { content = "I like the rain." } } } })
+		end },
+		jsonEncode = json.encode, jsonDecode = json.decode,
+	})
+	cfg.brain, cfg.openaiKey, cfg.openaiModel = "openai", "sk", "m"
+	cfg.verified = P.stamp(P.setup(get))
+	local got
+	bot.ask("do you like rain?", { name = "Arona", senses = "Floor Grass." }, function(r) got = r end)
+	task.wait(1)
+	T.eq(got, "I like the rain.")
+	bot.ask("why?", { name = "Arona" }, function() end)
+	task.wait(1)
+	T.eq(#asked[2].messages, 4, "it remembers the conversation")
+end
+
+T.section("ai page: opens with real services only")
+do
+	local Runner = loadmodule("Testing/mocks/boot_runner.lua")
+	local env = Runner.boot({ seconds = 6, before = function(e) e.genv.AtsukoAIOn = true end })
+	local hub = env.hub
+	local before = #env.errors
+	hub.Panel.go("ai")
+	env.run(2)
+	local api = hub.Pages.ai and hub.Pages.ai.api
+	T.ok(api ~= nil, "the AI page loads")
+	if api then
+		T.eq(api.cfg.provider, "gemini")
+		T.eq(api.PROVIDERS == nil or api.PROVIDERS.aiko == nil, true)
+		T.eq(api.ready(), false, "locked without a key")
+		api.toggleSettings(true)
+		env.run(1)
+	end
+	hub.Panel.go("settings")
+	hub.Panel.setTab(hub.Pages.settings, 3)
+	env.run(1)
+	T.eq(#env.errors, before, "no errors: " .. table.concat(env.errors, " / "))
 end
