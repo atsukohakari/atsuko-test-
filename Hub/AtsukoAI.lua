@@ -4,7 +4,7 @@ return function(ctx)
 	local page, root = ctx.page, ctx.root
 
 	local AI = { busy = false, busyChat = nil, withCode = false, order = 0, models = nil, modelsBusy = false, pics = {}, customPic = {}, defaultPic = nil, tab = "profile", view = "chat", query = "" }
-	AI.level = 4
+	AI.level = 5
 	page.api = AI
 
 	AI.FILE = ctx.dir .. "/ai.json"
@@ -12,12 +12,12 @@ return function(ctx)
 	AI.OLD_CHAT_FILE = ctx.dir .. "/ai_chat.json"
 	AI.PIC_INDEX = ctx.dir .. "/assets/ai_pic.txt"
 	AI.PIC_URL = ctx.aiPicUrl
-	AI.DEFAULT_NAME = type(ctx.aiName) == "string" and ctx.aiName ~= "" and ctx.aiName or "Aiko"
+	AI.DEFAULT_NAME = type(ctx.aiName) == "string" and ctx.aiName ~= "" and ctx.aiName or "AI"
 	AI.OLD_NAME = type(ctx.ownerName) == "string" and ctx.ownerName ~= "" and ctx.ownerName or "Atsuko Hakari"
 	AI.MAX_CHATS = 30
 	AI.MAX_MSGS = 40
 	local P = ctx.providers
-	AI.PROVIDERS = { aiko = { name = "Aiko", url = "", model = "built in" } }
+	AI.PROVIDERS = {}
 	for _, info in ipairs(P.LIST) do
 		AI.PROVIDERS[info.id] = info
 	end
@@ -27,7 +27,7 @@ return function(ctx)
 		detailed = "Give fuller answers when it helps. For a script, put all of it in one ```lua code block with helpful comments in it, then walk through how it works step by step and mention which keys or buttons it uses.",
 	}
 	AI.MODES = {
-		chatty = "Be a real chat buddy: talk about anything the user wants, like games, anime, music, school, their day, random questions, jokes or advice, in a warm, playful and natural way. Show real interest, ask a little question back now and then to keep the chat going, and use an emoji sometimes when it fits.",
+		chatty = "Be a real chat buddy: talk about anything the user wants, like games, anime, music, school, their day, random questions, jokes or advice, in a warm, playful and natural way. Show real interest, ask a little question back now and then to keep the chat going.",
 		balanced = "You can chat about anything the user brings up in a friendly way, but keep it short and to the point.",
 		scripts = "Stick to Roblox scripting help. If the user talks about something else, answer in a sentence and kindly bring it back to scripting.",
 	}
@@ -41,21 +41,8 @@ return function(ctx)
 		{ "wand", "Fly with E, stop with Q", "Make me fly with E and stop with Q" },
 		{ "code-xml", "Fix my Editor code", "Fix the code in my Editor" },
 	}
-	AI.AIKO_IDEAS = {
-		{ "plane", "Make me fly", "Make me fly" },
-		{ "sparkles", "Tell me a joke", "Tell me a joke" },
-		{ "users", "Who's here?", "Who is here?" },
-		{ "headphones", "Put some music on", "Play some music" },
-	}
-	AI.SCRIPT_IDEAS = {
-		{ "wand", "Fly with E, stop with Q", "Make me fly with E and stop with Q" },
-		{ "rotate-ccw", "A button that resets me", "Make a button on my screen that resets my character" },
-		{ "code-xml", "Fix my Editor code", "Fix the code in my Editor" },
-		{ "notebook-text", "Explain my Editor script", "Explain what my Editor script does" },
-	}
-
 	AI.DEFAULTS = {
-		provider = "aiko",
+		provider = "gemini",
 		brain = "",
 		verified = "",
 		customUrl = "",
@@ -127,7 +114,7 @@ return function(ctx)
 			end
 		end
 		local c = AI.cfg
-		if not AI.PROVIDERS[c.provider] then c.provider = "aiko" end
+		if not AI.PROVIDERS[c.provider] then c.provider = AI.PROVIDERS[c.brain] and c.brain or "gemini" end
 		if not AI.LENGTHS[c.length] then c.length = "normal" end
 		if not AI.MOODS[c.mood] then c.mood = "balanced" end
 		if not AI.MODES[c.mode] then c.mode = "chatty" end
@@ -149,14 +136,10 @@ return function(ctx)
 		if s then FS.write(AI.FILE, s) end
 		if ctx.Bus and ctx.Bus.fire then ctx.Bus.fire("aicfg") end
 	end
-	function AI.isAiko()
-		return AI.cfg.provider == "aiko"
-	end
 	local function get(field)
 		return AI.cfg[field]
 	end
 	function AI.setup()
-		if AI.isAiko() then return "", "", AI.PROVIDERS.aiko.model end
 		local c = P.setup(get, AI.cfg.provider)
 		return c.url, c.key, c.model
 	end
@@ -164,7 +147,6 @@ return function(ctx)
 		return P.ready(get)
 	end
 	function AI.ready()
-		if AI.isAiko() then return type(ctx.aiko) == "function" and AI.unlocked() end
 		local stamp = P.stamp(P.setup(get, AI.cfg.provider))
 		return stamp ~= nil and AI.cfg.verified == stamp
 	end
@@ -177,6 +159,7 @@ return function(ctx)
 		local lines = {
 			"You are " .. AI.name() .. ", the AI friend inside Atsuko Hub, a Roblox script hub. If someone asks your name, it's " .. AI.name() .. ".",
 			AI.MODES[c.mode] or AI.MODES.chatty,
+			"Plain text only, never use emojis. You are a normal AI that can talk about anything, never say you only take commands.",
 			"You're also really good at Roblox Luau scripting. When the user asks for a script or help with code, help them write, fix and understand Luau scripts they run on their own Roblox client through their executor (LocalScript-style code, game.Players.LocalPlayer). Use game:GetService, task.wait, task.spawn and task.delay (not the old wait/spawn/delay), and prefer plain Roblox APIs over executor-only functions.",
 			"If the user shares code, point out the bug in one line, then give the fixed version.",
 			AI.LENGTHS[c.length] or AI.LENGTHS.normal,
@@ -424,7 +407,6 @@ return function(ctx)
 
 	function AI.testConnection(done)
 		if AI.testing then return end
-		if AI.isAiko() then return done(false, "Pick an AI service first") end
 		local c = P.setup(get, AI.cfg.provider)
 		if c.url == "" or c.key == "" then return done(false, "Add your key first") end
 		if c.model == "" then return done(false, "Pick a model first: tap Show the models my key can use") end
@@ -442,31 +424,8 @@ return function(ctx)
 		end)
 	end
 
-	function AI.askAiko(list)
-		local A = ctx.aiko and ctx.aiko()
-		if type(A) ~= "table" or type(A.reply) ~= "function" then
-			return nil, AI.name() .. " didn't load. Check your internet, then try again"
-		end
-		local last
-		for i = #list, 1, -1 do
-			if list[i].role == "user" then
-				last = list[i]
-				break
-			end
-		end
-		local text = last and tostring(last.show or last.content) or ""
-		if last and last.withCode then text = text .. " script" end
-		local ok, reply = pcall(A.reply, text, { source = "ai" })
-		if not ctx.hub.alive then return nil, "closed" end
-		if not ok then return nil, AI.name() .. " got confused: " .. Util.firstLine(tostring(reply)) end
-		if type(reply) ~= "string" or Util.trim(reply) == "" then return nil, AI.name() .. " didn't say anything back, try again" end
-		if A.speak then pcall(A.speak, reply) end
-		return reply
-	end
-
 	function AI.ask(chat)
 		local list = chat and chat.msgs or AI.msgs
-		if AI.isAiko() then return AI.askAiko(list) end
 		if not AI.ready() then return nil, "Test your AI key first" end
 		local c = P.setup(get, AI.cfg.provider)
 		local messages = { { role = "system", content = AI.prompt() } }
@@ -484,7 +443,6 @@ return function(ctx)
 
 	function AI.fetchModels(done)
 		if AI.modelsBusy then return end
-		if AI.isAiko() then return done(nil, "Pick an AI service first") end
 		local c = P.setup(get, AI.cfg.provider)
 		if c.url == "" or c.key == "" then return done(nil, "Add your key first") end
 		AI.modelsBusy = true
@@ -817,7 +775,7 @@ return function(ctx)
 		local top = UI.new("Frame", { Name = "Hello", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 140), LayoutOrder = 1 }, e)
 		ring(AI.avatar(top, "bot", 74, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10) }))
 		UI.label(top, { Name = "Hi", Text = "Hi, I'm " .. AI.name(), Font = ctx.fontB(), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 94), Size = UDim2.new(1, 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd })
-		UI.label(top, { Text = AI.ready() and (AI.isAiko() and "Tell me what to do, or let's just talk" or AI.cfg.mode == "scripts" and "What do you want to make?" or "Ask me anything, or let's just talk") or "Add your AI key and test it to start", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 16) })
+		UI.label(top, { Text = AI.ready() and (AI.cfg.mode == "scripts" and "What do you want to make?" or "Ask me anything, or let's just talk") or "Add your AI key and test it to start", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 16) })
 		if not AI.ready() then
 			local b = UI.button(e, { Name = "SetUp", BackgroundColor3 = T.card, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 2 })
 			UI.corner(b, 14)
@@ -831,7 +789,7 @@ return function(ctx)
 		for r = 1, 2 do
 			local rowF = UI.new("Frame", { Name = "Ideas", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 64), LayoutOrder = 1 + r }, e)
 			for c = 1, 2 do
-				local idea = (AI.isAiko() and AI.AIKO_IDEAS or AI.cfg.mode == "scripts" and AI.SCRIPT_IDEAS or AI.IDEAS)[(r - 1) * 2 + c]
+				local idea = (AI.cfg.mode == "scripts" and AI.SCRIPT_IDEAS or AI.IDEAS)[(r - 1) * 2 + c]
 				local b = UI.button(rowF, { Name = "Idea", BackgroundColor3 = T.card, Position = UDim2.new((c - 1) * 0.5, (c - 1) * 4, 0, 0), Size = UDim2.new(0.5, -4, 1, 0) })
 				UI.corner(b, 14)
 				UI.accent(UI.icon(idea[1], 14, ctx.accentColor(), b, { Position = UDim2.fromOffset(12, 11) }), "ImageColor3")
@@ -1256,7 +1214,7 @@ return function(ctx)
 		ring(AI.avatar(pv, "bot", 60, { Position = UDim2.fromOffset(13, 13) }))
 		UI.label(pv, { Name = "BotName", Text = AI.name(), Font = ctx.fontB(), TextSize = 15, Position = UDim2.fromOffset(86, 22), Size = UDim2.new(1, -98, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd })
 		local _, _, model = AI.setup()
-		UI.label(pv, { Text = AI.isAiko() and "Your AI friend  ·  built into the hub" or AI.ready() and ("Your script helper  ·  " .. model) or "Your script helper  ·  add a key to start", TextSize = 10, TextColor3 = T.sub, Position = UDim2.fromOffset(86, 44), Size = UDim2.new(1, -98, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
+		UI.label(pv, { Text = AI.ready() and ("Your script helper  ·  " .. model) or "Your script helper  ·  add a key to start", TextSize = 10, TextColor3 = T.sub, Position = UDim2.fromOffset(86, 44), Size = UDim2.new(1, -98, 0, 14), TextTruncate = Enum.TextTruncate.AtEnd })
 		Ctl.input(settings, 3, "Name", AI.DEFAULT_NAME, function() return c.botName end, function(x)
 			local before = c.botName
 			AI.set("botName", x)
@@ -1306,7 +1264,7 @@ return function(ctx)
 	local function drawKey()
 		local c = AI.cfg
 		ctx.section(settings, "AI service", 1)
-		local choices = { { id = "aiko", name = "Aiko" } }
+		local choices = {}
 		for _, info in ipairs(P.LIST) do
 			choices[#choices + 1] = info
 		end
@@ -1368,15 +1326,6 @@ return function(ctx)
 			AI.drawSettings()
 			AI.drawEmpty()
 			ctx.refreshHead()
-		end
-		if c.provider == "aiko" then
-			local brain = P.setup(get)
-			Ctl.note(settings, 3, AI.unlocked() and ("Aiko is awake and thinks with " .. brain.name .. " (" .. brain.model .. ").") or "Aiko is locked. Pick a service above, add your key and tap Test the connection.")
-			Ctl.action(settings, 4, "Turn on her voice and Hey Aiko", "mic-vocal", false, function()
-				if ctx.openVoice then ctx.openVoice() end
-			end)
-			Ctl.action(settings, 5, "Forget my AI keys", "trash-2", true, forget, true)
-			return
 		end
 		local info = AI.PROVIDERS[c.provider]
 		Ctl.note(settings, 3, "Paste your own " .. info.name .. " key, pick a model, then test it. The AI stays locked until the test works. Your key may cost money and the service's rules apply, and don't share personal stuff.")

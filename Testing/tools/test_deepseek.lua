@@ -3,7 +3,7 @@ _G.utf8=_G.utf8 or {}
 utf8.offset=utf8.offset or function(s,n) if #s>=n then return n end end
 local A=loadmodule("Hub/modules/arona.lua")
 local modules={}
-for _,name in ipairs({"rabbit","arona_nav","arona_mind","arona_live","arona_path","arona_state","arona_senses","aiko_brain"}) do
+for _,name in ipairs({"rabbit","arona_nav","arona_live","arona_path","arona_state","arona_senses","ai_chat"}) do
 	modules[name]=loadmodule("Hub/modules/"..name..".lua")
 end
 local allowed,downloads,calls=false,0,0

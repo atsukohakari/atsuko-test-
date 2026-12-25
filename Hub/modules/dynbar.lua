@@ -23,7 +23,6 @@ function Bar.palette()
 	end
 end
 Bar.palette()
-Bar.AIKO_WORDS = { thinking = "thinking", listening = "listening", speaking = "speaking" }
 Bar.UNITS = { fps = "FPS", tps = "TPS", ping = "ms" }
 Bar.SEP = "  \194\183  "
 
@@ -42,7 +41,6 @@ end
 
 function Bar.mode(info)
 	if type(info) ~= "table" then return "rest" end
-	if type(info.aiko) == "table" and Bar.AIKO_WORDS[info.aiko.state] then return "aiko" end
 	local music, script = has(info)
 	if music and info.playing then return "music" end
 	if script then return "script" end
@@ -378,33 +376,6 @@ local function script(info)
 	return x + 5, h
 end
 
-local function aiko(info)
-	local P = bar.parts
-	local h = Bar.TALL_H
-	local x = orb(13, accent())
-	local name = ctx.aikoName or "Aiko"
-	local nw = width(name, 12, ctx.FONT_B) + 2
-	P.title.Visible = true
-	P.title.Text = name
-	P.title.TextSize = 12
-	P.title.TextColor3 = Bar.WHITE
-	place(P.title, x, nw, h)
-	x += nw + Bar.GAP
-	local word = Bar.AIKO_WORDS[info.aiko.state]
-	if info.aiko.state == "speaking" then
-		P.sub.Text = word
-		x = layoutBars(x) + 14
-	else
-		local sw = width(word, 12, ctx.FONT_B) + 2
-		P.sub.Visible = true
-		P.sub.Text = word
-		P.sub.TextColor3 = accent()
-		place(P.sub, x, sw, h)
-		x += sw + 14
-	end
-	return x, h
-end
-
 local function fadeIn()
 	local P = bar.parts
 	if not moving() then return end
@@ -441,9 +412,7 @@ function Bar.update(info)
 	paint()
 	hideAll()
 	local w, h
-	if mode == "aiko" then
-		w, h = aiko(info)
-	elseif mode == "script" then
+	if mode == "script" then
 		w, h = script(info)
 	elseif mode == "music" then
 		w, h = music(info)
@@ -464,7 +433,7 @@ function Bar.beat(dt, level)
 	bar.beat = (bar.beat + (dt or 0)) % 1000
 	local info = bar.info
 	local playing = info and info.playing
-	local live = (bar.mode == "music" and playing) or (bar.mode == "aiko" and info and info.aiko and info.aiko.state == "speaking")
+	local live = (bar.mode == "music" and playing)
 	if P.halo and P.halo.Visible then
 		local pulse = 0.5 + 0.5 * math.sin(bar.beat * 4)
 		P.halo.Size = UDim2.fromOffset(12 + math.floor(pulse * 8 + 0.5), 12 + math.floor(pulse * 8 + 0.5))

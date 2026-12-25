@@ -39,11 +39,6 @@ local function geminiKey()
 end
 
 local function relayUrl()
-	local A = ctx.Core and ctx.Core.Aiko
-	if A and A.baseUrl then
-		local ok, u = pcall(A.baseUrl)
-		if ok and type(u) == "string" then return u end
-	end
 	local R = ctx.Core and ctx.Core.Relay
 	if R and R.url then
 		local ok, u = pcall(R.url)

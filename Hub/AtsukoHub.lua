@@ -3,10 +3,10 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local Core = {}
 Core.SELF = SELF_CHUNK
 Core.OWNER_TAG = "Atsuko Hakari"
-Core.AI_NAME = "Aiko"
+Core.AI_NAME = "AI"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.26"
+local HUB_VERSION = "1.6.27"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -1044,28 +1044,13 @@ local DEFAULTS = {
 	moved = {},
 	editorWrap = false,
 	lastVersion = "",
-	voiceBeta = false,
 	characterSkin = "arona1",
 	aronaExplore = false,
 	aronaRadius = 45,
 	aronaChatter = true,
 	aronaFrequency = 2,
 	aronaEvents = true,
-	voiceSpeak = true,
-	voicePitch = 1.14,
-	voiceWake = true,
-	voiceRoom = "",
-	aikoReact = true,
-	aikoCloud = true,
-	aikoGemini = true,
-	aikoChatty = false,
-	voiceName = "ashley",
-	voiceStyle = "clean",
-	voiceVolume = 1,
 	aikoRelayKey = "",
-	aikoFishKey = "",
-	aikoFishVoice = "",
-	aikoWatch = true,
 	lyricsLang = "English",
 	lyricsAuto = true,
 	lyricsBoth = true,
@@ -1338,29 +1323,11 @@ function Core.normalizeSettings()
 		if type(it) == "table" and type(it.slug) == "string" and type(it.title) == "string" and #saved < 100 then saved[#saved + 1] = it end
 	end
 	S.sbSaved = saved
-	if type(S.voiceBeta) ~= "boolean" then S.voiceBeta = false end
-	if type(S.voiceSpeak) ~= "boolean" then S.voiceSpeak = true end
-	if type(S.voiceWake) ~= "boolean" then S.voiceWake = true end
-	if type(S.aikoReact) ~= "boolean" then S.aikoReact = true end
-	if type(S.aikoCloud) ~= "boolean" then S.aikoCloud = true end
-	if type(S.aikoGemini) ~= "boolean" then S.aikoGemini = true end
-	if type(S.aikoChatty) ~= "boolean" then S.aikoChatty = false end
-	if not table.find({ "ashley", "melo", "luna", "thalia", "phoebe", "leda", "zephyr", "kore", "fish" }, S.voiceName) then S.voiceName = "ashley" end
 	if type(S.aikoRelayKey) ~= "string" then S.aikoRelayKey = "" end
-	if type(S.aikoWatch) ~= "boolean" then S.aikoWatch = true end
 	if type(S.lyricsLang) ~= "string" then S.lyricsLang = "" end
 	S.lyricsLang = string.sub(Util.trim(string.gsub(S.lyricsLang, "[%c<>]", "")), 1, 30)
 	if type(S.lyricsBoth) ~= "boolean" then S.lyricsBoth = true end
 	S.aikoRelayKey = string.sub(Util.trim(S.aikoRelayKey), 1, 80)
-	if type(S.aikoFishKey) ~= "string" then S.aikoFishKey = "" end
-	S.aikoFishKey = string.sub(Util.trim(S.aikoFishKey), 1, 120)
-	if type(S.aikoFishVoice) ~= "string" then S.aikoFishVoice = "" end
-	S.aikoFishVoice = string.sub(Util.trim(S.aikoFishVoice), 1, 200)
-	if not table.find({ "clean", "robot", "echo", "radio", "room", "chipmunk" }, S.voiceStyle) then S.voiceStyle = "clean" end
-	S.voiceVolume = math.clamp(tonumber(S.voiceVolume) or 1, 0, 2)
-	S.voicePitch = math.clamp(tonumber(S.voicePitch) or 1.14, 0.85, 1.45)
-	if type(S.voiceRoom) ~= "string" then S.voiceRoom = "" end
-	S.voiceRoom = string.sub(string.gsub(S.voiceRoom, "[^%w%-]", ""), 1, 48)
 end
 
 function Core.loadSettings()
@@ -1392,7 +1359,7 @@ function Core.loadSettings()
 end
 
 Core.saveQueued = false
-Core.SECRET_SETTINGS = { ytSearchKey = true, aikoRelayKey = true, aikoFishKey = true, importlyKey = true }
+Core.SECRET_SETTINGS = { ytSearchKey = true, aikoRelayKey = true, importlyKey = true }
 
 local function saveSettings()
 	if Core.saveQueued then return end
@@ -16009,7 +15976,7 @@ end
 Core.AI_CACHE = LOCAL_DIR .. "/ai_module.lua"
 Core.AI_URL = HOME_REPO .. HUB_DIR .. "/AtsukoAI.lua"
 Core.AI_FILE = LOCAL_DIR .. "/ai.json"
-Core.AI_LEVEL = 4
+Core.AI_LEVEL = 5
 function Core.aiLevel(src)
 	if type(src) ~= "string" or #src < 500 or not string.find(src, "^%s*return function%(ctx%)") then return 0 end
 	return tonumber(string.match(src, "AI%.level = (%d+)")) or 1
@@ -16061,13 +16028,8 @@ function Core.aiContext()
 		UserInputService = UserInputService,
 		ownerName = Core.OWNER_TAG,
 		aiName = Core.AI_NAME,
-		aiko = function() return Core.aiko() end,
 		providers = Core.loadModule("ai_providers"),
 		aronaSay = function(text) if Core.Arona then Core.Arona.say(text) end end,
-		openVoice = function()
-			Panel.go("settings")
-			if Pages.settings then Panel.setTab(Pages.settings, 3) end
-		end,
 		aiPicUrl = HOME_REPO .. HUB_DIR .. "/ai.png",
 		asset = function(path)
 			if not X.getcustomasset then return nil end
@@ -16929,7 +16891,6 @@ do
 			start = function()
 				if not Core.canUse("ysm") or Core.AI_OFF then return false, "AI Character requires tester or owner access and AI" end
 				if not Core.aiUnlocked() then return false, "Add your AI key first: AI page, settings, AI key, then Test the connection" end
-				Core.aiko()
 				local mod, err = Core.loadModule("arona", true)
 				if not mod then return false, tostring(err) end
 				return mod.start()
@@ -16942,7 +16903,7 @@ do
 		Cmd.add({
 			id = "rabbit", name = "Rabbit 01", icon = "box", cat = "Visual", kind = "toggle",
 			usage = "rabbit", offNames = { "unrabbit" }, excl = { "arona" },
-			desc = "A local YSM companion that follows you and reacts to Aiko.",
+			desc = "A local YSM companion that follows you and walks beside you.",
 			start = function()
 				if not Core.canUse("ysm") then return false, "Owner or tester access required" end
 				local mod, err = Core.loadModule("rabbit", true)
@@ -19526,10 +19487,6 @@ function Cmd.pal.remember(text)
 end
 
 function Cmd.pal.runText(text)
-	if S.voiceBeta and Core.Aiko and Core.Aiko.handleChat and Core.Aiko.handleChat(text) then
-		Cmd.pal.close()
-		return true
-	end
 	local ok = Cmd.exec(text)
 	if ok then
 		Cmd.pal.remember(string.gsub(Util.trim(text), "^[;:/!%-]+", ""))
@@ -19759,11 +19716,10 @@ do
 			root = game,
 			dispatch = function() return Core.Dispatch end,
 			defer = function(f) task.defer(f) end,
-			claim = function(text) return Core.parseWhisper(text) ~= nil or Core.Aiko ~= nil and Core.Aiko.claims ~= nil and Core.Aiko.claims(text) end,
+			claim = function(text) return Core.parseWhisper(text) ~= nil end,
 			take = function(text)
 				local whisper = Core.parseWhisper(text)
 				if whisper then return Core.whisper(whisper) end
-				if Core.Aiko and Core.Aiko.handleChat then Core.Aiko.handleChat(text) end
 			end,
 		})
 		Core.Boot.done("hook:chat")
@@ -19857,7 +19813,6 @@ do
 	local function onChat(msg, via)
 		if not HUB.alive or type(msg) ~= "string" then return end
 		if Core.heardTwice(msg, via, os.clock()) then return end
-		if Core.Aiko and Core.Aiko.handleChat and Core.Aiko.handleChat(msg) then return end
 		local D = Core.Dispatch
 		if D then
 			local consumed, info = D:handle(msg, "chat")
@@ -21843,159 +21798,14 @@ end
 		end
 	end)
 	Ctl.action(v, 9, "Open the AI", "sparkles", false, function() Panel.go("ai") end)
-	section(v, "Aiko", 10)
-	local voiceNote = Ctl.note(v, 11, "Off")
-	local function voiceRefresh()
-		local A = Core.Aiko
-		if A and A.status then
-			voiceNote.Text = select(1, A.status())
-		else
-			voiceNote.Text = S.voiceBeta and "Waking Aiko up..." or "Off"
-		end
-	end
-	local function aikoSet(field, x)
-		S[field] = x
+	section(v, "Relay", 10)
+	reg(Ctl.input(v, 11, "Relay key", "only if your Relay has one", function() return S.aikoRelayKey ~= "" and "saved" or "" end, function(x)
+		x = string.sub(Util.trim(x), 1, 80)
+		if x == "saved" then return end
+		S.aikoRelayKey = x
 		saveSettings()
-	end
-	reg(Ctl.toggle(v, 12, "Enable Aiko", "Talk to her from chat, the command bar or your mic. She watches the game too", function() return S.voiceBeta end, function(x)
-		aikoSet("voiceBeta", x)
-		local A = Core.aiko and Core.aiko()
-		if A and A.syncVoice then pcall(A.syncVoice) end
-		voiceRefresh()
-		notify(Core.AI_NAME, x and "I'm awake. Say hey aiko in chat" or "Okay, I'll be quiet", x and "ok" or "info", 2.5)
+		notify("Relay", x == "" and "Relay key removed" or "Relay key saved", "ok", 2)
 	end))
-	reg(Ctl.toggle(v, 13, "Speak out loud", "Needs the Relay link, a Gemini key or a Fish Audio key", function() return S.voiceSpeak end, function(x)
-		aikoSet("voiceSpeak", x)
-		if not x and Core.Aiko and Core.Aiko.stopVoice then pcall(Core.Aiko.stopVoice) end
-		voiceRefresh()
-	end))
-	reg(Ctl.choice(v, 14, "Voice", { { "ashley", "Ashley" }, { "melo", "Melo" }, { "luna", "Luna" }, { "leda", "Leda" }, { "fish", "Fish" } }, function() return S.voiceName end, function(x)
-		aikoSet("voiceName", x)
-		voiceRefresh()
-	end))
-	reg(Ctl.choice(v, 15, "Voice style", { { "clean", "Clean" }, { "robot", "Robot" }, { "echo", "Echo" }, { "radio", "Radio" }, { "room", "Room" }, { "chipmunk", "Chipmunk" } }, function() return S.voiceStyle end, function(x)
-		aikoSet("voiceStyle", x)
-	end))
-	reg(Ctl.slider(v, 16, "Voice volume", 0, 2, 0.05, function() return S.voiceVolume end, function(x)
-		aikoSet("voiceVolume", x)
-	end, function(x) return math.floor(x * 100 + 0.5) .. "%" end))
-	reg(Ctl.slider(v, 17, "Voice pitch", 0.90, 1.35, 0.02, function() return S.voicePitch end, function(x)
-		aikoSet("voicePitch", x)
-	end, function(x) return string.format("%.2fx", x) end))
-	reg(Ctl.toggle(v, 18, "Hey Aiko in chat", "Works in the command bar too. Turn on Hide my commands from chat to keep it out of the room", function() return S.voiceWake end, function(x)
-		aikoSet("voiceWake", x)
-	end))
-	reg(Ctl.toggle(v, 19, "Reacts to the game", "Low health, dying, people joining, a new game", function() return S.aikoReact end, function(x)
-		aikoSet("aikoReact", x)
-	end))
-	reg(Ctl.toggle(v, 20, "Talks by herself", "Says something now and then when it's quiet", function() return S.aikoChatty end, function(x)
-		aikoSet("aikoChatty", x)
-	end))
-	reg(Ctl.toggle(v, 21, "Watches the game", "Comments now and then on what other players say and do", function() return S.aikoWatch end, function(x)
-		aikoSet("aikoWatch", x)
-	end))
-	reg(Ctl.toggle(v, 22, "Bigger brain", "Real AI answers from Gemini or your Relay", function() return S.aikoCloud end, function(x)
-		aikoSet("aikoCloud", x)
-		voiceRefresh()
-	end))
-	reg(Ctl.toggle(v, 23, "Use my Gemini key", "If you added one on the AI page, she thinks with it first", function() return S.aikoGemini end, function(x)
-		aikoSet("aikoGemini", x)
-		voiceRefresh()
-	end))
-	local roomInput = reg(Ctl.input(v, 24, "Mic room code", "made for you", function() return S.voiceRoom end, function(x)
-		x = string.sub(string.gsub(Util.trim(tostring(x or "")), "[^%w%-]", ""), 1, 48)
-		if x == S.voiceRoom then return end
-		if x ~= "" and #x < 12 then
-			notify(Core.AI_NAME, "Use at least 12 letters or numbers so nobody can guess it", "error", 3)
-			return
-		end
-		aikoSet("voiceRoom", x)
-		local A = Core.aiko and Core.aiko()
-		if A and A.ensureRoom then pcall(A.ensureRoom) end
-		if A and A.syncVoice then pcall(A.syncVoice) end
-		voiceRefresh()
-	end))
-	reg(Ctl.input(v, 25, "Relay key", "only if your Relay has one", function() return S.aikoRelayKey ~= "" and "saved" or "" end, function(x)
-		x = string.sub(Util.trim(tostring(x or "")), 1, 80)
-		if x == "saved" then return end
-		aikoSet("aikoRelayKey", x)
-		notify(Core.AI_NAME, x == "" and "Relay key removed" or "Relay key saved", "ok", 2)
-	end))
-	reg(Ctl.input(v, 26, "Fish Audio key", "free key from fish.audio, for the Fish voice", function() return S.aikoFishKey ~= "" and "saved" or "" end, function(x)
-		x = string.sub(Util.trim(tostring(x or "")), 1, 120)
-		if x == "saved" then return end
-		aikoSet("aikoFishKey", x)
-		voiceRefresh()
-		notify(Core.AI_NAME, x == "" and "Fish Audio key removed" or "Fish Audio key saved. Pick Fish under Voice", "ok", 2.5)
-	end))
-	reg(Ctl.input(v, 27, "Fish voice", "paste a voice link from fish.audio", function() return S.aikoFishVoice end, function(x)
-		x = Util.trim(tostring(x or ""))
-		if x == S.aikoFishVoice then return end
-		local A = Core.aiko and Core.aiko()
-		local id = x ~= "" and A and A.fishId and A.fishId(x) or nil
-		if x ~= "" and A and A.fishId and not id then
-			notify(Core.AI_NAME, "That doesn't look like a Fish Audio voice link", "error", 3)
-			return
-		end
-		aikoSet("aikoFishVoice", id or string.sub(x, 1, 200))
-		voiceRefresh()
-		notify(Core.AI_NAME, x == "" and "Back to Fish's default voice" or "Fish voice saved", "ok", 2)
-	end))
-	Ctl.buttons(v, 28, {
-		{ "mic-vocal", "Copy mic link", function()
-			local A = Core.aiko and Core.aiko()
-			local link = A and A.voiceLink and A.voiceLink()
-			if link then
-				copyText(link, "Mic link, open it on your phone")
-			else
-				notify(Core.AI_NAME, "Set your Relay link first (Main Scripts, Setup, Relay link)", "info", 3.5)
-			end
-		end },
-		{ "refresh-cw", "New code", function()
-			local A = Core.aiko and Core.aiko()
-			if not (A and A.ensureRoom) then return end
-			A.ensureRoom(true)
-			if A.syncVoice then pcall(A.syncVoice) end
-			if roomInput and roomInput.render then roomInput.render() end
-			notify(Core.AI_NAME, "New mic room code. Copy the mic link again on your phone", "ok", 3)
-		end },
-		{ "volume-2", "Test voice", function()
-			local A = Core.aiko and Core.aiko()
-			if not (A and A.voiceCheck) then
-				notify(Core.AI_NAME, "Aiko didn't load yet, try again in a moment", "info", 2.5)
-				return
-			end
-			local ok, why = A.voiceCheck()
-			if not ok then
-				notify(Core.AI_NAME, why, "info", 3.5)
-				return
-			end
-			A.say("Hi! It's me, Aiko. Can you hear me?", "info", 3)
-		end },
-	})
-	Ctl.input(v, 29, "Ask Aiko", "make me fly", function() return "" end, function(x)
-		x = Util.trim(tostring(x or ""))
-		if x == "" then return end
-		local A = Core.aiko and Core.aiko()
-		if A and A.ask then
-			local q = A.parseWake and A.parseWake(x)
-			A.ask(q ~= nil and q or x, "settings")
-		end
-	end)
-	Ctl.action(v, 30, "Forget what Aiko knows about me", "trash-2", true, function()
-		local A = Core.aiko and Core.aiko()
-		if A and A.forget and A.forget() then notify(Core.AI_NAME, "Okay, I forgot everything. Who are you again?", "ok", 3) end
-	end, true)
-	Bus.on("relay", voiceRefresh)
-	voiceRefresh()
-	Bus.on("aicfg", function()
-		for _, inp in ipairs(inputs) do
-			if UserInputService:GetFocusedTextBox() ~= inp.box then inp.render() end
-		end
-	end)
-	for _, inp in ipairs(inputs) do
-		reg(inp)
-	end
 end)()
 
 Core.setupBuilt = false
@@ -25316,8 +25126,7 @@ function Core.barInfo(song, playing, art)
 		local ok, p = pcall(R.provider)
 		if ok and type(p) == "table" then reanim = p.name end
 	end
-	local aiko = Core.Aiko and Core.Aiko.barState and Core.Aiko.barState() or nil
-	return { song = song, playing = playing, art = art, clock = S.barClock and Util.shortTime(S.clock24) or "", stats = Core.barStats(), scripts = scripts, reanim = reanim, aiko = aiko, now = os.clock() }
+	return { song = song, playing = playing, art = art, clock = S.barClock and Util.shortTime(S.clock24) or "", stats = Core.barStats(), scripts = scripts, reanim = reanim, now = os.clock() }
 end
 
 function Core.refreshBar()
@@ -25328,7 +25137,6 @@ end
 
 do
 	local barCtx = setmetatable({
-		aikoName = Core.AI_NAME,
 		onLogo = function()
 			if HUB.hidden or not Panel.open then
 				if Panel.mode ~= "bar" then Panel.openBar() end
@@ -25344,9 +25152,6 @@ do
 			local snd
 			if mode == "music" then
 				snd = Player.sound
-			elseif mode == "aiko" and Core.Aiko and Core.Aiko.voice then
-				local v = Core.Aiko.voice()
-				snd = v and v.sound
 			end
 			local ok, loud = pcall(function() return snd and snd.PlaybackLoudness end)
 			return ok and tonumber(loud) and loud / 300 or nil
@@ -25358,7 +25163,6 @@ do
 	if mod then
 		Core.DynBar = mod
 		Pill.setArt(nil)
-		Bus.on("aiko", Core.refreshBar)
 		Core.refreshBar()
 	else
 		Log.add("error", "Hub", "dynamic bar: " .. tostring(err))
@@ -27704,26 +27508,7 @@ function Core.aiUnlocked()
 end
 
 function Core.aiSync()
-	if Core.aiUnlocked() then
-		local A = Core.aiko()
-		if A and A.syncVoice then pcall(A.syncVoice) end
-		return
-	end
-	if Cmd.isOn("arona") then Cmd.set("arona", false) end
-	if Core.Aiko then
-		pcall(Core.Aiko.destroy)
-		Core.Aiko = nil
-		Core.mods.aiko = nil
-	end
-end
-
-function Core.aiko()
-	if not Core.aiUnlocked() then return nil end
-	if Core.Aiko then return Core.Aiko end
-	Core.provide({ Cmd = Cmd, Player = Player })
-	local mod = Core.loadModule("aiko")
-	if type(mod) == "table" then Core.Aiko = mod end
-	return Core.Aiko
+	if not Core.aiUnlocked() and Cmd.isOn("arona") then Cmd.set("arona", false) end
 end
 
 if not Core.Boot.safe then
@@ -27732,10 +27517,6 @@ if not Core.Boot.safe then
 		if not HUB.alive then return end
 		local mod = Core.sounds()
 		if mod then mod.start() end
-	end)
-	task.delay(1.2, function()
-		if not HUB.alive then return end
-		Core.aiko()
 	end)
 	task.delay(4, function()
 		if not HUB.alive then return end
