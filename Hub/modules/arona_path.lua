@@ -84,11 +84,7 @@ local function progress(s,p,distance)
 		p.best,p.lastGain = distance,p.time
 	end
 	if p.time-p.lastGain>2 then
-		if not p.hopped then
-			p.hopped,p.lastGain,s.requestJump=true,p.time,true
-		else
-			return retry(s,p,"blocked after a jump and another route")
-		end
+		return retry(s,p,"blocked on two routes")
 	end
 end
 

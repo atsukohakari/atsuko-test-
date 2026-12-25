@@ -150,6 +150,32 @@ local function scan(s,n)
 	end
 end
 
+local function direct(s,target)
+	local d=flat(target-s.pos)
+	if d.Magnitude<0.8 then return true end
+	if math.abs(target.Y-s.pos.Y)>4 then return false end
+	local dir,y=d.Unit,s.pos.Y
+	for step=2,math.min(d.Magnitude,40),2 do
+		local hit=ground(s,Vector3.new(s.pos.X+dir.X*step,y,s.pos.Z+dir.Z*step),2.6)
+		if not hit or hit.Position.Y<y-2.5 or hit.Position.Y>y+2.2 then return false end
+		y=hit.Position.Y
+	end
+	local mid=s.pos+dir*math.min(d.Magnitude,40)
+	return clear(s,s.pos,Vector3.new(mid.X,y,mid.Z),2.3)
+end
+
+local function crumbs(s,root)
+	local n=s.nav
+	n.crumbs=n.crumbs or {}
+	local hit=ground(s,root.Position-up*2,3)
+	if not hit then return end
+	local last=n.crumbs[#n.crumbs]
+	if not last or flat(hit.Position-last).Magnitude>3 then
+		table.insert(n.crumbs,hit.Position)
+		if #n.crumbs>60 then table.remove(n.crumbs,1) end
+	end
+end
+
 local function move(s,root,dt,explore)
 	s.event = nil
 	if not s.nav then
@@ -222,8 +248,16 @@ local function move(s,root,dt,explore)
 			return "idle"
 		end
 	end
-	if follow and not n.detour then
-		n.goal = (root.CFrame*CFrame.new(3,0,4)).Position
+	if follow then
+		crumbs(s,root)
+		local beside = (root.CFrame*CFrame.new(3,0,4)).Position
+		n.detour = false
+		if direct(s,beside) then
+			n.goal,n.crumbs = beside,{}
+		else
+			while n.crumbs[1] and flat(n.crumbs[1]-s.pos).Magnitude<1.2 do table.remove(n.crumbs,1) end
+			n.goal = n.crumbs[1] or beside
+		end
 		if flat(n.goal-s.pos).Magnitude<0.8 then
 			local toward = flat(root.Position-s.pos)
 			if toward.Magnitude>0.1 then s.face=toward.Unit end
@@ -243,13 +277,17 @@ local function move(s,root,dt,explore)
 	if s.pathRoam=="wander" then speed=4 end
 	local nextPos = s.pos + dir*math.min(delta.Magnitude,speed*dt)
 	if not within(s,nextPos) then n.goal=nil return "idle" end
-	local hit = ground(s,nextPos)
-	local ahead = ground(s,s.pos+dir*1.3)
-	local edge = not hit or not ahead or hit.Position.Y<s.pos.Y-0.95 or ahead.Position.Y<s.pos.Y-1.4
+	local hit = ground(s,nextPos,2.6)
+	local ahead = ground(s,s.pos+dir*1.3,2.6)
+	local edge = not hit or not ahead or hit.Position.Y<s.pos.Y-2.5 or ahead.Position.Y<s.pos.Y-2.5
 	s.face = dir
 	local sweep = (nextPos-s.pos).Magnitude>1.3 and hit or ahead
-	if edge or hit.Position.Y>s.pos.Y+0.8 or ahead.Position.Y>s.pos.Y+1 or not clear(s,s.pos,sweep.Position,0.85) then
-		if mode~="path" then
+	if edge or hit.Position.Y>s.pos.Y+2.2 or ahead.Position.Y>s.pos.Y+2.2 or not clear(s,s.pos,sweep.Position,2.3) then
+		if follow then
+			if launch(s,dir,5) or launch(s,dir,7) then return "jump" end
+			n.stuck = (n.stuck or 0)+dt
+			if n.stuck>2 then s.pos,n.lost,n.stuck,n.crumbs = nil,nil,nil,{} end
+		elseif mode~="path" then
 			if launch(s,dir,5) or launch(s,dir,7) then return "jump" end
 			choose(s,dir,true)
 		end
@@ -257,11 +295,8 @@ local function move(s,root,dt,explore)
 		s.intent = edge and "looking for a safe crossing" or "finding a way around an obstacle"
 		return "idle"
 	end
-	if mode=="explore" and s.pathRoam~="wander" and not s.search and s.time>=n.nextHop then
-		n.nextHop = s.time+8
-		if launch(s,dir,5) then return "jump" end
-	end
 	stand(s,hit)
+	n.stuck = nil
 	s.intent = n.detour and "taking a detour" or (follow and "following you" or "exploring a new route")
 	if mode=="path" then s.intent="following a route"
 	elseif s.pathRoam=="wander" then s.intent="strolling nearby" end

@@ -2,27 +2,27 @@ local Live={}
 local movement={["goto"]=true,walk_to=true,follow=true,patrol=true,wander=true,explore=true}
 local function nextIdle(s)
 	local level=s.ctx.Core.aronaFrequency or 2
-	return s.time+math.random(level==3 and 20 or level==1 and 45 or 25,level==3 and 35 or 60)
+	return s.time+math.random(level==3 and 35 or level==1 and 120 or 70,level==3 and 60 or level==1 and 180 or 120)
 end
 
 function Live.initBody(s,ctx,say)
 	s.ctx,s.say=ctx,say
-	for _,name in ipairs({"arona_path","arona_senses","arona_state","aiko_brain"}) do
+	for _,name in ipairs({"arona_path","arona_senses","arona_state","ai_chat"}) do
 		local mod,why=ctx.Core.loadModule(name,true)
 		if not mod then return false,why or name end
 		s[name]=mod
 	end
 	s.memory=s.arona_state.new(ctx)
-	s.privateBrain=s.aiko_brain.new()
+	s.chat=s.ai_chat.new(ctx)
 	s.roamRadius=ctx.Core.aronaRadius or 45
-	s.generation,s.nextScan,s.nextCloud,s.nextIdle=0,0,0,nextIdle(s)
-	s.cooldowns,s.recent,s.steps={}, {},0
+	s.generation,s.nextScan,s.nextIdle=0,0,nextIdle(s)
+	s.cooldowns={}
 	return true
 end
 
 local function interrupt(s)
 	s.generation+=1
-	s.pending,s.report,s.result,s.queue,s.search,s.nextOrder=nil,nil,nil,nil,nil,nil
+	s.pending,s.report,s.queue,s.search,s.nextOrder=nil,nil,nil,nil,nil
 	s.nextIdle=nextIdle(s)
 end
 
@@ -42,14 +42,14 @@ end
 local function scan(s)
 	s.nextScan=s.time+3
 	local ok,change=pcall(s.arona_senses.scan,s,s.ctx)
-	if ok and change then event(s,change) end
+	if ok and change and (change=="low health" or change=="falling") then event(s,change) end
 end
 
 function Live.context(s,query,auto)
 	if s.time>=s.nextScan then scan(s) end
 	local goal=s.memory.active
 	local state=auto and (goal and goal.action or "idle") or s.memory:describe(query,true)
-	return state.." "..s.arona_senses.describe(s).." "..s.brainModule.context(s)
+	return state.." "..s.arona_senses.describe(s)
 end
 
 local function target(s,name,person)
@@ -161,81 +161,48 @@ function Live.actions(s,list,goal,auto)
 	return 1,why
 end
 
-local function reportScene(s)
-	local v=s.senses
-	if not v then return s.brainModule.describe(s) end
-	local item=v.objects[1] or v.players[1]
-	local line=s.brainModule.describe(s)
-	if item then line=line.." "..item.name.." is "..math.floor(item.distance+0.5).." studs "..item.direction.."." end
-	if v.water then line=line.." Water nearby." elseif v.drop then line=line.." There's a drop ahead." end
-	return line
+local function speak(s,line,private)
+	if type(line)=="string" and line~="" then s.say(line,private) end
 end
 
-local function chain(text)
-	local q=text:gsub("[%.!%?]+$",""):gsub(",? [Aa]nd [Tt]hen ","\n"):gsub(",? [Tt]hen ","\n")
-	if not q:find("\n",1,true) then return nil end
-	return q
-end
-
-local function orders(s,text)
-	local q=chain(text)
-	if not q then return nil end
-	local list={}
-	for part in q:gmatch("[^\n]+") do
-		local a=s.aiko_brain.characterOrder(part)
-		if not a or a.action=="stop" or a.action=="resume" or #list>=5 then return nil end
-		table.insert(list,a)
+local function perform(s,verb,target,auto)
+	if not verb then return end
+	local op=({follow="follow",stay="stop",stop="stop",jump="jump",explore="explore",wander="wander",goto="goto",look="look_at"})[verb]
+	if not op then
+		if s.emoteStart and not auto then s.emoteStart(verb) end
+		return
 	end
-	if #list<2 then return nil end
-	return list
+	local name=op=="follow" and "me" or (target or "")
+	local _,why=Live.actions(s,{{type="player",action=op,target=name}},nil,auto)
+	if not auto and why and (not s.memory.active) and (op=="goto" or op=="follow") and not s.path then s.report=why end
+	if not auto and op~="stop" and op~="jump" and op~="look_at" then s.hold=false end
 end
-
-local instant={jump=true,look_at=true,save_place=true}
 
 function Live.answer(s,text,private)
 	s.generation+=1
 	s.pending=nil
 	s.nextIdle=nextIdle(s)
-	s.steps=0
 	s.private=private
 	scan(s)
 	local q=text:lower():match("^%s*(.-)%s*$"):gsub("[%.%!%?]+$","")
 	local fact=q:match("^remember that (i .+)$") or q:match("^remember that (my .+)$")
-	if fact then return s.memory:remember(fact) and "I'll remember that." or "I won't save that information." end
-	if q=="what do you remember" then return s.memory:describe(q) end
-	if q=="what do you see" or q=="what can you see" then return reportScene(s) end
-	if q=="why did you stop" and s.memory.last then return s.memory.last.status.." — "..s.memory.last.reason end
-	if s.memory.active and (q=="what are you doing" or q=="what are you thinking" or q=="what s your plan") then
-		return "I'm working on "..s.memory.active.action.." "..(s.memory.active.target or "").."."
+	if fact then
+		speak(s,s.memory:remember(fact) and "I'll remember that." or "I won't save that information.",private)
+		return
 	end
-	local list=orders(s,text)
-	if list then
-		s.queue,s.report=nil,nil
-		local first=table.remove(list,1)
-		local ok,reply=order(s,first,false)
-		if ok then s.queue=list reply=reply.." Then "..#list.." more." end
-		return reply
+	if q=="stop" or q=="stay" or q=="wait" then
+		Live.cancel(s)
+		speak(s,"Okay, I'll stay here.",private)
+		return
 	end
-	local a=s.aiko_brain.characterOrder(text)
-	if q=="again" and s.memory.last then a=s.memory.last end
-	if a and not q:find(" then ",1,true) then
-		if not instant[a.action] then s.queue,s.report=nil,nil end
-		local _,reply=order(s,a,false)
-		return reply
-	end
-	local oldSearch,oldTimer=s.search,s.nextOrder
-	local line=s.brainModule.answer(s,s.ctx,text)
-	if s.search~=oldSearch or s.nextOrder~=oldTimer then
-		s.arona_path.cancel(s)
-		s.memory:stop()
-		s.queue,s.report=nil,nil
-		s.hold=q:find("^stay")~=nil
-	end
-	if line then return line end
-	if private then
-		local answer=s.privateBrain:chat(text,{me={name="friend"},people={},arona=true})
-		return answer or "I'm not sure. Try asking what I can see."
-	end
+	local gen=s.generation
+	s.thinking=true
+	s.chat.ask(text,{name=s.profile and s.profile.name or "Arona",senses=Live.context(s,q,false)},function(reply,problem,verb,target)
+		if gen~=s.generation or s.closed then return end
+		s.thinking=false
+		speak(s,problem or reply,private)
+		if not problem then perform(s,verb,target,false) end
+	end)
 end
 
 local function typing(s)
@@ -244,43 +211,19 @@ local function typing(s)
 end
 
 local function blocked(s)
-	return s.closed or s.busy or typing(s) or s.ctx.Core.aronaChatter==false or s.time<s.untilAt or s.remaining~=""
+	return s.closed or s.busy or s.thinking or typing(s) or s.ctx.Core.aronaChatter==false or s.time<s.untilAt or s.remaining~=""
 end
 
-local function fallback(s,key)
-	if key=="falling" then return "That was a drop. Are you okay?" end
-	if key=="low health" then return "Your health is low. Want to pause here?" end
-end
-
-local function speak(s,line)
-	if type(line)~="string" or line=="" or blocked(s) then return end
-	for _,old in ipairs(s.recent) do
-		if old:sub(1,12)==line:sub(1,12) then return end
-	end
-	table.insert(s.recent,line)
-	if #s.recent>3 then table.remove(s.recent,1) end
-	s.say(line)
-end
-
-local function react(s,key,goalResult)
-	local c=s.ctx.Core
-	local ai=c.Aiko
-	local localLine=goalResult and key or fallback(s,key)
-	if not c.aronaEvents or not ai or not ai.characterEvent or s.cloudBusy or s.time<s.nextCloud or s.steps>=3 then
-		speak(s,localLine)
-		return
-	end
-	s.cloudBusy=true
-	s.nextCloud=s.time+25
-	s.steps+=1
+local function react(s,key)
+	if not s.ctx.Core.aronaEvents then return end
+	s.thinking=true
 	local gen=s.generation
-	task.spawn(function()
-		local ok,line,acts,extra=pcall(ai.characterEvent,key,Live.context(s,"",true),s.recent)
-		s.cloudBusy=false
-		if gen~=s.generation or blocked(s) or not c.aronaEvents then return end
-		if not ok or not line then speak(s,localLine) return end
-		if s.steps<3 then Live.actions(s,acts,extra and extra.goal,true) end
-		speak(s,line)
+	s.chat.ask(key,{name=s.profile and s.profile.name or "Arona",senses=Live.context(s,"",true),event=true},function(reply,problem,verb,target)
+		if gen~=s.generation or s.closed then return end
+		s.thinking=false
+		if problem or blocked(s) then return end
+		speak(s,reply)
+		perform(s,verb,target,true)
 	end)
 end
 
@@ -291,7 +234,6 @@ function Live.step(s,root,dt)
 	local moving=hum and hum.MoveDirection and hum.MoveDirection.Magnitude>0.1
 	if moving and not s.wasMoving and (s.path or s.search or s.nextOrder) then
 		Live.cancel(s)
-		s.report="I paused here when you moved."
 	end
 	s.wasMoving=moving
 	if hum and hum.MaxHealth and hum.MaxHealth>0 then
@@ -312,15 +254,12 @@ function Live.step(s,root,dt)
 		if g then g.step=3 end
 		s.memory:finish(status,reason)
 		if status~="done" then s.queue=nil end
-		s.report=(status=="done" and "Done. " or "I stopped. ")..reason.."."
-		if status=="done" and g and (g.action=="explore" or g.action=="wander") then s.report=reportScene(s) end
-		if #s.memory.paused>0 then s.report=s.report.." Say resume for the paused route." end
+		if status~="done" and g and not g.auto then s.report="I couldn't get there: "..reason.."." end
 		if g and g.auto then s.hold=false end
 	end
 	if s.queue and #s.queue>0 and not s.path and not s.jumpPhase and not s.requestJump then
 		local a=table.remove(s.queue,1)
 		local ok,why=order(s,a,false)
-		s.report=nil
 		if not ok then s.queue=nil s.report=why end
 	end
 end
@@ -331,8 +270,7 @@ function Live.after(s)
 	if s.report then
 		local line=s.report
 		s.report=nil
-		s.nextIdle=nextIdle(s)
-		if s.ctx.Core.aronaChatter==false or s.private then s.say(line,true) else react(s,line,true) end
+		speak(s,line,s.private)
 		return
 	end
 	if blocked(s) then return end
@@ -341,8 +279,7 @@ function Live.after(s)
 		local key=s.pending and s.pending.key or "idle"
 		s.pending=nil
 		s.nextIdle=nextIdle(s)
-		if not s.memory.active and key=="idle" then s.steps=0 end
-		react(s,key,false)
+		react(s,key)
 	end
 end
 

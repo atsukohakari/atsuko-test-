@@ -23,7 +23,6 @@ function Arona.destroy()
 	s.closed=true
 	s.live.cancel(s)
 	ctx.Core.characterMemory=nil
-	if ctx.Core.Aiko and ctx.Core.Aiko.stopVoice then ctx.Core.Aiko.stopVoice() end
 	if ctx.Bus then ctx.Bus.fire("aronaActivity") end
 	if s.conn then s.conn:Disconnect() end
 	if s.model then s.model:Destroy() end
@@ -43,63 +42,97 @@ local function characterHeight(char)
 	return math.clamp(height*1.22,7.5,24)
 end
 
+local function layout(s,text)
+	local longest=#text*8.4+4
+	local width=math.floor(math.clamp(longest+28,96,282))
+	local inner=width-28
+	local lines,used=1,0
+	for word in text:gmatch("%S+") do
+		local size=#word*8.4
+		if used>0 and used+8.4+size>inner then
+			lines+=1
+			used=size
+		else
+			used+=(used>0 and 8.4 or 0)+size
+		end
+		while used>inner do
+			lines+=1
+			used-=inner
+		end
+	end
+	local body=lines*17+4
+	local height=body+29+8
+	s.bubbleW,s.bubbleH=width,height+18
+	for _,piece in ipairs(s.pieces) do
+		piece[1].Position=UDim2.fromOffset(piece[2]*width+piece[3],piece[4]*height+piece[5])
+		piece[1].Size=UDim2.fromOffset(piece[6]*width+piece[7],piece[8]*height+piece[9])
+	end
+	s.title.Size=UDim2.fromOffset(width-46,18)
+	s.text.Size=UDim2.fromOffset(inner,body)
+	s.canvas.Size=UDim2.fromOffset(width,s.bubbleH)
+	s.chatWidth=nil
+end
+
 local function updateBubble(s)
 	if not s.gui or not s.gui.Enabled then return end
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local distance = (cam.CFrame.Position-s.gui.Adornee.Position).Magnitude
-	local width = math.floor(math.min(282,cam.ViewportSize.X*0.85,282*18/math.max(1,distance))+0.5)
+	local ratio = math.min(1,cam.ViewportSize.X*0.85/282,18/math.max(1,distance))
+	local width = math.floor(s.bubbleW*ratio+0.5)
 	if width==s.chatWidth then return end
 	s.chatWidth = width
-	local ratio = width/282
 	s.chatScale.Scale = ratio
-	s.gui.Size = UDim2.fromOffset(width,math.ceil(232*ratio))
+	s.gui.Size = UDim2.fromOffset(width,math.ceil(2*s.bubbleH*ratio))
 end
 
 local function bubble(s, head)
 	local ui = ctx.UI
 	local gui = ui.new("BillboardGui", {
 		Name="AronaChat", Adornee=head, AlwaysOnTop=true, MaxDistance=65,
-		Size=UDim2.fromOffset(282,232), StudsOffsetWorldSpace=up*((s.height or 7.5)*0.31), Enabled=false,
+		Size=UDim2.fromOffset(96,152), StudsOffsetWorldSpace=up*((s.height or 7.5)*0.31), Enabled=false,
 	},head)
 	local canvas = ui.new("Frame", {
-		Name="PixelBubble", BackgroundTransparency=1, Size=UDim2.fromOffset(282,116),
+		Name="PixelBubble", BackgroundTransparency=1, Size=UDim2.fromOffset(96,76),
 	},gui)
+	s.canvas,s.pieces = canvas,{}
 	s.chatScale = ui.new("UIScale",{Scale=1},canvas)
 	local ink,white = Color3.fromRGB(12,17,25),Color3.fromRGB(255,255,255)
 	local blue,cyan = Color3.fromRGB(10,89,151),Color3.fromRGB(88,207,246)
-	local function block(x,y,w,h,color)
-		ui.new("Frame",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),
-			BorderSizePixel=0,BackgroundColor3=color},canvas)
+	local function block(xk,x,yk,y,wk,w,hk,h,color)
+		local frame=ui.new("Frame",{BorderSizePixel=0,BackgroundColor3=color},canvas)
+		s.pieces[#s.pieces+1]={frame,xk,x,yk,y,wk,w,hk,h}
 	end
 	local function panel(i,c)
-		block(i+6,i,270-2*i,98-2*i,c)
-		block(i,i+6,282-2*i,86-2*i,c)
+		block(0,i+6,0,i,1,-12-2*i,1,-2*i,c)
+		block(0,i,0,i+6,1,-2*i,1,-12-2*i,c)
 	end
 	panel(0,ink)
 	panel(3,cyan)
 	panel(5,white)
-	for i=0,2 do block(126+5*i,98+5*i,30-10*i,5,ink) end
-	for i=0,2 do block(129+5*i,95+5*i,24-10*i,5,cyan) end
-	block(131,92,20,5,white)
-	block(136,97,10,5,white)
-	block(15,14,9,9,blue)
-	block(15,14,6,6,cyan)
-	local function label(x,y,w,h,font,size,color)
-		return ui.new("TextLabel",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),
+	for i=0,2 do block(0.5,-15+5*i,1,5*i,0,30-10*i,0,5,ink) end
+	for i=0,2 do block(0.5,-12+5*i,1,-3+5*i,0,24-10*i,0,5,cyan) end
+	block(0.5,-10,1,-6,0,20,0,5,white)
+	block(0.5,-5,1,-1,0,10,0,5,white)
+	block(0,15,0,14,0,9,0,9,blue)
+	block(0,15,0,14,0,6,0,6,cyan)
+	local function label(x,y,font,size,color)
+		return ui.new("TextLabel",{Position=UDim2.fromOffset(x,y),
 			Font=font,TextSize=size,BackgroundTransparency=1,TextColor3=color,
 			TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,Text="",RichText=false,
 			TextStrokeTransparency=1,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=2},canvas)
 	end
-	label(31,9,236,20,Enum.Font.Arcade,14,blue).Text="ARONA"
-	s.text=label(14,29,254,61,Enum.Font.Code,15,ink)
+	s.title=label(31,9,Enum.Font.Arcade,14,blue)
+	s.title.Text=s.profile.name:upper()
+	s.text=label(14,29,Enum.Font.Code,15,ink)
 	s.gui=gui
+	layout(s,"...")
 end
 
 
 local function showPage(s)
 	local text = s.remaining
-	local cut = utf8.offset(text, 73)
+	local cut = utf8.offset(text, 141)
 	if cut and cut <= #text then
 		local prefix = text:sub(1,cut-1)
 		local space = prefix:match(".*()%s")
@@ -109,7 +142,8 @@ local function showPage(s)
 	else
 		s.text.Text, s.remaining = text, ""
 	end
-	s.untilAt = s.time + math.clamp(3 + #s.text.Text / 13,4,10)
+	layout(s,s.text.Text)
+	s.untilAt = s.time + math.clamp(3 + #s.text.Text / 13,4,13)
 	s.gui.Enabled = true
 end
 
@@ -121,36 +155,15 @@ function Arona.say(text,private)
 	s.remaining = text
 	showPage(s)
 	if ctx.Bus then ctx.Bus.fire("aronaSpeech",text) end
-	local ai=ctx.Core.Aiko
-	if not private and ai and ai.speak and ctx.S and ctx.S.voiceBeta and ctx.S.voiceSpeak then
-		pcall(ai.speak,text,{character=true})
-	end
 	return true
 end
 
 function Arona.describe()
-	return active and active.brainModule.describe(active) or "I'm looking for solid ground."
-end
-
-function Arona.context(query)
-	return active and active.live.context(active,query,false) or Arona.describe()
+	return active and (active.profile.name.." is here.") or "The character is off."
 end
 
 function Arona.cancel()
 	if active then active.live.cancel(active) end
-end
-
-function Arona.observation(text)
-	if active then return active.live.answer(active,text,false) end
-end
-
-function Arona.actions(list,goal)
-	if not active then return 0,"Character is off." end
-	return active.live.actions(active,list,goal,false)
-end
-
-function Arona.session()
-	return active and active.generation
 end
 
 function Arona.setExplore(enabled)
@@ -182,8 +195,8 @@ function Arona.whisper(text)
 		s.emote,s.emoteAt=action,s.time
 		return Arona.say("Okay!",true)
 	end
-	local reply=s.live.answer(s,text,true)
-	return Arona.say(reply,true)
+	s.live.answer(s,text,true)
+	return true
 end
 
 local function point(p,scale)
@@ -325,7 +338,6 @@ local function frame(s,dt)
 		if math.abs(height-s.height)>0.35 then resize(s,height) end
 	end
 	s.live.step(s,root,dt)
-	s.brainModule.advance(s,ctx)
 	local motion=root and s.navigation.step(s,root,dt,ctx.Core.aronaExplore)
 	if not motion then
 		if ctx.Bus and s.model.Parent then ctx.Bus.fire("aronaActivity",nil,"waiting for ground to load") end
@@ -342,9 +354,8 @@ local function frame(s,dt)
 	s.motion=motion
 	if ctx.Bus and s.time>=(s.nextStatus or 0) then
 		s.nextStatus=s.time+1
-		ctx.Bus.fire("aronaActivity",math.floor((s.pos-root.Position).Magnitude+0.5),s.search and ("looking for "..s.search.kind) or s.intent)
+		ctx.Bus.fire("aronaActivity",math.floor((s.pos-root.Position).Magnitude+0.5),s.intent)
 	end
-	s.brainModule.tick(s,ctx,function(line) Arona.say(line,s.private) end)
 	s.live.after(s)
 	pose(s,motion,dt)
 	if s.gui.Enabled then updateBubble(s) end
@@ -414,18 +425,19 @@ function Arona.start()
 	if not rig then return false,err end
 	local navigation,navErr=ctx.Core.loadModule("arona_nav",true)
 	if not navigation then return false,navErr end
-	local mind,mindErr=ctx.Core.loadModule("arona_mind",true)
-	if not mind then return false,mindErr end
 	local live,liveErr=ctx.Core.loadModule("arona_live",true)
 	if not live then return false,liveErr end
 	if ctx.HUB and not ctx.HUB.alive then return false,"Hub closed" end
 	if active then return true end
 	local s={
-		height=characterHeight(ctx.LP.Character),navigation=navigation,brainModule=mind,
+		height=characterHeight(ctx.LP.Character),navigation=navigation,
 		sample=rig.sample,parts={},bones={},frames={},transforms={},time=0,elapsed=0,
 		face=Vector3.new(0,0,-1),params=RaycastParams.new(),
 	}
 	s.live=live
+	s.emoteStart=function(verb)
+		if s.skin=="deepseek1" and emotes[verb] and s.motion=="idle" then s.emote,s.emoteAt=verb,s.time end
+	end
 	local ready,reason=live.initBody(s,ctx,Arona.say)
 	if not ready then return false,reason end
 	if ticket~=mine then return false,"Cancelled" end
@@ -442,9 +454,6 @@ function Arona.start()
 	if not ok then Arona.destroy() return false,tostring(why) end
 	ctx.Core.Arona=Arona
 	ctx.Core.characterMemory=s.memory
-	local ai=ctx.Core.Aiko
-	if ai and ai.disconnectVoice then ai.disconnectVoice() end
-	if ai and ai.stopVoice then ai.stopVoice() end
 	Arona.say("Hi! Type /w "..s.profile.name.." in Hub Chat to whisper to me.",true)
 	s.conn=ctx.RunService.Heartbeat:Connect(function(dt)
 		local good,msg=pcall(frame,s,dt)
