@@ -1,3 +1,8 @@
+v1.6.33
+- Removed the Console tab for Owners and Testers
+- Removed the Commands tab for Owners and Testers
+- Added Terminal with Windows and Linux themes. Type console to view logs.
+
 v1.6.17
 - atbring sends a Join or Decline invitation through Hub Chat
 - Owner commands report relay status and missing signatures

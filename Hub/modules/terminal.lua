@@ -245,6 +245,13 @@ function Module.hide()
 	current=nil
 	stop(old)
 end
+function Module.leavePage()
+	if current and current.floating and not current.closing then
+		current.detach()
+	else
+		Module.hide()
+	end
+end
 function Module.destroy()
 	Module.hide()
 	table.clear(history)
@@ -262,11 +269,12 @@ end
 
 local function mount(s)
 	local linux=ctx.S.terminalUI=="Linux"
-	local rgb=Color3.fromHex
-	local pink,red,dim,white=rgb(linux and "E8B4B2" or "85C9FF"),rgb("D65C5C"),rgb("8C8488"),rgb("ECE8E8")
-	local colors={error=red,warn=rgb("FFD866"),info=rgb("82CFFF"),ok=rgb("92D9A1"),print=white}
-	local base=rgb(linux and "161316" or "0C0C0C")
-
+	s.theme=ctx.S.terminalUI
+	local T=ctx.T
+	local accent,red,dim,white=ctx.accentColor(),T.red,T.sub,T.text
+	local colors={error=red,warn=T.yellow,info=T.blue,ok=T.green,print=white}
+	local base=T.panel
+	local nickname=ctx.LP.DisplayName or ctx.LP.Name
 	local xy,wh=UDim2.fromOffset,UDim2.new
 	local function on(signal,f)
 		table.insert(s.connections,signal:Connect(f))
@@ -328,9 +336,6 @@ local function mount(s)
 	local full=true
 	local posX,posY,drag,lastTap
 	local w,h,top=0,0,0
-	local backing=box(surface,xy(0,0),wh(1,0,1,0))
-	backing.BackgroundTransparency=0
-	backing.BackgroundColor3=rgb(linux and "251F23" or "1C1D21")
 	local dock=ctx.terminalDock and ctx.terminalDock(true)
 	s.dock=dock
 	local root=box(surface,xy(0,0),wh(1,0,1,0))
@@ -338,13 +343,17 @@ local function mount(s)
 	root.BackgroundTransparency=0
 	root.Active=true
 	root.ClipsDescendants=true
-	local edge=make("UIStroke",root,{Color=linux and pink or rgb("45454A"),Thickness=linux and 2 or 1})
+	local outline=box(root,xy(2,2),wh(1,-4,1,-4))
+	outline.Name="Outline"
+	outline.ZIndex=5
+	local edge=make("UIStroke",outline,{Color=accent,Thickness=linux and 2 or 1})
 	local radius=linux and 12 or 9
-	make("UICorner",root,{CornerRadius=UDim.new(0,radius)})
+	make("UICorner",outline,{CornerRadius=UDim.new(0,radius-2)})
+	local corner=make("UICorner",root,{CornerRadius=UDim.new(0,radius)})
 	local titleHeight=linux and 38 or 42
 	local bar=box(root,xy(0,0),wh(1,0,0,titleHeight))
 	bar.Name="Title"
-	bar.BackgroundColor3=linux and base or rgb("292A2F")
+	bar.BackgroundColor3=linux and base or T.card2
 	bar.BackgroundTransparency=linux and 1 or 0
 	if not linux then
 		make("UICorner",bar,{CornerRadius=UDim.new(0,radius)})
@@ -354,17 +363,17 @@ local function mount(s)
 	end
 	local line=box(bar,wh(0,0,1,-1),wh(1,0,0,1))
 	line.BackgroundTransparency=0
-	line.BackgroundColor3=linux and rgb("3A3238") or base
+	line.BackgroundColor3=T.stroke
 	local strip=box(bar,xy(linux and 100 or 0,0),wh(1,linux and -100 or -138,1,0))
 	strip.Name="Drag"
 	strip.Active=true
 	if linux then
-		local caption=label(bar,0,0,0,titleHeight,"kitty",rgb("998D94"))
+		local caption=label(bar,0,0,0,titleHeight,"kitty",T.sub)
 		caption.TextXAlignment=Enum.TextXAlignment.Center
 	else
 		local tab=box(strip,xy(8,6),wh(1,-12,1,-5),base)
 		make("UISizeConstraint",tab,{MaxSize=Vector2.new(222,38)})
-		label(tab,10,0,-12,36,">_",pink)
+		label(tab,10,0,-12,36,">_",accent)
 		label(tab,36,0,-44,36,"Atsuko Terminal",white)
 	end
 	local margin=linux and 16 or 12
@@ -374,33 +383,66 @@ local function mount(s)
 		local size=surface.AbsoluteSize
 		if size.X<1 or size.Y<1 then return end
 		local ok,inset=pcall(function() return guiService:GetGuiInset() end)
-		top=math.max(46,math.min(ok and inset.Y or 0,60))
+		top=math.clamp(ok and inset.Y or 0,0,64)
 		local reserve=math.min(math.floor(size.Y*.28),math.ceil((dock and dock.AbsoluteSize.Y or 52)+18))
-		backing.Visible=full
-		backing.Size=wh(1,0,1,-reserve)
+		s.floating=not full
+		surface.ZIndex=full and 0 or 5000
 		local available=math.max(1,size.Y-top-reserve)
 		w=math.min(size.X,math.clamp(math.floor(size.X*.73),math.min(310,size.X),1024))
 		h=math.min(available,math.clamp(math.floor(available*.74),160,720))
 		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
 		posY=math.clamp(posY or top+math.floor((available-h)/2),top,math.max(top,size.Y-reserve-h))
-		local gap=linux and 5 or 4
-		root.Position=full and xy(gap,top) or xy(posX,posY)
-		root.Size=full and wh(1,-2*gap,1,-top-gap-reserve) or xy(w,h)
-		edge.Enabled=true
-		output.Position=xy(margin,titleHeight+10)
-		output.Size=wh(1,-2*margin,1,-titleHeight-18)
+		local pad=full and top or 0
+		root.Position=full and xy(0,0) or xy(posX,posY)
+		root.Size=full and wh(1,0,1,0) or xy(w,h)
+		corner.CornerRadius=UDim.new(0,full and 0 or radius)
+		outline.Position=xy(2,2+pad)
+		outline.Size=wh(1,-4,1,-4-pad-(full and reserve or 0))
+		bar.Position=xy(0,pad)
+		output.Position=xy(margin,pad+titleHeight+10)
+		output.Size=wh(1,-2*margin,1,-pad-titleHeight-18-(full and reserve or 0))
+	end
+	local function attach()
+		if s.detached then
+			s.detached=false
+			s.stage=ctx.Core.Stage
+			s.stageVisible=s.stage.Visible
+			s.stage.Visible=false
+			s.dock=ctx.terminalDock(true)
+		end
+	end
+	s.detach=function()
+		if s.detached then return end
+		s.detached=true
+		s.stage.Visible=s.stageVisible
+		s.stage=nil
+		s.dock=nil
+		ctx.terminalDock(false)
+	end
+	s.restore=function()
+		attach()
+		full=true
+		drag=nil
+		fit()
 	end
 	local function maximize()
 		drag=nil
-		full=not full
-		fit()
+		if full then
+			full=false
+			fit()
+		elseif s.detached then
+			ctx.Panel.go("commands")
+		else
+			s.restore()
+		end
 	end
 	local function leave(minimize)
 		drag=nil
 		s.minimize=minimize
-		ctx.returnToHub()
+		s.closing=true
+		if s.detached then Module.hide() else ctx.returnToHub() end
 	end
-	local function control(i,name,symbol,hex,run)
+	local function control(i,name,symbol,color,run)
 		local width=linux and 26 or 46
 		local position=linux and xy(9+(i-1)*width,0) or wh(1,-i*width,0,0)
 		local b=box(bar,position,xy(width,titleHeight),nil,"TextButton",linux and "" or symbol,white)
@@ -411,20 +453,20 @@ local function mount(s)
 		b.TextSize=17
 		b.AutoButtonColor=false
 		if linux then
-			local dot=box(b,xy(9,13),xy(12,12),rgb(hex),"TextLabel","",base)
+			local dot=box(b,xy(9,13),xy(12,12),color,"TextLabel","",base)
 			dot.TextXAlignment=Enum.TextXAlignment.Center
 			on(b.MouseEnter,function() dot.Text=symbol end)
 			on(b.MouseLeave,function() dot.Text="" end)
 		else
-			b.BackgroundColor3=name=="Close" and rgb("C42B1C") or white
+			b.BackgroundColor3=name=="Close" and T.red or white
 			on(b.MouseEnter,function() b.BackgroundTransparency=name=="Close" and 0 or .9 end)
 			on(b.MouseLeave,function() b.BackgroundTransparency=1 end)
 		end
 		on(b.Activated,run)
 	end
-	control(1,"Close","×","F36A5B",function() leave(false) end)
-	control(linux and 2 or 3,"Minimize","−","F6C353",function() leave(true) end)
-	control(linux and 3 or 2,"Maximize","□","62C553",maximize)
+	control(1,"Close","×",T.red,function() leave(false) end)
+	control(linux and 2 or 3,"Minimize","−",T.yellow,function() leave(true) end)
+	control(linux and 3 or 2,"Maximize","□",T.green,maximize)
 	on(strip.InputBegan,function(evt)
 		local touch=evt.UserInputType==Enum.UserInputType.Touch
 		if drag or (not touch and evt.UserInputType~=Enum.UserInputType.MouseButton1) then return end
@@ -445,6 +487,11 @@ local function mount(s)
 			d.upper=top
 		end
 		posX,posY=d.left+dx,d.upper+dy
+		local bottom=surface.AbsoluteSize.Y
+		if dy>0 and (posY+h>=bottom-12 or evt.Position.Y-surface.AbsolutePosition.Y>=bottom-12) then
+			maximize()
+			return
+		end
 		fit()
 	end)
 	on(inputService.InputEnded,function(evt)
@@ -465,30 +512,43 @@ local function mount(s)
 	s.stage.Visible=false
 	local prompt=box(output,xy(0,0),wh(1,-6,0,32))
 	prompt.LayoutOrder=2147483647
-	local prefix=linux and "~ >" or ctx.LP.Name.."@hub ~ >"
-	local lead=label(prompt,0,0,0,32,linux and "~" or prefix,pink)
-	if linux then
-		for _,sign in ipairs({-1,1}) do
-			local stroke=box(prompt,xy(15,15+sign*2),xy(6,2),pink)
-			stroke.Rotation=-sign*50
-		end
+	local prefix=nickname.."@hub ~ >"
+	local lead=label(prompt,0,0,0,32,prefix,accent)
+	lead.Name="Prompt"
+	local function tintLabel(o)
+		ctx.UI.accent(o,"TextColor3")
+		return o
 	end
+	local function palette()
+		accent=ctx.accentColor()
+		edge.Color=accent
+		lead.TextColor3=accent
+		output.ScrollBarImageColor3=accent
+		root.BackgroundColor3=T.panel
+		bar.BackgroundColor3=linux and T.panel or T.card2
+		line.BackgroundColor3=T.stroke
+		white,dim,base=T.text,T.sub,T.panel
+		colors.print=white
+	end
+	listen("accent",palette)
+	listen("theme",palette)
 	local input=box(prompt,xy(0,0),wh(1,0,1,0),nil,"TextBox","")
 	input.TextTruncate=Enum.TextTruncate.None
 	input.ClipsDescendants=true
 	input.Name="CommandInput"
 	s.focus=function() input:CaptureFocus() end
-	local caret=box(prompt,xy(0,9),xy(7,14))
-	caret.BackgroundTransparency=0
-	caret.BackgroundColor3=white
 	local function layout()
-		local width=math.min(math.floor(root.AbsoluteSize.X*.56),(utf8.len(prefix) or #prefix)*8+6)
-		lead.Size=xy(width,32)
-		input.Position=xy(width,0)
-		input.Size=wh(1,-width,1,0)
-		caret.Position=xy(width,9)
+		local width=math.ceil(ctx.textWidth(prefix,13,Enum.Font.Code))+8
+		local wrap=width+90>output.AbsoluteSize.X
+		local start=wrap and 0 or width
+		prompt.Size=wh(1,-6,0,wrap and 52 or 28)
+		lead.Size=wh(wrap and 1 or 0,wrap and 0 or width,0,28)
+		input.Position=xy(start,wrap and 24 or 0)
+		input.Size=wh(1,-start,0,28)
+		input.TextColor3=T.text
 	end
 	layout()
+	on(output:GetPropertyChangedSignal("AbsoluteWindowSize"),layout)
 	on(root:GetPropertyChangedSignal("AbsoluteSize"),layout)
 	local seq=0
 	local function bottom()
@@ -510,6 +570,7 @@ local function mount(s)
 		l.LayoutOrder=seq
 		return l
 	end
+	local fetchHeight=292
 	local function arrangeFetch(group)
 		local portrait=group:FindFirstChild("Portrait")
 		local info=group:FindFirstChild("Details")
@@ -520,8 +581,8 @@ local function mount(s)
 		local size=side>0 and side-18 or 118
 		portrait.Size=xy(size,size)
 		info.Position=xy(side,above)
-		info.Size=wh(1,-side,0,270)
-		group.Size=wh(1,-6,0,above+math.max(side,270))
+		info.Size=wh(1,-side,0,fetchHeight)
+		group.Size=wh(1,-6,0,above+math.max(side,fetchHeight))
 	end
 	on(output:GetPropertyChangedSignal("AbsoluteSize"),function()
 		for _,child in ipairs(output:GetChildren()) do
@@ -566,21 +627,21 @@ local function mount(s)
 			if ok and type(id)=="string" and id~="" then asset=id end
 		end
 		if current~=s then return end
-		local groupBox=box(output,xy(0,0),wh(1,-6,0,270))
+		local groupBox=box(output,xy(0,0),wh(1,-6,0,fetchHeight))
 		groupBox.Name="Fastfetch"
 		seq+=1
 		groupBox.LayoutOrder=seq
 		if asset then
 			make("ImageLabel",groupBox,{Name="Portrait",Image=asset,BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit})
 		end
-		local info=box(groupBox,xy(0,0),wh(1,0,0,270))
+		local info=box(groupBox,xy(0,0),wh(1,0,0,fetchHeight))
 		info.Name="Details"
-		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"User",ctx.LP.Name},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
-		label(info,0,0,0,18,ctx.LP.Name.."@hub",red)
-		label(info,0,18,0,18,string.rep("-",#ctx.LP.Name+4),white)
+		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"User",nickname},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
+		tintLabel(label(info,0,0,0,18,nickname.."@hub",accent))
+		label(info,0,18,0,18,string.rep("-",(utf8.len(nickname) or #nickname)+4),white)
 		for i,pair in ipairs(data) do
 			local y=18+i*18+(i>4 and 20 or 0)+(i>6 and 9 or 0)
-			label(info,0,y,0,18,pair[1],pink)
+			tintLabel(label(info,0,y,0,18,pair[1],accent))
 			local value=label(info,60,y,-60,i==4 and 36 or 18,tostring(pair[2]),white)
 			if i==4 then
 				value.TextTruncate=Enum.TextTruncate.None
@@ -588,11 +649,11 @@ local function mount(s)
 				value.TextYAlignment=Enum.TextYAlignment.Top
 			end
 		end
-		for i,c in ipairs({"313131","D65C5C","92D9A1","FFDA72","519FE2","D27AD6","45BBD0","ECE8E8"}) do
+		for i,c in ipairs({T.card2,T.red,T.green,T.yellow,T.blue,T.violet,accent,T.text}) do
 			for y=0,1 do
-				local swatch=box(info,xy((i-1)*22,241+y*13),xy(22,13))
+				local swatch=box(info,xy((i-1)*22,fetchHeight-30+y*13),xy(22,13))
 				swatch.BackgroundTransparency=0
-				swatch.BackgroundColor3=rgb(c):Lerp(Color3.new(1,1,1),y*.23)
+				swatch.BackgroundColor3=c:Lerp(T.text,y*.23)
 			end
 		end
 		arrangeFetch(groupBox)
@@ -703,7 +764,6 @@ local function mount(s)
 		input.Text=""
 		input.TextEditable=false
 		input.PlaceholderText="Running…"
-		caret.Visible=false
 		local word,arg=lower(line):match("^(%S+)%s*(.*)$")
 		s.write(prefix.." "..line,"info")
 		local def,owner
@@ -724,7 +784,17 @@ local function mount(s)
 				ok,result=pcall(redraw)
 				success=ok
 			else
-				ok,success,result=pcall(execute,s,line)
+				local notes={}
+				local run=ctx.Core.runTerminal or function(_,fn,...) return pcall(fn,...) end
+				ok,success,result=run(function(title,text,kind)
+					table.insert(notes,{title=tostring(title or ""),text=tostring(text or ""),kind=kind})
+				end,execute,s,line)
+				if current~=s then return end
+				for _,note in ipairs(notes) do
+					if note.text~=tostring(result) and word~="clear" then
+						s.write(note.title..(note.text~="" and "  "..note.text or ""),note.kind)
+					end
+				end
 			end
 			if current~=s then return end
 			if not ok then result,success=result or success,false end
@@ -739,7 +809,7 @@ local function mount(s)
 			busy=false
 			input.TextEditable=true
 			input.PlaceholderText=""
-			if inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
+			if not s.detached and inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
 				input:CaptureFocus()
 			end
 			later(.05,bottom)
@@ -751,23 +821,21 @@ local function mount(s)
 	if input.ReturnPressedFromOnScreenKeyboard then
 		on(input.ReturnPressedFromOnScreenKeyboard,function() submit(input.Text) end)
 	end
-	on(input.Focused,function() caret.Visible=false bottom() end)
-	on(input:GetPropertyChangedSignal("Text"),function() caret.Visible=false end)
+	on(input.Focused,bottom)
 	on(output.InputEnded,function(evt)
 		if evt.UserInputType==Enum.UserInputType.MouseButton1 and not busy then input:CaptureFocus() end
 	end)
-	local function blink()
-		caret.Visible=not busy and input.Text=="" and not input:IsFocused() and not caret.Visible
-		later(.55,blink)
-	end
-	later(.55,blink)
 	if ctx.Core.showErrors then ctx.Core.showErrors=nil submit("console errors") end
 end
 
 function Module.show()
 	if not ctx.Core.canUse("terminal") then Module.hide() return end
 	if current then
-		if not ctx.Core.showErrors then return end
+		if not ctx.Core.showErrors and current.theme==ctx.S.terminalUI then
+			current.restore()
+			return
+		end
+		current.minimize=true
 		Module.hide()
 	end
 	local s={connections={},events={},jobs={}}

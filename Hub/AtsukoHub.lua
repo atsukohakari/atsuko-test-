@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.32"
+local HUB_VERSION = "1.6.33"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -1439,7 +1439,22 @@ function Log.text()
 	return table.concat(out, "\n")
 end
 
+Core.terminalOutput = setmetatable({}, { __mode = "k" })
+function Core.runTerminal(write, fn, ...)
+	local thread = coroutine.running() or Core.terminalOutput
+	local previous = Core.terminalOutput[thread]
+	Core.terminalOutput[thread] = write
+	local ok, success, result = pcall(fn, ...)
+	Core.terminalOutput[thread] = previous
+	return ok, success, result
+end
+
 local function notify(title, text, kind, dur, opts)
+	local write = Core.terminalOutput[coroutine.running() or Core.terminalOutput]
+	if write and not opts then
+		write(title, text, kind)
+		return
+	end
 	Bus.fire("notify", title, text, kind, dur, opts)
 end
 
@@ -8605,6 +8620,7 @@ do
 end
 
 Core.CHANGELOG = {
+	{ version = "1.6.33", notes = { "Removed the Console tab for Owners and Testers", "Removed the Commands tab for Owners and Testers", "Added Terminal with Windows and Linux themes. Type console to view logs." } },
 	{ version = "1.6.17", notes = { "atbring sends a Join or Decline invitation through Hub Chat", "Owner commands report relay status and missing signatures" } },
 	{ version = "1.6.16", notes = { "Prevent duplicate reloads from delayed chat events and startup update checks" } },
 	{ version = "1.6.15", notes = { "Music keeps untimed lyrics in text-only mode", "The intro aligns with the Dynamic Bar at its current screen position" } },
@@ -16539,7 +16555,7 @@ do
 	end
 
 	local function say(def, text, kind, quiet)
-		if S.cmdNotify and not quiet then notify(def.name, text, kind or "ok", 1.8) end
+		if S.cmdNotify and not quiet and not Core.terminalOutput[coroutine.running() or Core.terminalOutput] then notify(def.name, text, kind or "ok", 1.8) end
 	end
 
 	function Cmd.set(id, on, arg, quiet)
@@ -19896,8 +19912,14 @@ else
 end
 Commands.onLeave = function()
 	local slot = Core.mods[Commands.moduleName]
-	if slot and slot.mod then slot.mod.hide() end
+	if slot and slot.mod then
+		if slot.mod.leavePage then slot.mod.leavePage() else slot.mod.hide() end
+	end
 end
+Bus.on("hubhide", function()
+	local slot = Core.mods.terminal
+	if slot and slot.mod then slot.mod.hide() end
+end)
 Bus.on("panel", function(open)
 	if not open then Commands.onLeave() end
 end)
