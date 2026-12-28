@@ -231,26 +231,25 @@ local function execute(self, owner, def, off, rest, source)
 			end
 		end
 	end
+	local ok, result, reason
 	if owner.runner then
-		local ok, res = pcall(owner.runner, def, ctx, arg)
-		if not ok then
-			self.log("error", owner.id, tostring(res))
-		end
-		return true
+		ok, result, reason = pcall(owner.runner, def, ctx, arg)
+	elseif type(def.run) == "function" then
+		ok, result, reason = pcall(def.run, arg, ctx)
+	else
+		return false, "No command handler"
 	end
-	if type(def.run) == "function" then
-		local ok, res = pcall(def.run, arg, ctx)
-		if not ok then
-			self.log("error", owner.id .. ":" .. tostring(def.id), tostring(res))
-		end
+	if not ok then
+		self.log("error", owner.id .. ":" .. tostring(def.id), tostring(result))
+		return false, tostring(result)
 	end
-	return true
+	return result ~= false, reason
 end
 
 function Dispatch:run(word, rest, source)
 	local def, ownerId, _, off, declared = self:resolve(word)
 	if declared then
-		return true, "declared"
+		return true, "declared", false, "Command is registered for chat only"
 	end
 	if not def then
 		return false
@@ -259,8 +258,8 @@ function Dispatch:run(word, rest, source)
 	if not owner then
 		return false
 	end
-	execute(self, owner, def, off, rest or "", source or "ui")
-	return true, ownerId
+	local success, reason = execute(self, owner, def, off, rest or "", source or "ui")
+	return true, ownerId, success, reason
 end
 
 function Dispatch:legacyMatch(text)

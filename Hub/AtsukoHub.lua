@@ -4,9 +4,9 @@ local Core = {}
 Core.SELF = SELF_CHUNK
 Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
-Core.VTAG = "v"
+Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.28"
+local HUB_VERSION = "1.6.29"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -905,7 +905,7 @@ do
 	end
 end
 function Core.canUse(feature)
-	if feature == "ysm" then return Core.characterAccess() end
+	if feature == "ysm" or feature == "terminal" then return Core.characterAccess() end
 	if Core.ownerKeyPresent() then return true end
 	if Core.OWNER_ONLY[feature] then return false end
 	return Core.testerKeyPresent()
@@ -962,6 +962,7 @@ local DEFAULTS = {
 	oneAtATime = false,
 	smartStop = true,
 	capturePrints = true,
+	terminalUI = "Windows",
 	favorites = {},
 	recent = {},
 	perScript = {},
@@ -1222,6 +1223,7 @@ function Core.moveSaved(s)
 		end
 	end
 	s.recent = recent
+	s.terminalUI = s.terminalUI == "Linux" and "Linux" or "Windows"
 	s.favorites = type(s.favorites) == "table" and Core.moveKeys(s.favorites) or {}
 	s.perScript = type(s.perScript) == "table" and Core.moveKeys(s.perScript) or {}
 	s.reanimSel = Core.movedPath(s.reanimSel)
@@ -6746,6 +6748,7 @@ Core.GLYPHS = {
 	search = "?",
 	["refresh-cw"] = "R",
 	["layout-list"] = "S",
+	layers = "≡",
 	house = "H",
 	activity = "~",
 	["square-terminal"] = ">_",
@@ -7133,20 +7136,23 @@ Theme.apply(true)
 
 local PANEL_W = 292
 local L = { scale = 1, W = 1280, H = 720, panelH = 380 }
+Core.terminalEnabled = Core.canUse("terminal")
 Core.NAV = {
 	{ id = "home", title = "Home", icon = "house" },
 	{ id = "explore", title = "Scripts", icon = "code" },
-	{ id = "scripts", title = "Main Scripts", icon = "person-standing" },
+	{ id = "scripts", title = "Main Scripts", icon = "layers" },
 	{ id = "emotes", title = "Emotes", icon = "party-popper" },
 	{ id = "editor", title = "Editor", icon = "code-xml" },
 	{ id = "ai", title = "AI", icon = "sparkles" },
 	{ id = "running", title = "Running", icon = "activity" },
-	{ id = "commands", title = "Commands", icon = "command" },
+	{ id = "commands", title = Core.terminalEnabled and "Terminal" or "Commands", icon = Core.terminalEnabled and "square-terminal" or "command" },
 	{ id = "players", title = "Players", icon = "users" },
 	{ id = "player", title = "Music", icon = "headphones" },
-	{ id = "console", title = "Console", icon = "square-terminal" },
 	{ id = "settings", title = "Settings", icon = "settings" },
 }
+if not Core.terminalEnabled then
+	table.insert(Core.NAV, #Core.NAV, { id = "console", title = "Console", icon = "square-terminal" })
+end
 function Core.navIndex(id)
 	for i, n in ipairs(Core.NAV) do
 		if n.id == id then return i end
@@ -12209,7 +12215,7 @@ GENV.AtsukoHubRejoin = function()
 	return Core.queueReload()
 end
 
-local Scripts = newPage({ id = "scripts", title = "Main Scripts", icon = "person-standing", tabs = Core.SCRIPT_TABS, viewY = 40 })
+local Scripts = newPage({ id = "scripts", title = "Main Scripts", icon = "layers", tabs = Core.SCRIPT_TABS, viewY = 40 })
 Scripts.locked = { [2] = "Limb only works in Just A Baseplate" }
 Scripts.viewYs = { [5] = 0 }
 Scripts.head = function()
@@ -14080,7 +14086,7 @@ do
 			if E.setGrounded then E.setGrounded(v) else E.grounded = v end
 		end)
 		section(sf, "About", 100)
-		Ctl.action(sf, 103, "Go to Main Scripts", "person-standing", false, function() Panel.go("scripts") end)
+		Ctl.action(sf, 103, "Go to Main Scripts", "layers", false, function() Panel.go("scripts") end)
 	end
 
 	function EP.invalidate()
@@ -16224,7 +16230,7 @@ function Running.tick()
 			s.label.Text = "Stopped  ·  tap Run to start again"
 			s.label.TextColor3 = T.sub
 		elseif rec.status == "error" then
-			s.label.Text = "Error  ·  see Console"
+			s.label.Text = Core.terminalEnabled and "Error  ·  run console in Terminal" or "Error  ·  see Console"
 			s.label.TextColor3 = T.red
 		else
 			s.label.Text = "Running  ·  " .. Util.fmtTime(os.clock() - rec.startedAt)
@@ -16234,83 +16240,86 @@ function Running.tick()
 end
 Running.onShow = function() Running.render() end
 
-local Console = newPage({ id = "console", title = "Console", icon = "square-terminal", tabs = { "All", "Errors" } })
-Console.head = function()
-	local errs = 0
-	for _, it in ipairs(Log.items) do
-		if it.kind == "error" then errs += 1 end
-	end
-	if errs > 0 then return "Console", errs .. (errs == 1 and " error to look at" or " errors to look at") end
-	return "Console", "Messages from the hub and your scripts"
-end
-Console.views = { newScroll(Console.frame, 0, true), newScroll(Console.frame, 0, false) }
-Console.dirty = { true, true }
-Console.left = { icon = "copy", fn = function()
-	if #Log.items == 0 then
-		notify("Nothing to copy", "The console is empty", "info", 2)
-	else
-		copyText(Log.text(), "Console log")
-	end
-end }
-Console.right = { icon = "trash-2", fn = function()
-	Log.clear()
-	notify("Console cleared", "", "info", 1.5)
-end }
-
-function Console.render(i)
-	Console.dirty[i] = false
-	local sf = Console.views[i]
-	clearList(sf)
-	local n = 0
-	for j = #Log.items, 1, -1 do
-		local it = Log.items[j]
-		if i == 1 or it.kind == "error" then
-			n += 1
-			if n > 80 then break end
-			local col = Core.kindColor(it.kind)
-			if it.kind == "info" then col = T.sub end
-			local head = string.format('<font color="%s"><b>%s</b></font>  <font color="%s">%s%s</font>', Util.hex(col), Util.rich(it.src), Util.hex(T.dim), it.time, it.count > 1 and ("  x" .. it.count) or "")
-			local l = UI.label(sf, {
-				BackgroundTransparency = 0,
-				BackgroundColor3 = T.card,
-				RichText = true,
-				TextWrapped = true,
-				TextSize = 11,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Size = UDim2.new(1, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-				Text = head .. "\n" .. Util.rich(it.msg),
-				LayoutOrder = n,
-			})
-			UI.corner(l, 10)
-			UI.pad(l, 10, 10, 8, 8)
+if not Core.terminalEnabled then
+	local Console = newPage({ id = "console", title = "Console", icon = "square-terminal", tabs = { "All", "Errors" } })
+	Console.head = function()
+		local errs = 0
+		for _, it in ipairs(Log.items) do
+			if it.kind == "error" then errs += 1 end
 		end
+		if errs > 0 then return "Console", errs .. (errs == 1 and " error to look at" or " errors to look at") end
+		return "Console", "Messages from the hub and your scripts"
 	end
-	if n == 0 then
-		if i == 1 then
-			emptyState(sf, "square-terminal", "Nothing here yet", "Script prints and errors show up here", 1)
-		else
-			emptyState(sf, "check", "No errors", "Everything is running fine", 1)
-		end
-	end
-end
-
-Core.consoleQueued = false
-Bus.on("log", function()
+	Console.views = { newScroll(Console.frame, 0, true), newScroll(Console.frame, 0, false) }
 	Console.dirty = { true, true }
-	if Panel.open and Panel.page == "console" and not Core.consoleQueued then
-		Core.consoleQueued = true
-		task.delay(0.2, function()
-			Core.consoleQueued = false
-			if HUB.alive and Panel.page == "console" then Console.render(Console.tab) end
-		end)
+	Console.left = { icon = "copy", fn = function()
+		if #Log.items == 0 then
+			notify("Nothing to copy", "The console is empty", "info", 2)
+		else
+			copyText(Log.text(), "Console log")
+		end
+	end }
+	Console.right = { icon = "trash-2", fn = function()
+		Log.clear()
+		notify("Console cleared", "", "info", 1.5)
+	end }
+
+	function Console.render(i)
+		Console.dirty[i] = false
+		local sf = Console.views[i]
+		clearList(sf)
+		local n = 0
+		for j = #Log.items, 1, -1 do
+			local it = Log.items[j]
+			if i == 1 or it.kind == "error" then
+				n += 1
+				if n > 80 then break end
+				local col = Core.kindColor(it.kind)
+				if it.kind == "info" then col = T.sub end
+				local head = string.format('<font color="%s"><b>%s</b></font>  <font color="%s">%s%s</font>', Util.hex(col), Util.rich(it.src), Util.hex(T.dim), it.time, it.count > 1 and ("  x" .. it.count) or "")
+				local l = UI.label(sf, {
+					BackgroundTransparency = 0,
+					BackgroundColor3 = T.card,
+					RichText = true,
+					TextWrapped = true,
+					TextSize = 11,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					Text = head .. "\n" .. Util.rich(it.msg),
+					LayoutOrder = n,
+				})
+				UI.corner(l, 10)
+				UI.pad(l, 10, 10, 8, 8)
+			end
+		end
+		if n == 0 then
+			if i == 1 then
+				emptyState(sf, "square-terminal", "Nothing here yet", "Script prints and errors show up here", 1)
+			else
+				emptyState(sf, "check", "No errors", "Everything is running fine", 1)
+			end
+		end
 	end
-end)
-Console.onTab = function(i)
-	if Console.dirty[i] then Console.render(i) end
-end
-Console.onShow = function()
-	if Console.dirty[Console.tab] then Console.render(Console.tab) end
+
+	Core.consoleQueued = false
+	Bus.on("log", function()
+		Console.dirty = { true, true }
+		if Panel.open and Panel.page == "console" and not Core.consoleQueued then
+			Core.consoleQueued = true
+			task.delay(0.2, function()
+				Core.consoleQueued = false
+				if HUB.alive and Panel.page == "console" then Console.render(Console.tab) end
+			end)
+		end
+	end)
+	Console.onTab = function(i)
+		if Console.dirty[i] then Console.render(i) end
+	end
+	Console.onShow = function()
+		if Console.dirty[Console.tab] then Console.render(Console.tab) end
+	end
+
 end
 
 local Cmd = { list = {}, by = {}, off = {}, on = {}, conns = {}, cats = { "Movement", "Visual", "Utility" } }
@@ -16418,6 +16427,7 @@ do
 		for _, a in ipairs(offs) do
 			Cmd.off[a] = def
 		end
+		if Core.mods.terminal then Bus.fire("dispatch") end
 		return true
 	end
 
@@ -16525,7 +16535,11 @@ do
 			Cmd.on[id] = nil
 			unbindAll(id)
 			local ok, e = pcall(def.stop)
-			if not ok then Log.add("error", "Commands", def.name .. ": " .. tostring(e)) end
+			if not ok then
+				Log.add("error", "Commands", def.name .. ": " .. tostring(e))
+				Bus.fire("cmd", id)
+				return false, tostring(e)
+			end
 			say(def, "Off", "info", quiet)
 			Bus.fire("cmd", id)
 			return true
@@ -16537,7 +16551,10 @@ do
 			end
 			if def.update then
 				local ok, e = pcall(def.update, arg)
-				if not ok then Log.add("error", "Commands", def.name .. ": " .. tostring(e)) end
+				if not ok then
+					Log.add("error", "Commands", def.name .. ": " .. tostring(e))
+					return false, tostring(e)
+				end
 				Cmd.on[id].arg = arg
 				say(def, def.label and def.label() or "Updated", "ok", quiet)
 				Bus.fire("cmd", id)
@@ -16550,7 +16567,7 @@ do
 		local why = Cmd.reason(def)
 		if why then
 			if not quiet then notify(def.name, why, "error", 2.5) end
-			return false
+			return false, why
 		end
 		for _, other in ipairs(def.excl or {}) do
 			if other ~= id and Cmd.on[other] then Cmd.set(other, false, nil, true) end
@@ -16563,7 +16580,7 @@ do
 			if not ok then Log.add("error", "Commands", def.name .. ": " .. tostring(res)) end
 			if not quiet then notify(def.name, msg, "error", 2.5) end
 			Bus.fire("cmd", id)
-			return false
+			return false, msg
 		end
 		Cmd.on[id] = { arg = arg, t = os.clock(), body = liveBody() }
 		say(def, def.label and def.label() or "On", "ok", quiet)
@@ -16582,17 +16599,17 @@ do
 		local why = Cmd.reason(def)
 		if why then
 			if not quiet then notify(def.name, why, "error", 2.5) end
-			return false
+			return false, why
 		end
 		local ok, res, msg = pcall(def.run, arg)
 		if not ok then
 			Log.add("error", "Commands", def.name .. ": " .. tostring(res))
 			notify(def.name, Util.firstLine(res), "error", 2.5)
-			return false
+			return false, tostring(res)
 		end
 		if res == false then
 			notify(def.name, msg or "Couldn't do that", "error", 2.5)
-			return false
+			return false, msg or "Couldn't do that"
 		end
 		if msg and not quiet then notify(def.name, msg, "ok", 2) end
 		return true
@@ -19682,17 +19699,19 @@ do
 				return nil
 			end,
 			runner = function(def, ctx, arg)
+				local reason
 				if def.kind == "toggle" then
 					if ctx.state == false then
-						Cmd.lastOk = Cmd.set(def.id, false)
+						Cmd.lastOk, reason = Cmd.set(def.id, false)
 					elseif ctx.state == nil then
-						Cmd.lastOk = Cmd.toggle(def.id)
+						Cmd.lastOk, reason = Cmd.toggle(def.id)
 					else
-						Cmd.lastOk = Cmd.set(def.id, true, arg)
+						Cmd.lastOk, reason = Cmd.set(def.id, true, arg)
 					end
 				else
-					Cmd.lastOk = Cmd.run(def.id, arg)
+					Cmd.lastOk, reason = Cmd.run(def.id, arg)
 				end
+				return Cmd.lastOk, reason
 			end,
 			lister = function() return Cmd.list end,
 		})
@@ -19845,37 +19864,50 @@ do
 	end)
 end
 
-local Commands = newPage({ id = "commands", title = "Commands", icon = "command" })
-Commands.head = function()
-	local on = Cmd.activeCount()
-	local hint = Core.Prefix and Core.Prefix.header(S.prefix) or ("prefix " .. S.prefix)
-	if on > 0 then return "Commands", on .. " on right now  ·  " .. hint end
-	return "Commands", hint
+local Commands = newPage({ id = "commands", title = Core.terminalEnabled and "Terminal" or "Commands", icon = Core.terminalEnabled and "square-terminal" or "command" })
+Commands.moduleName = Core.terminalEnabled and "terminal" or "commands_page"
+if Core.terminalEnabled then
+	Commands.head = function() return "Terminal", "Atsuko Terminal" end
+else
+	Commands.head = function()
+		local on = Cmd.activeCount()
+		local hint = Core.Prefix and Core.Prefix.header(S.prefix) or ("prefix " .. S.prefix)
+		if on > 0 then return "Commands", on .. " on right now  ·  " .. hint end
+		return "Commands", hint
+	end
+	Commands.right = { icon = "command", fn = function() Cmd.openBar(true) end }
+	Commands.left = { icon = "power", fn = function() Cmd.stopAll() end }
 end
-Commands.right = { icon = "command", fn = function() Cmd.openBar(true) end }
-Commands.left = { icon = "power", fn = function() Cmd.stopAll() end }
+Commands.onLeave = function()
+	local slot = Core.mods[Commands.moduleName]
+	if slot and slot.mod then slot.mod.hide() end
+end
+Bus.on("panel", function(open)
+	if not open then Commands.onLeave() end
+end)
 
 function Core.cmdContext()
 	local ctx = {}
 	for k, v in pairs(Core.ctx) do
 		ctx[k] = v
 	end
-	ctx.Cmd, ctx.page = Cmd, Commands
+	ctx.Cmd, ctx.page, ctx.directory = Cmd, Commands, Origin.root or LOCAL_DIR
+	ctx.portrait = HOME_REPO .. HUB_DIR .. "/theresa.png"
 	return ctx
 end
 
 function Core.cmdListFailed(err)
 	if Commands.failed then return end
 	local holder = UI.new("Frame", { Name = "Failed", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, Commands.frame)
-	UI.label(holder, { Text = "The commands list didn't load", Font = FONT_B, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 20) })
+	UI.label(holder, { Text = Commands.title .. " failed to load", Font = FONT_B, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 20) })
 	UI.label(holder, { Text = tostring(err or "?"), TextSize = 11, TextColor3 = T.yellow, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(0, 32), Size = UDim2.new(1, 0, 0, 50) })
 	local retry = UI.button(holder, { Name = "Retry", Size = UDim2.fromOffset(120, 32), Position = UDim2.new(0.5, -60, 0, 90) })
 	UI.corner(retry, 12)
 	UI.accent(retry, "BackgroundColor3")
 	iconText(retry, nil, "Try again", T.ink, 12)
 	retry.Activated:Connect(function()
-		local mod = Core.loadModule("commands_page", true, Core.cmdContext())
-		if mod then
+		local mod = Core.loadModule(Commands.moduleName, true, Core.cmdContext())
+		if mod and HUB.alive and Panel.open and Panel.page == "commands" then
 			holder:Destroy()
 			Commands.failed = nil
 			mod.show()
@@ -19946,7 +19978,11 @@ function Core.loadCmdPacks()
 end
 
 Commands.onShow = function()
-	local mod, err = Core.loadModule("commands_page", false, Core.cmdContext())
+	if Commands.loading then return end
+	Commands.loading = true
+	local mod, err = Core.loadModule(Commands.moduleName, false, Core.cmdContext())
+	Commands.loading = nil
+	if not HUB.alive or not Panel.open or Panel.page ~= "commands" then return end
 	if mod then
 		if Commands.failed then
 			Commands.failed:Destroy()
@@ -20866,6 +20902,14 @@ do
 		saveSettings()
 		UI.setFont(x)
 	end))
+	if Core.terminalEnabled then
+		reg(Ctl.choice(v, 4, "Choose Terminal", { { "Windows", "Windows" }, { "Linux", "Linux" } }, function()
+			return S.terminalUI
+		end, function(value)
+			S.terminalUI = value
+			saveSettings()
+		end))
+	end
 	reg(Ctl.slider(v, 5, "Background opacity", 0.4, 1, 0.05, function() return 1 - S.opacity end, function(x, final)
 		S.opacity = math.clamp(1 - x, 0, 0.6)
 		Core.applyLook()
@@ -27304,10 +27348,15 @@ function Core.reportReload(rl)
 			Log.add("error", "Reload", p)
 		end
 		local first = probs[1] or Core.errors[1] or "something went wrong"
-		notify("Reloaded with " .. n .. (n == 1 and " problem" or " problems"), first .. "  ·  see Console > Errors", "error", 6)
+		notify("Reloaded with " .. n .. (n == 1 and " problem" or " problems"), first .. (Core.terminalEnabled and "  ·  run console errors in Terminal" or "  ·  see Console > Errors"), "error", 6)
 		if Panel.open then
-			Panel.go("console")
-			pcall(Panel.setTab, Pages.console, 2)
+			if Core.terminalEnabled then
+				Core.showErrors = true
+				Panel.go("commands")
+			else
+				Panel.go("console")
+				pcall(Panel.setTab, Pages.console, 2)
+			end
 		end
 	end)
 end
