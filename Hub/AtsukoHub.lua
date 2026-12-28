@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.36"
+local HUB_VERSION = "1.6.37"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8982,9 +8982,10 @@ function Core.applyDesign()
 	Core.applyLayout()
 	if changed then
 		Dock.frame.Visible = Dock.shown and (Shell.mode ~= "window" or Panel.open)
-		P.holder.Visible = Panel.open
-		Head.frame.Visible = Panel.open and Shell.mode ~= "window"
-		Tools.frame.Visible = Panel.open
+		local visible = Panel.open and not (Pages[Panel.page] and Pages[Panel.page].standalone)
+		P.holder.Visible = visible
+		Head.frame.Visible = visible and Shell.mode ~= "window"
+		Tools.frame.Visible = visible
 		UI.tween(Head.frame, 0, { Position = UDim2.fromOffset(Head.x, Head.y) })
 		UI.tween(Tools.frame, 0, { Position = Tools.frame.Position })
 		if Panel.open and not (Aside.open and Shell.narrow) then UI.tween(P.card, 0, { Position = UDim2.fromOffset(4, 4) }) end
@@ -9473,7 +9474,24 @@ function Shell.pageW(pg)
 	return Shell.leftW
 end
 
+function Panel.setChrome(visible)
+	P.holder.Visible = visible
+	Shell.win.Visible = visible and Shell.mode == "window"
+	Head.frame.Visible = visible and Shell.mode ~= "window"
+	Tools.frame.Visible = visible
+	if visible then
+		Core.stageScale.Scale = 1
+		Head.frame.Position = UDim2.fromOffset(Head.x, Head.y)
+		Tools.frame.Position = Tools.pos or Tools.frame.Position
+		P.card.Position = UDim2.fromOffset(4, 4)
+	end
+end
+
 function Shell.applyPage(pg, instant)
+	if pg and pg.standalone then
+		Panel.setChrome(false)
+		return
+	end
 	local st = Shell.stage
 	local bare = pg ~= nil and pg.bare == true
 	local w = Shell.pageW(pg)
@@ -9644,6 +9662,7 @@ function Panel.headText(pg)
 end
 
 function Panel.header(pg)
+	if pg.standalone then return end
 	local t, s = Panel.headText(pg)
 	Head.set(t, s)
 	Head.title.TextTransparency = 1
@@ -9815,6 +9834,7 @@ function Panel.switch(id, instant)
 	end
 	if Aside.open and Aside.page ~= id then Aside.hide(instant) end
 	if oldP == newP then
+		if newP.standalone then Panel.setChrome(false) end
 		HomeSide.sync()
 		if newP.onShow then newP.onShow() end
 		return
@@ -9825,6 +9845,19 @@ function Panel.switch(id, instant)
 		S.lastPage = id
 		saveSettings()
 	end
+	if newP.standalone then
+		Panel.setChrome(false)
+		for _, pg in pairs(Pages) do
+			if pg.root then
+				pg.tk = (pg.tk or 0) + 1
+				pg.root.Visible = false
+			end
+		end
+		HomeSide.sync()
+		newP.onShow()
+		return
+	end
+	if oldP and oldP.standalone then Panel.setChrome(true) end
 	Shell.applyPage(newP, instant)
 	Panel.header(newP)
 	Panel.buildTabs(newP)
@@ -9834,7 +9867,7 @@ function Panel.switch(id, instant)
 		root.Position = UDim2.fromScale(0, 0)
 		root.Visible = true
 		for _, pg in pairs(Pages) do
-			if pg ~= newP then
+			if pg ~= newP and pg.root then
 				pg.tk = (pg.tk or 0) + 1
 				pg.root.Visible = false
 			end
@@ -9892,17 +9925,11 @@ function Panel.show(id)
 	Panel.token += 1
 	local wasVisible = P.holder.Visible
 	Panel.open = true
-	P.holder.Visible = true
+	P.holder.Visible = not Pages[id].standalone
 	Panel.switch(id, not wasVisible)
 	if not Panel.open or Panel.page ~= id then return end
-	if Core.terminalEnabled and id == "commands" then
-		Core.stageScale.Scale = 1
-		Shell.win.Visible = Shell.mode == "window"
-		Head.frame.Visible = Shell.mode ~= "window"
-		Head.frame.Position = UDim2.fromOffset(Head.x, Head.y)
-		Tools.frame.Visible = true
-		Tools.frame.Position = Tools.pos or Tools.frame.Position
-		P.card.Position = UDim2.fromOffset(4, 4)
+	if Pages[id].standalone then
+		Panel.setChrome(false)
 	elseif Shell.mode == "window" then
 		local first = not Shell.win.Visible
 		Shell.win.Visible = true
@@ -19920,11 +19947,13 @@ do
 	end)
 end
 
-local Commands = newPage({ id = "commands", title = Core.terminalEnabled and "Terminal" or "Commands", icon = Core.terminalEnabled and "square-terminal" or "command" })
-Commands.moduleName = Core.terminalEnabled and "terminal" or "commands_page"
+local Commands
 if Core.terminalEnabled then
-	Commands.head = function() return "Terminal", "Atsuko Terminal" end
+	Commands = { id = "commands", title = "Terminal", icon = "square-terminal", standalone = true, moduleName = "terminal" }
+	Pages.commands = Commands
 else
+	Commands = newPage({ id = "commands", title = "Commands", icon = "command" })
+	Commands.moduleName = "commands_page"
 	Commands.head = function()
 		local on = Cmd.activeCount()
 		local hint = Core.Prefix and Core.Prefix.header(S.prefix) or ("prefix " .. S.prefix)
@@ -20068,7 +20097,7 @@ Commands.onShow = function()
 	end
 	if Commands.loading then return end
 	Commands.loading = true
-	local mod, err = Core.loadModule(Commands.moduleName, false, Core.cmdContext())
+	local mod, err = Core.loadModule(Commands.moduleName, Commands.standalone == true, Core.cmdContext())
 	Commands.loading = nil
 	Commands.restoreStage()
 	if not HUB.alive or not Panel.open or Panel.page ~= "commands" then return end
@@ -20078,6 +20107,11 @@ Commands.onShow = function()
 			Commands.failed = nil
 		end
 		mod.show()
+		return
+	end
+	if Commands.standalone then
+		notify("Terminal", tostring(err or "Could not load Terminal"), "error")
+		Panel.go("home")
 		return
 	end
 	Core.cmdListFailed(err)
@@ -27264,7 +27298,7 @@ function Core.selfCheck()
 	local probs, notes = {}, {}
 	if not Gui.Parent then probs[#probs + 1] = "the hub isn't on screen" end
 	for id, pg in pairs(Pages) do
-		if not (pg.root and pg.root.Parent) then probs[#probs + 1] = "the " .. id .. " page is missing" end
+		if not pg.standalone and not (pg.root and pg.root.Parent) then probs[#probs + 1] = "the " .. id .. " page is missing" end
 	end
 	if HAS_FS then
 		local ok = pcall(function()
