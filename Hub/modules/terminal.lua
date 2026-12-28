@@ -98,7 +98,7 @@ function Module.collect(Cmd, Dispatch)
 	return Module.sortEntries(out)
 end
 
-local ctx, current
+local ctx, current, suspended
 local history = {}
 local started = os.clock()
 local builtins = {
@@ -230,6 +230,8 @@ local function stop(s)
 	for _,pair in ipairs(s.events) do ctx.Bus.off(pair[1],pair[2]) end
 
 	for job in pairs(s.jobs) do task.cancel(job) end
+	if s.stage then s.stage.Visible=s.stageVisible end
+	if s.minimize and s.save then suspended=s.save() end
 	if s.root then s.root:Destroy() end
 end
 function Module.hide()
@@ -240,6 +242,10 @@ end
 function Module.destroy()
 	Module.hide()
 	table.clear(history)
+	if suspended then
+		for _,o in ipairs(suspended.lines) do o:Destroy() end
+		suspended=nil
+	end
 
 end
 function Module.init(context)
@@ -307,25 +313,145 @@ local function mount(s)
 		end
 		return v
 	end
-	local root=box(ctx.page.frame,xy(0,0),wh(1,0,1,0),base)
-	s.root=root
-	root.Name="AtsukoTerminal"
-	root.BackgroundTransparency=linux and .08 or 0
+	local surface=box(ctx.HUB.gui,xy(0,0),wh(1,0,1,0))
+	s.root=surface
+	surface.Name="AtsukoTerminal"
+	surface.ZIndex=5000
+	local root=box(surface,xy(0,0),wh(1,0,1,0))
+	root.Name="Window"
+	root.BackgroundTransparency=0
+	root.Active=true
 	root.ClipsDescendants=true
-	local bar=box(root,xy(0,0),wh(1,0,0,30),rgb(linux and "161316" or "242424"))
-	local caption=label(bar,12,0,-24,30,linux and "kitty" or "Atsuko Terminal",linux and dim or white)
+	local edge=make("UIStroke",root,{Color=linux and pink or rgb("45454A"),Thickness=linux and 2 or 1})
+	local corner=make("UICorner",root,{CornerRadius=UDim.new(0,0)})
+	local titleHeight=linux and 38 or 42
+	local bar=box(root,xy(0,0),wh(1,0,0,titleHeight))
+	bar.Name="Title"
+	bar.BackgroundColor3=linux and base or rgb("292A2F")
+	bar.BackgroundTransparency=0
+	local line=box(bar,wh(0,0,1,-1),wh(1,0,0,1))
+	line.BackgroundTransparency=0
+	line.BackgroundColor3=linux and rgb("3A3238") or base
+	local strip=box(bar,xy(linux and 100 or 0,0),wh(1,linux and -100 or -138,1,0))
+	strip.Name="Drag"
+	strip.Active=true
 	if linux then
+		local caption=label(bar,0,0,0,titleHeight,"kitty",rgb("998D94"))
 		caption.TextXAlignment=Enum.TextXAlignment.Center
-		for i,c in ipairs({"ED6A5E","F4BF4F","61C554"}) do
-			box(bar,xy(12+(i-1)*16,10),xy(10,10),rgb(c))
-		end
-		make("UIStroke",root,{Color=pink,Thickness=1})
+	else
+		local tab=box(strip,xy(8,6),wh(1,-12,1,-5),base)
+		make("UISizeConstraint",tab,{MaxSize=Vector2.new(222,38)})
+		label(tab,10,0,-12,36,">_",pink)
+		label(tab,36,0,-44,36,"Atsuko Terminal",white)
 	end
-	local output=scroll(root,xy(10,34),wh(1,-18,1,-40),true)
+	local margin=linux and 16 or 12
+	local output=scroll(root,xy(margin,titleHeight+12),wh(1,-2*margin,1,-titleHeight-20),true)
+	output.Name="Output"
+	local inputService=game:GetService("UserInputService")
+	local guiService=game:GetService("GuiService")
+	local full=true
+	local posX,posY,drag,lastTap
+	local w,h,top=0,0,0
+	local function fit()
+		local size=surface.AbsoluteSize
+		if size.X<1 or size.Y<1 then return end
+		local ok,inset=pcall(function() return guiService:GetGuiInset() end)
+		top=math.min(ok and math.max(0,inset.Y) or 0,math.floor(size.Y*.25))
+		local available=size.Y-top
+		w=math.min(size.X,math.clamp(math.floor(size.X*.73),math.min(310,size.X),1024))
+		h=math.min(available,math.clamp(math.floor(available*.74),160,720))
+		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
+		posY=math.clamp(posY or top+math.floor((available-h)/2),top,math.max(top,size.Y-h))
+		local pad=full and top or 0
+		root.Position=full and xy(0,0) or xy(posX,posY)
+		root.Size=full and wh(1,0,1,0) or xy(w,h)
+		corner.CornerRadius=UDim.new(0,full and 0 or 11)
+		edge.Enabled=not full
+		bar.Position=xy(0,pad)
+		output.Position=xy(margin,pad+titleHeight+10)
+		output.Size=wh(1,-2*margin,1,-pad-titleHeight-18)
+	end
+	local function maximize()
+		drag=nil
+		full=not full
+		fit()
+	end
+	local function leave(minimize)
+		drag=nil
+		s.minimize=minimize
+		ctx.returnToHub()
+	end
+	local function control(i,name,symbol,hex,run)
+		local width=linux and 30 or 46
+		local position=linux and xy(9+(i-1)*width,0) or wh(1,-i*width,0,0)
+		local b=box(bar,position,xy(width,titleHeight),nil,"TextButton",linux and "" or symbol,white)
+		b.Name=name
+		b.ZIndex=3
+		b.TextXAlignment=Enum.TextXAlignment.Center
+		b.TextSize=17
+		b.AutoButtonColor=false
+		if linux then
+			local dot=box(b,xy(7,11),xy(16,16),rgb(hex),"TextLabel","",base)
+			dot.TextXAlignment=Enum.TextXAlignment.Center
+			on(b.MouseEnter,function() dot.Text=symbol end)
+			on(b.MouseLeave,function() dot.Text="" end)
+		else
+			b.BackgroundColor3=name=="Close" and rgb("C42B1C") or white
+			on(b.MouseEnter,function() b.BackgroundTransparency=name=="Close" and 0 or .9 end)
+			on(b.MouseLeave,function() b.BackgroundTransparency=1 end)
+		end
+		on(b.Activated,run)
+	end
+	control(1,"Close","×","F36A5B",function() leave(false) end)
+	control(linux and 2 or 3,"Minimize","−","F6C353",function() leave(true) end)
+	control(linux and 3 or 2,"Maximize","□","62C553",maximize)
+	on(strip.InputBegan,function(evt)
+		local touch=evt.UserInputType==Enum.UserInputType.Touch
+		if drag or (not touch and evt.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+		local p=evt.Position
+		drag={event=evt,touch=touch,x=p.X,y=p.Y,left=posX,upper=posY,
+			fraction=math.clamp((p.X-root.AbsolutePosition.X)/math.max(1,root.AbsoluteSize.X),0,1)}
+	end)
+	on(inputService.InputChanged,function(evt)
+		local d=drag
+		if not d or (d.touch and evt~=d.event) or (not d.touch and evt.UserInputType~=Enum.UserInputType.MouseMovement) then return end
+		local dx,dy=evt.Position.X-d.x,evt.Position.Y-d.y
+		if not d.moved and dx*dx+dy*dy<25 then return end
+		d.moved=true
+		lastTap=nil
+		if full then
+			full=false
+			d.left=d.x-surface.AbsolutePosition.X-w*d.fraction
+			d.upper=top
+		end
+		posX,posY=d.left+dx,d.upper+dy
+		fit()
+	end)
+	on(inputService.InputEnded,function(evt)
+		local d=drag
+		if not d or (d.touch and evt~=d.event) or (not d.touch and evt.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+		drag=nil
+		if not d.moved then
+			local now=os.clock()
+			if lastTap and now-lastTap<.35 then lastTap=nil maximize() else lastTap=now end
+		end
+	end)
+	on(inputService.WindowFocusReleased,function() drag=nil lastTap=nil end)
+	on(surface:GetPropertyChangedSignal("AbsoluteSize"),function() drag=nil fit() end)
+	fit()
+	s.stage=ctx.Core.Stage
+	s.stageVisible=s.stage.Visible
+	s.stage.Visible=false
 	local prompt=box(output,xy(0,0),wh(1,-6,0,32))
 	prompt.LayoutOrder=2147483647
-	local prefix=linux and "~ ❯" or ctx.LP.Name.."@hub ~ >"
-	local lead=label(prompt,0,0,0,32,prefix,pink)
+	local prefix=linux and "~ >" or ctx.LP.Name.."@hub ~ >"
+	local lead=label(prompt,0,0,0,32,linux and "~" or prefix,pink)
+	if linux then
+		for _,sign in ipairs({-1,1}) do
+			local stroke=box(prompt,xy(15,15+sign*2),xy(6,2),pink)
+			stroke.Rotation=-sign*50
+		end
+	end
 	local input=box(prompt,xy(0,0),wh(1,0,1,0),nil,"TextBox","")
 	input.TextTruncate=Enum.TextTruncate.None
 	input.ClipsDescendants=true
@@ -360,7 +486,46 @@ local function mount(s)
 		l.LayoutOrder=seq
 		return l
 	end
-	s.write("Atsuko Terminal [Beta v"..ctx.HUB_VERSION.."]")
+	local function arrangeFetch(group)
+		local portrait=group:FindFirstChild("Portrait")
+		local info=group:FindFirstChild("Details")
+		if not portrait or not info then return end
+		local width=output.AbsoluteSize.X
+		local side=width>=445 and math.min(355,math.floor(width*.39),math.max(180,output.AbsoluteSize.Y-70)) or 0
+		local above=side==0 and 126 or 0
+		local size=side>0 and side-18 or 118
+		portrait.Size=xy(size,size)
+		info.Position=xy(side,above)
+		info.Size=wh(1,-side,0,224)
+		group.Size=wh(1,-6,0,above+math.max(side,224))
+	end
+	on(output:GetPropertyChangedSignal("AbsoluteSize"),function()
+		for _,child in ipairs(output:GetChildren()) do
+			if child.Name=="Fastfetch" then arrangeFetch(child) end
+		end
+	end)
+	s.save=function()
+		local saved={lines={},text=input.Text,seq=seq}
+		for _,o in ipairs(output:GetChildren()) do
+			if o~=prompt and o:IsA("GuiObject") then
+				o.Parent=nil
+				table.insert(saved.lines,o)
+			end
+		end
+		return saved
+	end
+	if suspended then
+		seq=suspended.seq
+		for _,o in ipairs(suspended.lines) do
+			o.Parent=output
+			if o.Name=="Fastfetch" then arrangeFetch(o) end
+		end
+		input.Text=suspended.text
+		suspended=nil
+		later(.06,bottom)
+	else
+		s.write("Atsuko Terminal [Beta v"..ctx.HUB_VERSION.."]")
+	end
 	function s.fetch(build,seconds)
 		local path=ctx.directory.."/cache/theresa.png"
 		local asset
@@ -373,22 +538,21 @@ local function mount(s)
 			if ok and type(id)=="string" and id~="" then asset=id end
 		end
 		if current~=s then return end
-		local w=output.AbsoluteSize.X
-		local side=asset and w>=405 and math.min(192,math.floor(w*.4)) or 0
-		local above=asset and side==0 and 126 or 0
-		local groupBox=box(output,xy(0,0),wh(1,-6,0,above+224))
+		local groupBox=box(output,xy(0,0),wh(1,-6,0,224))
+		groupBox.Name="Fastfetch"
 		seq+=1
 		groupBox.LayoutOrder=seq
 		if asset then
-			local size=side>0 and side-10 or 118
-			make("ImageLabel",groupBox,{Size=xy(size,size),Image=asset,BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit})
+			make("ImageLabel",groupBox,{Name="Portrait",Image=asset,BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit})
 		end
+		local info=box(groupBox,xy(0,0),wh(1,0,0,224))
+		info.Name="Details"
 		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
-		label(groupBox,side,above,-side,18,ctx.LP.Name.."@hub",red)
+		label(info,0,0,0,18,ctx.LP.Name.."@hub",red)
 		for i,pair in ipairs(data) do
-			local y=above+i*18+(i>4 and 20 or 0)
-			label(groupBox,side,y,-side,18,pair[1],pink)
-			local value=label(groupBox,side+55,y,-side-55,i==4 and 36 or 18,tostring(pair[2]),white)
+			local y=i*18+(i>4 and 20 or 0)
+			label(info,0,y,0,18,pair[1],pink)
+			local value=label(info,60,y,-60,i==4 and 36 or 18,tostring(pair[2]),white)
 			if i==4 then
 				value.TextTruncate=Enum.TextTruncate.None
 				value.TextWrapped=true
@@ -397,11 +561,12 @@ local function mount(s)
 		end
 		for i,c in ipairs({"313131","D65C5C","92D9A1","FFDA72","519FE2","D27AD6","45BBD0","ECE8E8"}) do
 			for y=0,1 do
-				local swatch=box(groupBox,xy(side+(i-1)*17,above+202+y*10),xy(17,10))
+				local swatch=box(info,xy((i-1)*17,202+y*10),xy(17,10))
 				swatch.BackgroundTransparency=0
 				swatch.BackgroundColor3=rgb(c):Lerp(Color3.new(1,1,1),y*.23)
 			end
 		end
+		arrangeFetch(groupBox)
 	end
 	local busy,watching,queued=false,nil,false
 	local live={}
@@ -468,6 +633,9 @@ local function mount(s)
 			busy=false
 			input.TextEditable=true
 			input.PlaceholderText=""
+			if inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
+				input:CaptureFocus()
+			end
 			later(.05,bottom)
 		end)
 	end

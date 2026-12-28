@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.29"
+local HUB_VERSION = "1.6.30"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -9781,6 +9781,9 @@ function Panel.switch(id, instant)
 	end
 	if id == "ai" and Core.AI_OFF then return notify("AI", "The AI is off for now", "info", 2.5) end
 	local oldP = Panel.page and Pages[Panel.page]
+	if Core.terminalEnabled and id == "commands" and oldP and oldP ~= newP then
+		Core.terminalPrevious = oldP.id
+	end
 	if Aside.open and Aside.page ~= id then Aside.hide(instant) end
 	if oldP == newP then
 		HomeSide.sync()
@@ -19892,6 +19895,13 @@ function Core.cmdContext()
 		ctx[k] = v
 	end
 	ctx.Cmd, ctx.page, ctx.directory = Cmd, Commands, Origin.root or LOCAL_DIR
+	ctx.returnToHub = function()
+		if HUB.alive and Panel.open and Panel.page == "commands" then
+			local previous = Core.terminalPrevious
+			if not previous or not Pages[previous] or previous == "commands" or previous == "ai" or previous == "emotes" then previous = "home" end
+			Panel.go(previous)
+		end
+	end
 	ctx.portrait = HOME_REPO .. HUB_DIR .. "/theresa.png"
 	return ctx
 end
