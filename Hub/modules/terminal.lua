@@ -98,14 +98,17 @@ function Module.collect(Cmd, Dispatch)
 	return Module.sortEntries(out)
 end
 
-local ctx, current, suspended
+local ctx, current, suspended, draft
 local history = {}
 local started = os.clock()
 local builtins = {
 	console = {"console [errors|warn|clear|copy]", "Read the hub log, filter it, copy it or clear it."},
 	help = {"help", "Show terminal and registered commands."},
-	ls = {"ls [folder]", "List files inside the hub directory."},
-	pwd = {"pwd", "Print the hub directory."},
+	ls = {"ls [folder]", "List files in the current or specified directory."},
+	cd = {"cd [folder]", "Change directory. Use .. for parent, - for previous, or ~ for the hub root."},
+	mkdir = {"mkdir [-p] <folder>", "Create a folder. Use -p to create missing parents."},
+	nano = {"nano <file.lua|file.luau>", "Edit local source. Ctrl+O saves all pages, Ctrl+X exits. Existing files are backed up."},
+	pwd = {"pwd", "Print the current directory."},
 	man = {"man <command>", "Show command usage and aliases."},
 	grep = {"grep <text>", "Search commands and descriptions."},
 	which = {"which <command>", "Find the command provider."},
@@ -127,17 +130,175 @@ local function registry()
 	return Module.sortEntries(entries)
 end
 
+local cwd,previous={},nil
+local function pathOf(parts)
+	return ctx.directory..(#parts>0 and "/"..table.concat(parts,"/") or "")
+end
+
+local function resolve(arg)
+	local first=arg:sub(1,1)
+	if first=='"' or first=="'" then
+		if #arg<2 or arg:sub(-1)~=first then return nil,"Unclosed quote" end
+		arg=arg:sub(2,-2)
+	end
+	if arg:find('[:\\%c<>|"?*]') or arg:sub(1,1)=="/" then
+		return nil,"Use a relative path or ~/ from the hub folder"
+	end
+	local parts=table.clone(cwd)
+	if arg=="~" or arg:sub(1,2)=="~/" then
+		parts={}
+		arg=arg:sub(3)
+	end
+	for part in arg:gmatch("[^/]+") do
+		if part==".." then
+			if #parts==0 then return nil,"Already at the hub root" end
+			table.remove(parts)
+		elseif part~="." then
+			if part:match("[%. ]$") or part:match("^ ") then return nil,"Invalid path component" end
+			table.insert(parts,part)
+		end
+	end
+	return parts
+end
+
+local function exists(api,path)
+	local fn=ctx.X[api]
+	if not fn then return nil,"This executor does not support "..api end
+	local ok,result=pcall(fn,path)
+	if not ok or type(result)~="boolean" then return nil,"Cannot check "..path end
+	return result
+end
+
+local function changeDirectory(arg)
+	local parts,err
+	if arg=="-" then parts,err=previous,"No previous directory"
+	else parts,err=resolve(arg=="" and "~" or arg) end
+	if not parts then return false,err end
+	local path=pathOf(parts)
+	local found,why=exists("isfolder",path)
+	if not found then return false,why or ("Folder not found: "..path) end
+	previous,cwd=cwd,parts
+	return true,path
+end
+
+local function mkdir(arg)
+	local recursive=arg:match("^%-p%s+")~=nil
+	if recursive then arg=arg:gsub("^%-p%s+","") end
+	if arg=="" or arg=="-p" then return false,builtins.mkdir[1] end
+	local parts,err=resolve(arg)
+	if not parts then return false,err end
+	if not ctx.X.makefolder then return false,"This executor does not support makefolder" end
+	local path=ctx.directory
+	local made=0
+	for i,component in ipairs(parts) do
+		path..="/"..component
+		local found,why=exists("isfolder",path)
+		if found==nil then return false,why end
+		if not found then
+			if not recursive and i<#parts then return false,"Missing parent folder. Use mkdir -p to create parents." end
+			if ctx.X.isfile and exists("isfile",path) then return false,"File already exists: "..path end
+			local ok=pcall(ctx.X.makefolder,path)
+			if not ok or not exists("isfolder",path) then return false,"Could not create "..path end
+			made+=1
+		end
+	end
+	if made==0 then return recursive,"Directory already exists: "..path end
+	return true,"Created "..path
+end
+
+local function readSource(path)
+	local folder,err=exists("isfolder",path)
+	if folder==nil then return nil,err end
+	if folder then return nil,"Expected a file, found a directory" end
+	local found,why=exists("isfile",path)
+	if found==nil then return nil,why end
+	if not found then return false end
+	local ok,text=pcall(ctx.X.readfile,path)
+	if not ok or type(text)~="string" then return nil,"Cannot read "..path end
+	return text
+end
+
+local function splitSource(text)
+	local pages={}
+	local start=1
+	repeat
+		local last=math.min(#text,start+11999)
+		if last<#text then
+			local newline=text:sub(start,last):match(".*()\n")
+			if newline and newline>5000 then
+				last=start+newline-1
+			else
+				while text:byte(last+1)>=128 and text:byte(last+1)<192 do last-=1 end
+			end
+		end
+		table.insert(pages,text:sub(start,last))
+		start=last+1
+	until start>#text
+	return pages
+end
+
+local function openSource(arg)
+	if arg=="" or arg:sub(-1)=="/" then return nil,builtins.nano[1] end
+	local parts,err=resolve(arg)
+	if not parts then return nil,err end
+	if #parts==0 or not lower(parts[#parts]):match("%.luau?$") then return nil,"Choose a .lua or .luau file" end
+	local parent=table.clone(parts)
+	table.remove(parent)
+	local found,why=exists("isfolder",pathOf(parent))
+	if not found then return nil,why or "Parent folder is missing. Create it with mkdir first." end
+	if not ctx.X.readfile or not ctx.X.writefile then return nil,"nano needs readfile and writefile support" end
+	local path=pathOf(parts)
+	local original,reason=readSource(path)
+	if original==nil then return nil,reason end
+	local text=original or ""
+	if text:find("%z") or not utf8.len(text) then return nil,"Expected UTF-8 source text" end
+	local crlf=text:find("\r\n",1,true)~=nil
+	if crlf then
+		text=text:gsub("\r\n","\n")
+		if text:find("\r",1,true) or text:gsub("\n","\r\n")~=original then return nil,"Mixed line endings. Normalize the file before editing." end
+	end
+	return {path=path,original=original,crlf=crlf,pages=splitSource(text),index=1}
+end
+
+local function saveSource(doc)
+	if not ctx.Core.canUse("terminal") then return false,"Owner or tester access required" end
+	local text=table.concat(doc.pages)
+	if text:find("%z") or not utf8.len(text) then return false,"Invalid UTF-8 source. Save canceled." end
+	if doc.crlf then text=text:gsub("\r\n","\n"):gsub("\n","\r\n") end
+	local disk,err=readSource(doc.path)
+	if disk==nil then return false,err end
+	if disk~=doc.original then return false,"File changed on disk. Save canceled." end
+	if text==disk then return true,"No changes to save" end
+	local backup
+	if disk~=false then
+		local base=doc.path.."."..os.time()
+		for i=1,100 do
+			local candidate=base.."."..i..".bak"
+			if exists("isfile",candidate)==false and exists("isfolder",candidate)==false then
+				backup=candidate
+				break
+			end
+		end
+		if not backup or not pcall(ctx.X.writefile,backup,disk) or readSource(backup)~=disk then
+			return false,"Backup failed. Original left untouched."
+		end
+	end
+	if readSource(doc.path)~=disk then return false,"File changed during save. Write canceled." end
+	local wrote=pcall(ctx.X.writefile,doc.path,text)
+	if not wrote or readSource(doc.path)~=text then
+		return false,"Could not verify save"..(backup and ". Backup: "..backup or "")
+	end
+	doc.original=text
+	doc.dirty=false
+	return true,string.format("Wrote %d bytes%s",#text,backup and "  ·  Backup: "..backup or "")
+end
+
 local function directory(arg)
 	local x = ctx.X
 	if not x.listfiles then return false, "This executor does not support listfiles" end
-	local dir = ctx.directory
-	if arg ~= "" and arg ~= "." then
-		if arg:find("[:\\%c]") or arg:sub(1,1)=="/" then return false, "Use a relative hub folder" end
-		for part in arg:gmatch("[^/]+") do
-			if part:match("^[%. ]+$") or part:match("[%. ]$") then return false, "Stay inside the hub folder" end
-			dir ..= "/"..part
-		end
-	end
+	local parts,err=resolve(arg)
+	if not parts then return false,err end
+	local dir=pathOf(parts)
 	local ok, files = pcall(x.listfiles, dir)
 	if not ok or type(files)~="table" then return false, ok and "Directory unavailable" or tostring(files) end
 	local names = {}
@@ -183,7 +344,10 @@ local function execute(s,line)
 	if builtins[word] then
 		if word=="console" then return console(lower(arg),s.write) end
 		if word=="ls" then return directory(arg) end
-		if word=="pwd" then return true,ctx.directory end
+		if word=="pwd" then return true,pathOf(cwd) end
+		if word=="cd" then return changeDirectory(arg) end
+		if word=="mkdir" then return mkdir(arg) end
+		if word=="nano" then return s.nano(arg) end
 		if word=="clear" then
 			s.clear()
 			if cmd.by and cmd.by.clear then return cmd.run("clear") end
@@ -231,6 +395,10 @@ end
 
 local function stop(s)
 	if not s then return end
+	if s.doc then
+		s.capture()
+		if s.doc.dirty or s.minimize or s.saving then draft=s.doc end
+	end
 	for _,c in ipairs(s.connections) do c:Disconnect() end
 	for _,pair in ipairs(s.events) do ctx.Bus.off(pair[1],pair[2]) end
 
@@ -255,6 +423,8 @@ end
 function Module.destroy()
 	Module.hide()
 	table.clear(history)
+	draft=nil
+	cwd,previous={},nil
 	if suspended then
 		for _,o in ipairs(suspended.lines) do o:Destroy() end
 		suspended=nil
@@ -658,6 +828,195 @@ local function mount(s)
 		end
 		arrangeFetch(groupBox)
 	end
+	local editor=box(root,output.Position,output.Size,base)
+	editor.Name="Nano"
+	editor.Visible=false
+	local function alignEditor()
+		editor.Position=output.Position
+		editor.Size=output.Size
+	end
+	on(output:GetPropertyChangedSignal("Position"),alignEditor)
+	on(output:GetPropertyChangedSignal("Size"),alignEditor)
+	local title=label(editor,6,0,-12,22,"",accent)
+	local search=box(editor,xy(4,24),wh(1,-76,0,30),T.card,"TextBox","")
+	search.Name="NanoSearch"
+	search.PlaceholderText="Find in file"
+	local pane=scroll(editor,xy(4,58),wh(1,-8,1,-124),false)
+	pane.AutomaticCanvasSize=Enum.AutomaticSize.Y
+	local code=box(pane,xy(2,0),wh(1,-9,1,0),nil,"TextBox","")
+	code.Name="NanoSource"
+	code.MultiLine=true
+	code.TextWrapped=true
+	code.TextTruncate=Enum.TextTruncate.None
+	code.TextYAlignment=Enum.TextYAlignment.Top
+	code.AutomaticSize=Enum.AutomaticSize.Y
+	local status=box(editor,wh(0,4,1,-64),wh(1,-8,0,28),nil,"TextLabel","",T.sub)
+	status.TextSize=11
+	status.TextTruncate=Enum.TextTruncate.None
+	status.TextWrapped=true
+	local discard,loading=false,false
+	local lastQuery,lastEnd
+	local function message(text,kind)
+		status.Text=text
+		status.TextColor3=colors[kind] or T.sub
+	end
+	local function heading()
+		local d=s.doc
+		title.Text=string.format("nano  %d/%d  %s%s",d.index,#d.pages,d.dirty and "* " or "",d.path)
+	end
+	local function capture()
+		local d=s.doc
+		if d and code.Text~=d.pages[d.index] then
+			d.pages[d.index]=code.Text
+			d.dirty=true
+			lastQuery=nil
+			discard=false
+			heading()
+		end
+	end
+	s.capture=capture
+	local function page(i)
+		local d=s.doc
+		if not d or i<1 or i>#d.pages then return false end
+		local old=d.index
+		loading=true
+		code.Text=d.pages[i]
+		if code.Text~=d.pages[i] then
+			code.Text=d.pages[old]
+			loading=false
+			message("This page exceeds the device's text limit.","error")
+			return false
+		end
+		d.index=i
+		loading=false
+		pane.CanvasPosition=Vector2.zero
+		heading()
+		return true
+	end
+	local function showDoc(d)
+		s.doc=d
+		if not page(d.index) then s.doc=nil return false,"Cannot load this text without truncation" end
+		editor.Visible=true
+		output.Visible=false
+		discard=false
+		lastQuery=nil
+		search.Text=""
+		message(d.dirty and "Restored unsaved edits" or (d.original==false and "New file · Save to create" or "Ctrl+O  Save    Ctrl+X  Exit"))
+		return true
+	end
+	function s.nano(arg)
+		local d,err=openSource(arg)
+		if not d or current~=s then return false,err end
+		return showDoc(d)
+	end
+	local function finish()
+		if not s.doc or s.saving then return end
+		capture()
+		if s.doc.dirty and not discard then
+			discard=true
+			message("Unsaved edits. Exit again to discard or choose Save.","warn")
+			return
+		end
+		local d=s.doc
+		s.doc=nil
+		editor.Visible=false
+		output.Visible=true
+		s.write((d.dirty and "Discarded edits to " or "Closed ")..d.path,d.dirty and "warn" or "info")
+		later(.04,bottom)
+	end
+	local function save()
+		if not s.doc or s.saving then return end
+		capture()
+		discard=false
+		s.saving=true
+		message("Saving…","info")
+		code.TextEditable=false
+		local ok,success,result=pcall(saveSource,s.doc)
+		s.saving=false
+		if current~=s then return end
+		code.TextEditable=true
+		if not ok then result,success=tostring(success),false end
+		message(result,success and "ok" or "error")
+		if success then
+			s.doc.dirty=false
+			s.write(s.doc.path.."  ·  "..result,"ok")
+		end
+		heading()
+	end
+	local function find()
+		local d=s.doc
+		local q=search.Text
+		if not d or s.saving or q=="" then return end
+		capture()
+		local offset=0
+		for j=1,d.index-1 do offset+=#d.pages[j] end
+		local pos=math.max(1,code.CursorPosition or 1)
+		local start=offset+(utf8.offset(code.Text,pos) or 1)
+		local text=table.concat(d.pages)
+		if lastQuery==q then start=lastEnd+1 end
+		local hit=text:find(q,start,true) or text:find(q,1,true)
+		if not hit then message("No match","warn") return end
+		lastQuery,lastEnd=q,hit+#q-1
+		for i,part in ipairs(d.pages) do
+			if hit<=#part then
+				if not page(i) then return end
+				local first=utf8.len(part:sub(1,hit-1))+1
+				code:CaptureFocus()
+				code.CursorPosition=math.min(first+utf8.len(q),utf8.len(part)+1)
+				code.SelectionStart=first
+				message("Match on page "..i,"info")
+				return
+			end
+			hit-=#part
+		end
+	end
+	local function action(caption,x,fn)
+		local button=box(editor,wh(x,2,1,-34),wh(.25,-4,0,32),T.card2,"TextButton",caption,white)
+		button.Name="Nano"..caption
+		button.TextXAlignment=Enum.TextXAlignment.Center
+		on(button.Activated,fn)
+		return button
+	end
+	local function move(step)
+		if not s.doc or s.saving then return end
+		capture()
+		discard=false
+		lastQuery=nil
+		if page(s.doc.index+step) then message("Page "..s.doc.index.." of "..#s.doc.pages) end
+	end
+	action("Prev",0,function() move(-1) end)
+	action("Next",.25,function() move(1) end)
+	action("Save",.5,save)
+	action("Exit",.75,finish)
+	local findButton=action("Find",0,find)
+	findButton.Size=xy(64,30)
+	findButton.Position=wh(1,-68,0,24)
+	on(search.FocusLost,function(enter) if enter then find() end end)
+	on(code:GetPropertyChangedSignal("Text"),function()
+		if not loading and s.doc and code.Text~=s.doc.pages[s.doc.index] then capture() message("Modified · Save to write all pages") end
+	end)
+	on(code:GetPropertyChangedSignal("CursorPosition"),function()
+		if not s.doc or loading or code.CursorPosition<1 then return end
+		local offset=utf8.offset(code.Text,code.CursorPosition)
+		if not offset then return end
+		local prefixText=code.Text:sub(1,offset-1).."|"
+		local y=ctx.Core.TextService:GetTextSize(prefixText,code.TextSize,code.Font,Vector2.new(math.max(1,code.AbsoluteSize.X),1000000)).Y
+		local topY=pane.CanvasPosition.Y
+		if y<topY+18 or y>topY+pane.AbsoluteWindowSize.Y then
+			pane.CanvasPosition=Vector2.new(0,math.max(0,y-pane.AbsoluteWindowSize.Y*.5))
+		end
+	end)
+	on(inputService.InputBegan,function(event)
+		if not s.doc or not code:IsFocused() then return end
+		local key=Enum.KeyCode
+		if not (inputService:IsKeyDown(key.LeftControl) or inputService:IsKeyDown(key.RightControl)) then return end
+		if event.KeyCode==key.O or event.KeyCode==key.S then save()
+		elseif event.KeyCode==key.X and code.SelectionStart<1 then finish() end
+	end)
+	if draft then
+		local ok,err=showDoc(draft)
+		if ok then draft=nil else s.write(err,"error") end
+	end
 	local busy,watching,queued=false,nil,false
 	local live={}
 	local function redraw()
@@ -748,13 +1107,13 @@ local function mount(s)
 			end
 			s.write(n==1 and "1 entry" or n.." entries","ok")
 		else
-			local labels={pwd="Directory",date="Local time",whoami="User",uname="Kernel",which="Provider"}
+			local labels={cd="Directory",pwd="Directory",date="Local time",whoami="User",uname="Kernel",which="Provider"}
 			if labels[word] then field(labels[word],result) else s.write(result) end
 		end
 	end
 	local function submit(raw)
 		local line=trim(raw)
-		if busy or line=="" or current~=s then return end
+		if s.doc or busy or line=="" or current~=s then return end
 		if not ctx.Core.canUse("terminal") then Module.hide() return end
 		watching=nil
 		table.clear(live)
@@ -809,7 +1168,7 @@ local function mount(s)
 			busy=false
 			input.TextEditable=true
 			input.PlaceholderText=""
-			if not s.detached and inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
+			if not s.doc and not s.detached and inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
 				input:CaptureFocus()
 			end
 			later(.05,bottom)
@@ -823,9 +1182,9 @@ local function mount(s)
 	end
 	on(input.Focused,bottom)
 	on(output.InputEnded,function(evt)
-		if evt.UserInputType==Enum.UserInputType.MouseButton1 and not busy then input:CaptureFocus() end
+		if not s.doc and evt.UserInputType==Enum.UserInputType.MouseButton1 and not busy then input:CaptureFocus() end
 	end)
-	if ctx.Core.showErrors then ctx.Core.showErrors=nil submit("console errors") end
+	if ctx.Core.showErrors and not s.doc then ctx.Core.showErrors=nil submit("console errors") end
 end
 
 function Module.show()
