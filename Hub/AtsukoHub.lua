@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.35"
+local HUB_VERSION = "1.6.36"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8181,7 +8181,7 @@ end
 P.content = UI.new("Frame", {
 	Name = "Content",
 	BackgroundTransparency = 1,
-	ClipsDescendants = true,
+	ClipsDescendants = false,
 	Position = UDim2.fromOffset(10, 12),
 	Size = UDim2.fromOffset(PANEL_W - 20, 300),
 }, P.card)
@@ -8194,7 +8194,7 @@ Aside.bg = UI.new("Frame", { Name = "Bg", BackgroundColor3 = T.panel, Background
 UI.corner(Aside.bg, 22)
 UI.stroke(Aside.bg, T.stroke, 1, 0.3)
 Core.surface(Aside.bg, "aside")
-Aside.content = UI.new("Frame", { Name = "Content", BackgroundTransparency = 1, ClipsDescendants = true, Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 1, -8) }, Aside.card)
+Aside.content = UI.new("Frame", { Name = "Content", BackgroundTransparency = 1, ClipsDescendants = false, Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 1, -8) }, Aside.card)
 
 local HomeSide = { shown = false, token = 0 }
 HomeSide.holder = UI.new("Frame", { Name = "HomeRight", BackgroundTransparency = 1, ClipsDescendants = false, Visible = false, Size = UDim2.fromOffset(308, 308), ZIndex = 100 }, Core.Stage)
@@ -8620,7 +8620,7 @@ do
 end
 
 Core.CHANGELOG = {
-	{ version = "1.6.33", notes = { "Removed the Console tab for Owners and Testers", "Removed the Commands tab for Owners and Testers", "Added Terminal with Windows and Linux themes. Type console to view logs." } },
+	{ version = "1.6.33", notes = { "Added Terminal", "Removed Console", "Removed Commands" } },
 	{ version = "1.6.17", notes = { "atbring sends a Join or Decline invitation through Hub Chat", "Owner commands report relay status and missing signatures" } },
 	{ version = "1.6.16", notes = { "Prevent duplicate reloads from delayed chat events and startup update checks" } },
 	{ version = "1.6.15", notes = { "Music keeps untimed lyrics in text-only mode", "The intro aligns with the Dynamic Bar at its current screen position" } },
@@ -9495,8 +9495,7 @@ function Shell.applyPage(pg, instant)
 		local hidden = Aside.open and Shell.narrow
 		if hidden then UI.tween(P.card, t, { Position = UDim2.fromOffset(Shell.offLeft(P.holder, w), 4) }) end
 	end
-	local clip = Shell.mode == "window"
-	P.holder.ClipsDescendants, Aside.holder.ClipsDescendants, HomeSide.holder.ClipsDescendants = clip, clip, clip
+	P.holder.ClipsDescendants, Aside.holder.ClipsDescendants, HomeSide.holder.ClipsDescendants = false, false, false
 	local inset, top = 10, 12
 	if bare then inset, top = 0, 0 end
 	UI.tween(P.content, t, { Position = UDim2.fromOffset(inset, top), Size = UDim2.fromOffset(w - inset * 2, st.h - top - (bare and 0 or 10)) })
@@ -9810,6 +9809,7 @@ function Panel.switch(id, instant)
 	end
 	if id == "ai" and Core.AI_OFF then return notify("AI", "The AI is off for now", "info", 2.5) end
 	local oldP = Panel.page and Pages[Panel.page]
+	if Core.terminalEnabled and (id == "commands" or Panel.page == "commands") then instant = true end
 	if Core.terminalEnabled and id == "commands" and oldP and oldP ~= newP then
 		Core.terminalPrevious = oldP.id
 	end
@@ -9894,7 +9894,16 @@ function Panel.show(id)
 	Panel.open = true
 	P.holder.Visible = true
 	Panel.switch(id, not wasVisible)
-	if Shell.mode == "window" then
+	if not Panel.open or Panel.page ~= id then return end
+	if Core.terminalEnabled and id == "commands" then
+		Core.stageScale.Scale = 1
+		Shell.win.Visible = Shell.mode == "window"
+		Head.frame.Visible = Shell.mode ~= "window"
+		Head.frame.Position = UDim2.fromOffset(Head.x, Head.y)
+		Tools.frame.Visible = true
+		Tools.frame.Position = Tools.pos or Tools.frame.Position
+		P.card.Position = UDim2.fromOffset(4, 4)
+	elseif Shell.mode == "window" then
 		local first = not Shell.win.Visible
 		Shell.win.Visible = true
 		Dock.frame.Visible = true
@@ -9945,7 +9954,17 @@ function Panel.hide()
 	Panel.token += 1
 	local tk = Panel.token
 	Aside.hide()
-	if Shell.mode == "window" then
+	if Core.terminalEnabled and Panel.page == "commands" then
+		P.holder.Visible = false
+		Shell.win.Visible = false
+		Head.frame.Visible = false
+		Tools.frame.Visible = false
+		if Shell.mode == "window" and Panel.mode ~= "closed" then
+			Panel.mode = "closed"
+			Dock.show(false)
+			Core.showEdge(not HUB.hidden)
+		end
+	elseif Shell.mode == "window" then
 		local function done()
 			if Panel.token ~= tk or Panel.open then return end
 			P.holder.Visible = false
@@ -10040,6 +10059,11 @@ function Panel.nav(id)
 end
 
 function Panel.startId()
+	local slot = Core.mods and Core.mods.terminal
+	if Panel.page == "commands" and slot and slot.mod and slot.mod.isFloating and slot.mod.isFloating() then
+		local previous = Core.terminalPrevious
+		return previous and Pages[previous] and previous ~= "commands" and previous ~= "emotes" and previous ~= "ai" and previous or "home"
+	end
 	return Panel.page or Core.startPage or "home"
 end
 
@@ -19910,7 +19934,14 @@ else
 	Commands.right = { icon = "command", fn = function() Cmd.openBar(true) end }
 	Commands.left = { icon = "power", fn = function() Cmd.stopAll() end }
 end
+function Commands.restoreStage()
+	if Commands.stageVisible ~= nil then
+		Core.Stage.Visible = Commands.stageVisible
+		Commands.stageVisible = nil
+	end
+end
 Commands.onLeave = function()
+	Commands.restoreStage()
 	local slot = Core.mods[Commands.moduleName]
 	if slot and slot.mod then
 		if slot.mod.leavePage then slot.mod.leavePage() else slot.mod.hide() end
@@ -20031,10 +20062,15 @@ function Core.loadCmdPacks()
 end
 
 Commands.onShow = function()
+	if Core.terminalEnabled and Commands.stageVisible == nil then
+		Commands.stageVisible = Core.Stage.Visible
+		Core.Stage.Visible = false
+	end
 	if Commands.loading then return end
 	Commands.loading = true
 	local mod, err = Core.loadModule(Commands.moduleName, false, Core.cmdContext())
 	Commands.loading = nil
+	Commands.restoreStage()
 	if not HUB.alive or not Panel.open or Panel.page ~= "commands" then return end
 	if mod then
 		if Commands.failed then

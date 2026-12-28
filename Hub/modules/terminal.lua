@@ -411,11 +411,23 @@ local function execute(s,line)
 			end
 			return false,"No command named "..arg
 		end
+		if word=="help" then
+			local groups={{title="Terminal Commands",rows={}},{title="Script Commands",rows={}}}
+			for _,entry in ipairs(s.entries) do
+				local d=entry.def
+				local group=groups[entry.owner=="terminal" and 1 or 2]
+				local usage=tostring(d.usage or d.id)
+				local desc=trim(d.desc or "")
+				if desc=="" then desc=tostring(d.name or d.id) end
+				table.insert(group.rows,{usage,desc})
+			end
+			return true,groups
+		end
 		local rows={}
 		local words=Module.words(arg)
 		for _,e in ipairs(s.entries) do
 			local d=e.def
-			if word=="help" or (word=="ps" and e.owner=="hub" and cmd.isOn(d.id)) or (word=="grep" and Module.matches(e,words)) then
+			if (word=="ps" and e.owner=="hub" and cmd.isOn(d.id)) or (word=="grep" and Module.matches(e,words)) then
 				table.insert(rows,string.format("  %-24s  %s",d.usage or d.id,d.desc or ""))
 			end
 		end
@@ -432,6 +444,7 @@ end
 
 local function stop(s)
 	if not s then return end
+	if s.cancelMotion then s.cancelMotion() end
 	if s.doc then
 		s.capture()
 		if s.doc.dirty or s.minimize or s.saving then draft=s.doc end
@@ -450,6 +463,10 @@ function Module.hide()
 	current=nil
 	stop(old)
 end
+function Module.isFloating()
+	return current~=nil and current.floating==true and not current.closing
+end
+
 function Module.leavePage()
 	if current and current.floating and not current.closing then
 		current.detach()
@@ -544,31 +561,31 @@ local function mount(s)
 	surface.Name="AtsukoTerminal"
 	surface.ZIndex=5000
 	local inputService=game:GetService("UserInputService")
-	local guiService=game:GetService("GuiService")
 	local full=true
 	local posX,posY,drag,lastTap
-	local w,h,top=0,0,0
+	local w,h=0,0
 	local dock=ctx.terminalDock and ctx.terminalDock(true)
 	s.dock=dock
 	local root=box(surface,xy(0,0),wh(1,0,1,0))
 	root.Name="Window"
 	root.BackgroundTransparency=0
 	root.Active=true
-	root.ClipsDescendants=true
+	root.ClipsDescendants=false
 	local outline=box(root,xy(2,2),wh(1,-4,1,-4))
 	outline.Name="Outline"
 	outline.ZIndex=5
 	local edge=make("UIStroke",outline,{Color=accent,Thickness=linux and 2 or 1})
 	local radius=linux and 12 or 9
-	make("UICorner",outline,{CornerRadius=UDim.new(0,radius-2)})
+	local outlineCorner=make("UICorner",outline,{CornerRadius=UDim.new(0,radius-2)})
 	local corner=make("UICorner",root,{CornerRadius=UDim.new(0,radius)})
 	local titleHeight=linux and 38 or 42
 	local bar=box(root,xy(0,0),wh(1,0,0,titleHeight))
 	bar.Name="Title"
 	bar.BackgroundColor3=linux and base or T.card2
 	bar.BackgroundTransparency=linux and 1 or 0
+	local barCorner
 	if not linux then
-		make("UICorner",bar,{CornerRadius=UDim.new(0,radius)})
+		barCorner=make("UICorner",bar,{CornerRadius=UDim.new(0,radius)})
 		local fill=box(bar,wh(0,0,1,-radius),wh(1,0,0,radius))
 		fill.BackgroundColor3=bar.BackgroundColor3
 		fill.BackgroundTransparency=0
@@ -579,8 +596,9 @@ local function mount(s)
 	local strip=box(bar,xy(linux and 100 or 0,0),wh(1,linux and -100 or -138,1,0))
 	strip.Name="Drag"
 	strip.Active=true
+	local caption
 	if linux then
-		local caption=label(bar,0,0,0,titleHeight,"kitty",T.sub)
+		caption=label(bar,0,0,0,titleHeight,"kitty",T.sub)
 		caption.TextXAlignment=Enum.TextXAlignment.Center
 	else
 		local tab=box(strip,xy(8,6),wh(1,-12,1,-5),base)
@@ -591,28 +609,48 @@ local function mount(s)
 	local margin=linux and 16 or 12
 	local output=scroll(root,xy(margin,titleHeight+12),wh(1,-2*margin,1,-titleHeight-20),true)
 	output.Name="Output"
-	local function fit()
+	local motion
+	local tweenService=game:GetService("TweenService")
+	function s.cancelMotion()
+		if motion then
+			motion:Cancel()
+			motion=nil
+		end
+	end
+	local function fit(animate)
 		local size=surface.AbsoluteSize
 		if size.X<1 or size.Y<1 then return end
-		local ok,inset=pcall(function() return guiService:GetGuiInset() end)
-		top=math.clamp(ok and inset.Y or 0,0,64)
 		local reserve=math.min(math.floor(size.Y*.28),math.ceil((dock and dock.AbsoluteSize.Y or 52)+18))
 		s.floating=not full
 		surface.ZIndex=full and 0 or 5000
-		local available=math.max(1,size.Y-top-reserve)
 		w=math.min(size.X,math.clamp(math.floor(size.X*.73),math.min(310,size.X),1024))
-		h=math.min(available,math.clamp(math.floor(available*.74),160,720))
+		h=math.min(size.Y,math.clamp(math.floor(size.Y*.74),math.min(210,size.Y),720))
 		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
-		posY=math.clamp(posY or top+math.floor((available-h)/2),top,math.max(top,size.Y-reserve-h))
-		local pad=full and top or 0
-		root.Position=full and xy(0,0) or xy(posX,posY)
-		root.Size=full and wh(1,0,1,0) or xy(w,h)
+		posY=math.clamp(posY or math.floor((size.Y-h)/2),0,size.Y-h)
+		local targetPosition=full and xy(0,0) or xy(posX,posY)
+		local targetSize=full and wh(1,0,1,0) or xy(w,h)
+		s.cancelMotion()
+		if animate==true and ctx.S.animations then
+			local timing=TweenInfo.new(.25/math.max(.5,ctx.S.animSpeed or 1),Enum.EasingStyle.Quart,Enum.EasingDirection.Out)
+			motion=tweenService:Create(root,timing,{Position=targetPosition,Size=targetSize})
+			motion:Play()
+		else
+			root.Position=targetPosition
+			root.Size=targetSize
+		end
 		corner.CornerRadius=UDim.new(0,full and 0 or radius)
-		outline.Position=xy(2,2+pad)
-		outline.Size=wh(1,-4,1,-4-pad-(full and reserve or 0))
-		bar.Position=xy(0,pad)
-		output.Position=xy(margin,pad+titleHeight+10)
-		output.Size=wh(1,-2*margin,1,-pad-titleHeight-18-(full and reserve or 0))
+		outlineCorner.CornerRadius=UDim.new(0,full and 0 or radius-2)
+		if barCorner then barCorner.CornerRadius=corner.CornerRadius end
+		if caption then
+			caption.Position=xy(full and 100 or 0,0)
+			caption.Size=wh(1,full and -100 or 0,0,titleHeight)
+			caption.TextXAlignment=full and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
+		end
+		outline.Position=xy(2,2)
+		outline.Size=wh(1,-4,1,-4)
+		bar.Position=xy(0,0)
+		output.Position=xy(margin,titleHeight+10)
+		output.Size=wh(1,-2*margin,1,-titleHeight-18-(full and reserve or 0))
 	end
 	local function attach()
 		if s.detached then
@@ -632,16 +670,17 @@ local function mount(s)
 		ctx.terminalDock(false)
 	end
 	s.restore=function()
+		local animate=not full
 		attach()
 		full=true
 		drag=nil
-		fit()
+		fit(animate)
 	end
 	local function maximize()
 		drag=nil
 		if full then
 			full=false
-			fit()
+			fit(true)
 		elseif s.detached then
 			ctx.Panel.go("commands")
 		else
@@ -696,21 +735,18 @@ local function mount(s)
 		if full then
 			full=false
 			d.left=d.x-surface.AbsolutePosition.X-w*d.fraction
-			d.upper=top
+			d.upper=d.y-surface.AbsolutePosition.Y-math.floor(titleHeight/2)
 		end
 		posX,posY=d.left+dx,d.upper+dy
-		local bottom=surface.AbsoluteSize.Y
-		if dy>0 and (posY+h>=bottom-12 or evt.Position.Y-surface.AbsolutePosition.Y>=bottom-12) then
-			maximize()
-			return
-		end
 		fit()
 	end)
 	on(inputService.InputEnded,function(evt)
 		local d=drag
 		if not d or (d.touch and evt~=d.event) or (not d.touch and evt.UserInputType~=Enum.UserInputType.MouseButton1) then return end
 		drag=nil
-		if not d.moved then
+		if d.moved and not full and ctx.Panel.open and not ctx.HUB.hidden and evt.Position.Y>=surface.AbsolutePosition.Y+surface.AbsoluteSize.Y-24 then
+			maximize()
+		elseif not d.moved then
 			local now=os.clock()
 			if lastTap and now-lastTap<.35 then lastTap=nil maximize() else lastTap=now end
 		end
@@ -718,7 +754,11 @@ local function mount(s)
 	on(inputService.WindowFocusReleased,function() drag=nil lastTap=nil end)
 	if dock then on(dock:GetPropertyChangedSignal("AbsoluteSize"),fit) end
 	on(surface:GetPropertyChangedSignal("AbsoluteSize"),function() drag=nil fit() end)
-	fit()
+	if ctx.S.animations then
+		root.Position=wh(.035,0,.055,0)
+		root.Size=wh(.93,0,.93,0)
+	end
+	fit(true)
 	s.stage=ctx.Core.Stage
 	s.stageVisible=s.stage.Visible
 	s.stage.Visible=false
@@ -1118,11 +1158,30 @@ local function mount(s)
 			return
 		end
 		if word=="clear" or result==nil then return end
-		if word=="help" or word=="grep" or word=="ps" then
+		if word=="help" then
+			local first
+			for _,group in ipairs(result) do
+				local title=s.write(group.title,"info")
+				first=first or title
+				s.write(string.rep("─",#group.title))
+				for i,row in ipairs(group.rows) do
+					if i%35==0 then
+						task.wait()
+						if current~=s then return end
+					end
+					local narrow=output.AbsoluteWindowSize.X<475 or #row[1]>25
+					local text=narrow and ("  "..row[1].."\n    "..row[2]) or string.format("  %-26s  %s",row[1],row[2])
+					s.write(text)
+				end
+				if #group.rows==0 then s.write("  No commands registered.") end
+			end
+			s.write("Use man <command> for usage and aliases.","info")
+			s.helpStart=first
+		elseif word=="grep" or word=="ps" then
 			local rows={}
 			for row in tostring(result):gmatch("[^\n]+") do table.insert(rows,row) end
 			local count=result=="No matches" and 0 or #rows
-			local title=word=="ps" and "Active commands" or word=="grep" and "Search results" or "Command reference"
+			local title=word=="ps" and "Active commands" or "Search results"
 			s.write(title.."   ·   "..count,"info")
 			for i,row in ipairs(rows) do
 				if i%35==0 then
@@ -1158,6 +1217,7 @@ local function mount(s)
 		if s.doc or busy or line=="" or current~=s then return end
 		if not ctx.Core.canUse("terminal") then Module.hide() return end
 		watching=nil
+		s.helpStart=nil
 		table.clear(live)
 		busy=true
 		table.insert(history,line)
@@ -1210,10 +1270,17 @@ local function mount(s)
 			busy=false
 			input.TextEditable=true
 			input.PlaceholderText=""
-			if not s.doc and not s.detached and inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
+			if not s.helpStart and not s.doc and not s.detached and inputService.KeyboardEnabled and not inputService.TouchEnabled and not inputService:GetFocusedTextBox() then
 				input:CaptureFocus()
 			end
-			later(.05,bottom)
+			later(.05,function()
+				local first=s.helpStart
+				if first and first.Parent then
+					output.CanvasPosition=Vector2.new(0,math.max(0,output.CanvasPosition.Y+first.AbsolutePosition.Y-output.AbsolutePosition.Y))
+				else
+					bottom()
+				end
+			end)
 		end)
 	end
 	on(input.FocusLost,function(enter)
