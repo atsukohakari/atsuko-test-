@@ -105,7 +105,7 @@ local builtins = {
 	console = {"console [errors|warn|clear|copy]", "Read the hub log, filter it, copy it or clear it."},
 	help = {"help", "Show terminal and registered commands."},
 	ls = {"ls [folder]", "List files in the current or specified directory."},
-	cd = {"cd [folder]", "Change directory. Use .. for parent, - for previous, or ~ for the hub root."},
+	cd = {"cd [folder]", "Use cd / or cd workspace for the executor workspace, cd ~ for the hub, .. for parent, or - for previous."},
 	mkdir = {"mkdir [-p] <folder>", "Create a folder. Use -p to create missing parents."},
 	nano = {"nano <file.lua|file.luau>", "Edit local source. Ctrl+O saves all pages, Ctrl+X exits. Existing files are backed up."},
 	pwd = {"pwd", "Print the current directory."},
@@ -130,9 +130,26 @@ local function registry()
 	return Module.sortEntries(entries)
 end
 
-local cwd,previous={},nil
+local home,cwd,previous={},{},nil
 local function pathOf(parts)
-	return ctx.directory..(#parts>0 and "/"..table.concat(parts,"/") or "")
+	return table.concat(parts,"/")
+end
+
+local function displayPath(parts)
+	return "/"..pathOf(parts)
+end
+
+local function workspaceFiles()
+	if not ctx.X.listfiles then return nil,"This executor does not support listfiles" end
+	local empty
+	for _,root in ipairs({"", "."}) do
+		local ok,files=pcall(ctx.X.listfiles,root)
+		if ok and type(files)=="table" then
+			if #files>0 then return files end
+			empty=files
+		end
+	end
+	return empty,"This executor does not expose its workspace root"
 end
 
 local function resolve(arg)
@@ -141,17 +158,19 @@ local function resolve(arg)
 		if #arg<2 or arg:sub(-1)~=first then return nil,"Unclosed quote" end
 		arg=arg:sub(2,-2)
 	end
-	if arg:find('[:\\%c<>|"?*]') or arg:sub(1,1)=="/" then
-		return nil,"Use a relative path or ~/ from the hub folder"
+	if arg:find('[:\\%c<>|"?*]') or arg:sub(1,2)=="//" then
+		return nil,"Use a workspace path such as /Projects or ~/Scripts"
 	end
 	local parts=table.clone(cwd)
 	if arg=="~" or arg:sub(1,2)=="~/" then
-		parts={}
+		parts=table.clone(home)
 		arg=arg:sub(3)
+	elseif arg:sub(1,1)=="/" then
+		parts={}
 	end
 	for part in arg:gmatch("[^/]+") do
 		if part==".." then
-			if #parts==0 then return nil,"Already at the hub root" end
+			if #parts==0 then return nil,"Already at the workspace root" end
 			table.remove(parts)
 		elseif part~="." then
 			if part:match("[%. ]$") or part:match("^ ") then return nil,"Invalid path component" end
@@ -169,13 +188,23 @@ local function exists(api,path)
 	return result
 end
 
+local function directoryExists(parts)
+	if #parts==0 then
+		local files,err=workspaceFiles()
+		if files then return true end
+		return false,err
+	end
+	return exists("isfolder",pathOf(parts))
+end
+
 local function changeDirectory(arg)
+	if arg=="workspace" then arg="/" end
 	local parts,err
 	if arg=="-" then parts,err=previous,"No previous directory"
 	else parts,err=resolve(arg=="" and "~" or arg) end
 	if not parts then return false,err end
-	local path=pathOf(parts)
-	local found,why=exists("isfolder",path)
+	local path=displayPath(parts)
+	local found,why=directoryExists(parts)
 	if not found then return false,why or ("Folder not found: "..path) end
 	previous,cwd=cwd,parts
 	return true,path
@@ -188,10 +217,11 @@ local function mkdir(arg)
 	local parts,err=resolve(arg)
 	if not parts then return false,err end
 	if not ctx.X.makefolder then return false,"This executor does not support makefolder" end
-	local path=ctx.directory
+	local path=""
 	local made=0
+	if #parts==0 then return recursive,"Workspace root already exists" end
 	for i,component in ipairs(parts) do
-		path..="/"..component
+		path=path=="" and component or path.."/"..component
 		local found,why=exists("isfolder",path)
 		if found==nil then return false,why end
 		if not found then
@@ -244,7 +274,7 @@ local function openSource(arg)
 	if #parts==0 or not lower(parts[#parts]):match("%.luau?$") then return nil,"Choose a .lua or .luau file" end
 	local parent=table.clone(parts)
 	table.remove(parent)
-	local found,why=exists("isfolder",pathOf(parent))
+	local found,why=directoryExists(parent)
 	if not found then return nil,why or "Parent folder is missing. Create it with mkdir first." end
 	if not ctx.X.readfile or not ctx.X.writefile then return nil,"nano needs readfile and writefile support" end
 	local path=pathOf(parts)
@@ -299,19 +329,26 @@ local function directory(arg)
 	local parts,err=resolve(arg)
 	if not parts then return false,err end
 	local dir=pathOf(parts)
-	local ok, files = pcall(x.listfiles, dir)
-	if not ok or type(files)~="table" then return false, ok and "Directory unavailable" or tostring(files) end
+	local files
+	if dir=="" then
+		files,err=workspaceFiles()
+		if not files then return false,err end
+	else
+		local ok,result=pcall(x.listfiles,dir)
+		if not ok or type(result)~="table" then return false,"Directory unavailable: "..displayPath(parts) end
+		files=result
+	end
 	local names = {}
 	for _,path in ipairs(files) do
 		local name = tostring(path):gsub("\\","/"):match("([^/]+)/?$")
-		if name then
+		if name and name~="." and name~=".." then
 			local folder, yes = false, false
-			if x.isfolder then folder,yes = pcall(x.isfolder,dir.."/"..name) end
+			if x.isfolder then folder,yes = pcall(x.isfolder,dir=="" and name or dir.."/"..name) end
 			table.insert(names,name..(folder and yes and "/" or ""))
 		end
 	end
 	table.sort(names)
-	return true, dir.."/\n"..(#names>0 and table.concat(names,"\n") or "(empty)")
+	return true, displayPath(parts)..(#parts>0 and "/" or "").."\n"..(#names>0 and table.concat(names,"\n") or "(empty)")
 end
 
 local function kernel()
@@ -344,7 +381,7 @@ local function execute(s,line)
 	if builtins[word] then
 		if word=="console" then return console(lower(arg),s.write) end
 		if word=="ls" then return directory(arg) end
-		if word=="pwd" then return true,pathOf(cwd) end
+		if word=="pwd" then return true,displayPath(cwd) end
 		if word=="cd" then return changeDirectory(arg) end
 		if word=="mkdir" then return mkdir(arg) end
 		if word=="nano" then return s.nano(arg) end
@@ -434,6 +471,11 @@ end
 function Module.init(context)
 	assert(context.Core.canUse("terminal"),"Owner or tester access required")
 	ctx=context
+	home,cwd,previous={},{},nil
+	local parts,err=resolve(ctx.directory)
+	assert(parts,err)
+	home=parts
+	cwd=table.clone(home)
 	started=os.clock()
 end
 
