@@ -200,7 +200,12 @@ local function execute(s,line)
 				local d=e.def
 				if d.id==lower(arg) or table.find(d.aliases or {},lower(arg)) or table.find(d.offNames or {},lower(arg)) then
 					if word=="which" then return true,e.owner.."/"..d.id end
-					return true,(d.usage or d.id).."\n"..(d.desc or "").."\nAliases  "..table.concat(d.aliases or {},", ")
+					local aliases=table.concat(d.aliases or {},", ")
+					local lines={"NAME       "..d.id, "USAGE      "..(d.usage or d.id), "SOURCE     "..e.owner}
+					if aliases~="" then table.insert(lines,"ALIASES    "..aliases) end
+					if d.offNames and #d.offNames>0 then table.insert(lines,"DISABLE    "..table.concat(d.offNames,", ")) end
+					if d.desc and d.desc~="" then table.insert(lines,"\n"..d.desc) end
+					return true,table.concat(lines,"\n")
 				end
 			end
 			return false,"No command named "..arg
@@ -210,7 +215,7 @@ local function execute(s,line)
 		for _,e in ipairs(s.entries) do
 			local d=e.def
 			if word=="help" or (word=="ps" and e.owner=="hub" and cmd.isOn(d.id)) or (word=="grep" and Module.matches(e,words)) then
-				table.insert(rows,(d.usage or d.id).."  "..(d.desc or ""))
+				table.insert(rows,string.format("  %-24s  %s",d.usage or d.id,d.desc or ""))
 			end
 		end
 		return true,#rows>0 and table.concat(rows,"\n") or "No matches"
@@ -231,6 +236,7 @@ local function stop(s)
 
 	for job in pairs(s.jobs) do task.cancel(job) end
 	if s.stage then s.stage.Visible=s.stageVisible end
+	if s.dock then ctx.terminalDock(false) end
 	if s.minimize and s.save then suspended=s.save() end
 	if s.root then s.root:Destroy() end
 end
@@ -325,78 +331,27 @@ local function mount(s)
 	local backing=box(surface,xy(0,0),wh(1,0,1,0))
 	backing.BackgroundTransparency=0
 	backing.BackgroundColor3=rgb(linux and "251F23" or "1C1D21")
-	local nav=box(surface,xy(0,0),wh(1,0,0,40),nil,"ScrollingFrame")
-	nav.Name="HubTabs"
-	nav.ScrollingDirection=Enum.ScrollingDirection.X
-	nav.ScrollBarThickness=2
-	nav.ScrollBarImageColor3=pink
-	nav.Active=true
-	nav.ClipsDescendants=true
-	local navWidth,selectedX=0,0
-	for _,def in ipairs(ctx.Core.NAV) do
-		if not (ctx.hiddenTabs and ctx.hiddenTabs[def.id]) then
-			local active=def.id=="commands"
-			local caption=def.short or def.title
-			local width=42+#caption*8
-			local color=active and pink or rgb("C3BBC0")
-			local tab=box(nav,xy(navWidth,0),xy(width,38),nil,"TextButton",caption,color)
-			tab.Name="Tab_"..def.id
-			tab.TextXAlignment=Enum.TextXAlignment.Center
-			tab.AutoButtonColor=false
-			tab.BackgroundColor3=pink
-			tab.BackgroundTransparency=active and .88 or 1
-			make("UIPadding",tab,{PaddingLeft=UDim.new(0,20)})
-			ctx.UI.icon(def.icon,15,color,tab,{Position=xy(-10,11)})
-			if active then
-				selectedX=navWidth+width/2
-				local mark=box(tab,wh(0,-13,1,-3),wh(1,6,0,2),pink)
-				mark.Name="ActiveLine"
-			else
-				on(tab.MouseEnter,function() tab.BackgroundTransparency=.93 end)
-				on(tab.MouseLeave,function() tab.BackgroundTransparency=1 end)
-			end
-			on(tab.Activated,function()
-				if active then
-					if s.focus then s.focus() end
-				else
-					s.minimize=true
-					ctx.Panel.go(def.id)
-					if current==s then s.minimize=false end
-				end
-			end)
-			navWidth+=width+3
-		end
-	end
-	nav.CanvasSize=xy(navWidth,0)
-	local lastWidth
-	local function placeTabs(size)
-		local left,right=6,size.X-6
-		local ok,area=pcall(function() return guiService.TopbarInset end)
-		if ok and area and area.Width>200 and area.Height>=38 then
-			left=math.max(left,area.Min.X-surface.AbsolutePosition.X+4)
-			right=math.min(right,area.Max.X-surface.AbsolutePosition.X-4)
-		end
-		local width=math.min(navWidth,math.max(1,right-left))
-		local x=math.clamp((size.X-width)/2,left,math.max(left,right-width))
-		nav.Position=xy(math.floor(x),math.floor((top-40)/2))
-		nav.Size=xy(width,40)
-		if width~=lastWidth then
-			lastWidth=width
-			nav.CanvasPosition=Vector2.new(math.clamp(selectedX-width/2,0,navWidth-width),0)
-		end
-	end
+	local dock=ctx.terminalDock and ctx.terminalDock(true)
+	s.dock=dock
 	local root=box(surface,xy(0,0),wh(1,0,1,0))
 	root.Name="Window"
 	root.BackgroundTransparency=0
 	root.Active=true
 	root.ClipsDescendants=true
 	local edge=make("UIStroke",root,{Color=linux and pink or rgb("45454A"),Thickness=linux and 2 or 1})
-	local corner=make("UICorner",root,{CornerRadius=UDim.new(0,0)})
+	local radius=linux and 12 or 9
+	make("UICorner",root,{CornerRadius=UDim.new(0,radius)})
 	local titleHeight=linux and 38 or 42
 	local bar=box(root,xy(0,0),wh(1,0,0,titleHeight))
 	bar.Name="Title"
 	bar.BackgroundColor3=linux and base or rgb("292A2F")
-	bar.BackgroundTransparency=0
+	bar.BackgroundTransparency=linux and 1 or 0
+	if not linux then
+		make("UICorner",bar,{CornerRadius=UDim.new(0,radius)})
+		local fill=box(bar,wh(0,0,1,-radius),wh(1,0,0,radius))
+		fill.BackgroundColor3=bar.BackgroundColor3
+		fill.BackgroundTransparency=0
+	end
 	local line=box(bar,wh(0,0,1,-1),wh(1,0,0,1))
 	line.BackgroundTransparency=0
 	line.BackgroundColor3=linux and rgb("3A3238") or base
@@ -420,17 +375,17 @@ local function mount(s)
 		if size.X<1 or size.Y<1 then return end
 		local ok,inset=pcall(function() return guiService:GetGuiInset() end)
 		top=math.max(46,math.min(ok and inset.Y or 0,60))
-		placeTabs(size)
+		local reserve=math.min(math.floor(size.Y*.28),math.ceil((dock and dock.AbsoluteSize.Y or 52)+18))
 		backing.Visible=full
-		local available=math.max(1,size.Y-top)
+		backing.Size=wh(1,0,1,-reserve)
+		local available=math.max(1,size.Y-top-reserve)
 		w=math.min(size.X,math.clamp(math.floor(size.X*.73),math.min(310,size.X),1024))
 		h=math.min(available,math.clamp(math.floor(available*.74),160,720))
 		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
-		posY=math.clamp(posY or top+math.floor((available-h)/2),top,math.max(top,size.Y-h))
-		local gap=linux and 5 or 2
+		posY=math.clamp(posY or top+math.floor((available-h)/2),top,math.max(top,size.Y-reserve-h))
+		local gap=linux and 5 or 4
 		root.Position=full and xy(gap,top) or xy(posX,posY)
-		root.Size=full and wh(1,-2*gap,1,-top-gap) or xy(w,h)
-		corner.CornerRadius=UDim.new(0,linux and 12 or 7)
+		root.Size=full and wh(1,-2*gap,1,-top-gap-reserve) or xy(w,h)
 		edge.Enabled=true
 		output.Position=xy(margin,titleHeight+10)
 		output.Size=wh(1,-2*margin,1,-titleHeight-18)
@@ -450,6 +405,7 @@ local function mount(s)
 		local position=linux and xy(9+(i-1)*width,0) or wh(1,-i*width,0,0)
 		local b=box(bar,position,xy(width,titleHeight),nil,"TextButton",linux and "" or symbol,white)
 		b.Name=name
+		if not linux then make("UICorner",b,{CornerRadius=UDim.new(0,radius)}) end
 		b.ZIndex=3
 		b.TextXAlignment=Enum.TextXAlignment.Center
 		b.TextSize=17
@@ -501,6 +457,7 @@ local function mount(s)
 		end
 	end)
 	on(inputService.WindowFocusReleased,function() drag=nil lastTap=nil end)
+	if dock then on(dock:GetPropertyChangedSignal("AbsoluteSize"),fit) end
 	on(surface:GetPropertyChangedSignal("AbsoluteSize"),function() drag=nil fit() end)
 	fit()
 	s.stage=ctx.Core.Stage
@@ -572,6 +529,10 @@ local function mount(s)
 		end
 	end)
 	s.save=function()
+		if s.progress and s.progress.Parent then
+			s.progress.Text=s.started and "Terminal minimized before the result was available." or "Canceled before execution."
+			s.progress.TextColor3=colors.warn
+		end
 		local saved={lines={},text=input.Text,seq=seq}
 		for _,o in ipairs(output:GetChildren()) do
 			if o~=prompt and o:IsA("GuiObject") then
@@ -657,6 +618,79 @@ local function mount(s)
 	end)
 	s.entries=registry()
 	listen("dispatch",function() s.entries=registry() end)
+	local function present(word,success,result,elapsed,def,owner)
+		local name=def and def.id or word
+		local function field(key,value,kind)
+			s.write(string.format("  %-11s %s",key,tostring(value)),kind)
+		end
+		if not success then
+			s.write("ERROR   "..name,"error")
+			s.write(result or "The command returned no error details.","error")
+			if def then
+				field("Usage",def.usage or name,"info")
+			elseif builtins[word] then
+				field("Usage",builtins[word][1],"info")
+			else
+				field("Find", "grep "..word.."  or  help","info")
+			end
+			return
+		end
+		if not builtins[word] then
+			local state
+			if owner=="hub" and def and def.kind=="toggle" then
+				state=ctx.Cmd.isOn(name) and "Enabled" or "Disabled"
+			end
+			s.write(string.format("OK   %s   ·   %s   ·   %.0f ms",name,state or "Completed",elapsed*1000),"ok")
+			if result~=nil and tostring(result)~="" then field("Result",result) end
+			if state=="Enabled" and type(def.label)=="function" then
+				local ok,text=pcall(def.label)
+				if ok and text and text~="On" then field("Current",text) end
+			end
+			if state then
+				local off=(def.offNames or {})[1] or name.." off"
+				field(state=="Enabled" and "Disable" or "Enable",state=="Enabled" and off or (def.usage or name),"info")
+			elseif result==nil then
+				field("Source",owner or "hub")
+				if def and def.desc and def.desc~="" then field("About",def.desc) end
+			end
+			return
+		end
+		if word=="clear" or result==nil then return end
+		if word=="help" or word=="grep" or word=="ps" then
+			local rows={}
+			for row in tostring(result):gmatch("[^\n]+") do table.insert(rows,row) end
+			local count=result=="No matches" and 0 or #rows
+			local title=word=="ps" and "Active commands" or word=="grep" and "Search results" or "Command reference"
+			s.write(title.."   ·   "..count,"info")
+			for i,row in ipairs(rows) do
+				if i%35==0 then
+					task.wait()
+					if current~=s then return end
+				end
+				s.write(row)
+			end
+			if word~="ps" then s.write("Use man <command> for usage and aliases.","info") end
+		elseif word=="history" then
+			s.write("Session history   ·   "..#history.." entries","info")
+			for i,value in ipairs(history) do s.write(string.format("  %3d   %s",i,value)) end
+		elseif word=="ls" then
+			local path,files=result:match("^([^\n]+)\n(.*)$")
+			if not path then s.write(result) return end
+			s.write("Directory   "..path,"info")
+			local n=0
+			if files~="(empty)" then
+				for entry in files:gmatch("[^\n]+") do
+					n+=1
+					local folder=entry:sub(-1)=="/"
+					s.write((folder and "  DIR    " or "  FILE   ")..entry,folder and "info" or "print")
+				end
+			end
+			s.write(n==1 and "1 entry" or n.." entries","ok")
+		else
+			local labels={pwd="Directory",date="Local time",whoami="User",uname="Kernel",which="Provider"}
+			if labels[word] then field(labels[word],result) else s.write(result) end
+		end
+	end
 	local function submit(raw)
 		local line=trim(raw)
 		if busy or line=="" or current~=s then return end
@@ -668,11 +702,21 @@ local function mount(s)
 		if #history>80 then table.remove(history,1) end
 		input.Text=""
 		input.TextEditable=false
-		input.PlaceholderText="…"
+		input.PlaceholderText="Running…"
 		caret.Visible=false
 		local word,arg=lower(line):match("^(%S+)%s*(.*)$")
 		s.write(prefix.." "..line,"info")
-		later(.16,function()
+		local def,owner
+		if not builtins[word] then
+			if ctx.Core.Dispatch then def,owner=ctx.Core.Dispatch:resolve(word)
+			else def,owner=ctx.Cmd.by[word] or ctx.Cmd.off[word],"hub" end
+		end
+		local progress=s.write("Running "..word.."…","info")
+		s.progress,s.started=progress,false
+		bottom()
+		later(ctx.S.animations and .32 or 0,function()
+			s.started=true
+			local startedAt=os.clock()
 			if not ctx.Core.canUse("terminal") then Module.hide() return end
 			local ok,success,result
 			if word=="console" and (arg=="" or arg=="errors" or arg=="error" or arg=="warn") then
@@ -684,17 +728,11 @@ local function mount(s)
 			end
 			if current~=s then return end
 			if not ok then result,success=result or success,false end
-			if not success then
-				s.write(result or "Command failed","error")
-			elseif result~=nil then
-				if word=="help" or word=="grep" then
-					for row in tostring(result):gmatch("[^\n]+") do s.write(row) end
-				else
-					s.write(result)
-				end
-			elseif not builtins[word] then
-				s.write("✓ "..word,"ok")
-			end
+			if progress.Parent then progress:Destroy() end
+			s.progress=nil
+			local shown,err=pcall(present,word,success,result,os.clock()-startedAt,def,owner)
+			if current~=s then return end
+			if not shown then s.write(tostring(err),"error") end
 			for _,o in ipairs(output:GetChildren()) do
 				if o~=prompt and o:IsA("GuiObject") and o.LayoutOrder<=seq-800 then o:Destroy() end
 			end

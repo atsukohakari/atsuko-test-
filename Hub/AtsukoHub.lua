@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.31"
+local HUB_VERSION = "1.6.32"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -7520,7 +7520,7 @@ function Dock.layout(anim)
 	Dock.scroll.Position = UDim2.fromOffset(0, 0)
 	Dock.scroll.Size = UDim2.fromScale(1, 1)
 	Dock.brand.Visible = false
-	local spot = Core.dockSpot()
+	local spot = Dock.terminal and "bottom" or Core.dockSpot()
 	if spot == "ring" then return Dock.layoutRing(anim) end
 	local vertical = spot ~= "bottom" and spot ~= "top"
 	Dock.vertical = vertical
@@ -9092,6 +9092,18 @@ function Shell.finish(shape)
 	end
 end
 
+function Dock.placeTerminal()
+	Dock.frame.Parent = Root
+	Dock.frame.ZIndex = 3000
+	Dock.full = false
+	Dock.layout(false)
+	Dock.frame.AnchorPoint = Vector2.new(0.5, 1)
+	Dock.posOn = UDim2.new(0.5, 0, 1, -12)
+	Dock.posOff = UDim2.new(0.5, 0, 1, Dock.thick + 40)
+	Dock.frame.Position = Dock.posOn
+	Dock.frame.Visible = true
+end
+
 function Shell.layout()
 	local shape = Core.designShape()
 	Shell.finish(shape)
@@ -9365,6 +9377,7 @@ function Shell.layout()
 	if Core.cmdLayout then Core.cmdLayout() end
 	if Core.stageX ~= 0 or Core.stageY ~= 0 then Core.moveStage(Core.stageX, Core.stageY) end
 	if Core.Move and Core.Move.on then Core.Move.placeToast() end
+	if Dock.terminal then Dock.placeTerminal() end
 end
 
 function Shell.offLeft(holder, w)
@@ -16615,7 +16628,7 @@ do
 			return false, msg or "Couldn't do that"
 		end
 		if msg and not quiet then notify(def.name, msg, "ok", 2) end
-		return true
+		return true, msg
 	end
 
 	function Cmd.execPlain(text)
@@ -19895,7 +19908,14 @@ function Core.cmdContext()
 		ctx[k] = v
 	end
 	ctx.Cmd, ctx.page, ctx.directory = Cmd, Commands, Origin.root or LOCAL_DIR
-	ctx.hiddenTabs = Dock.hidden
+	ctx.terminalDock = function(active)
+		Dock.terminal = active
+		if active then
+			Dock.placeTerminal()
+			return Dock.frame
+		end
+		if HUB.alive then Shell.layout() end
+	end
 	ctx.returnToHub = function()
 		if HUB.alive and Panel.open and Panel.page == "commands" then
 			local previous = Core.terminalPrevious
