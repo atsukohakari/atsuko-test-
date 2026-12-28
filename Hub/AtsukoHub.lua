@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.30"
+local HUB_VERSION = "1.6.31"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -19895,6 +19895,7 @@ function Core.cmdContext()
 		ctx[k] = v
 	end
 	ctx.Cmd, ctx.page, ctx.directory = Cmd, Commands, Origin.root or LOCAL_DIR
+	ctx.hiddenTabs = Dock.hidden
 	ctx.returnToHub = function()
 		if HUB.alive and Panel.open and Panel.page == "commands" then
 			local previous = Core.terminalPrevious

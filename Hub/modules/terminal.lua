@@ -317,6 +317,74 @@ local function mount(s)
 	s.root=surface
 	surface.Name="AtsukoTerminal"
 	surface.ZIndex=5000
+	local inputService=game:GetService("UserInputService")
+	local guiService=game:GetService("GuiService")
+	local full=true
+	local posX,posY,drag,lastTap
+	local w,h,top=0,0,0
+	local backing=box(surface,xy(0,0),wh(1,0,1,0))
+	backing.BackgroundTransparency=0
+	backing.BackgroundColor3=rgb(linux and "251F23" or "1C1D21")
+	local nav=box(surface,xy(0,0),wh(1,0,0,40),nil,"ScrollingFrame")
+	nav.Name="HubTabs"
+	nav.ScrollingDirection=Enum.ScrollingDirection.X
+	nav.ScrollBarThickness=2
+	nav.ScrollBarImageColor3=pink
+	nav.Active=true
+	nav.ClipsDescendants=true
+	local navWidth,selectedX=0,0
+	for _,def in ipairs(ctx.Core.NAV) do
+		if not (ctx.hiddenTabs and ctx.hiddenTabs[def.id]) then
+			local active=def.id=="commands"
+			local caption=def.short or def.title
+			local width=42+#caption*8
+			local color=active and pink or rgb("C3BBC0")
+			local tab=box(nav,xy(navWidth,0),xy(width,38),nil,"TextButton",caption,color)
+			tab.Name="Tab_"..def.id
+			tab.TextXAlignment=Enum.TextXAlignment.Center
+			tab.AutoButtonColor=false
+			tab.BackgroundColor3=pink
+			tab.BackgroundTransparency=active and .88 or 1
+			make("UIPadding",tab,{PaddingLeft=UDim.new(0,20)})
+			ctx.UI.icon(def.icon,15,color,tab,{Position=xy(-10,11)})
+			if active then
+				selectedX=navWidth+width/2
+				local mark=box(tab,wh(0,-13,1,-3),wh(1,6,0,2),pink)
+				mark.Name="ActiveLine"
+			else
+				on(tab.MouseEnter,function() tab.BackgroundTransparency=.93 end)
+				on(tab.MouseLeave,function() tab.BackgroundTransparency=1 end)
+			end
+			on(tab.Activated,function()
+				if active then
+					if s.focus then s.focus() end
+				else
+					s.minimize=true
+					ctx.Panel.go(def.id)
+					if current==s then s.minimize=false end
+				end
+			end)
+			navWidth+=width+3
+		end
+	end
+	nav.CanvasSize=xy(navWidth,0)
+	local lastWidth
+	local function placeTabs(size)
+		local left,right=6,size.X-6
+		local ok,area=pcall(function() return guiService.TopbarInset end)
+		if ok and area and area.Width>200 and area.Height>=38 then
+			left=math.max(left,area.Min.X-surface.AbsolutePosition.X+4)
+			right=math.min(right,area.Max.X-surface.AbsolutePosition.X-4)
+		end
+		local width=math.min(navWidth,math.max(1,right-left))
+		local x=math.clamp((size.X-width)/2,left,math.max(left,right-width))
+		nav.Position=xy(math.floor(x),math.floor((top-40)/2))
+		nav.Size=xy(width,40)
+		if width~=lastWidth then
+			lastWidth=width
+			nav.CanvasPosition=Vector2.new(math.clamp(selectedX-width/2,0,navWidth-width),0)
+		end
+	end
 	local root=box(surface,xy(0,0),wh(1,0,1,0))
 	root.Name="Window"
 	root.BackgroundTransparency=0
@@ -347,29 +415,25 @@ local function mount(s)
 	local margin=linux and 16 or 12
 	local output=scroll(root,xy(margin,titleHeight+12),wh(1,-2*margin,1,-titleHeight-20),true)
 	output.Name="Output"
-	local inputService=game:GetService("UserInputService")
-	local guiService=game:GetService("GuiService")
-	local full=true
-	local posX,posY,drag,lastTap
-	local w,h,top=0,0,0
 	local function fit()
 		local size=surface.AbsoluteSize
 		if size.X<1 or size.Y<1 then return end
 		local ok,inset=pcall(function() return guiService:GetGuiInset() end)
-		top=math.min(ok and math.max(0,inset.Y) or 0,math.floor(size.Y*.25))
-		local available=size.Y-top
+		top=math.max(46,math.min(ok and inset.Y or 0,60))
+		placeTabs(size)
+		backing.Visible=full
+		local available=math.max(1,size.Y-top)
 		w=math.min(size.X,math.clamp(math.floor(size.X*.73),math.min(310,size.X),1024))
 		h=math.min(available,math.clamp(math.floor(available*.74),160,720))
 		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
 		posY=math.clamp(posY or top+math.floor((available-h)/2),top,math.max(top,size.Y-h))
-		local pad=full and top or 0
-		root.Position=full and xy(0,0) or xy(posX,posY)
-		root.Size=full and wh(1,0,1,0) or xy(w,h)
-		corner.CornerRadius=UDim.new(0,full and 0 or 11)
-		edge.Enabled=not full
-		bar.Position=xy(0,pad)
-		output.Position=xy(margin,pad+titleHeight+10)
-		output.Size=wh(1,-2*margin,1,-pad-titleHeight-18)
+		local gap=linux and 5 or 2
+		root.Position=full and xy(gap,top) or xy(posX,posY)
+		root.Size=full and wh(1,-2*gap,1,-top-gap) or xy(w,h)
+		corner.CornerRadius=UDim.new(0,linux and 12 or 7)
+		edge.Enabled=true
+		output.Position=xy(margin,titleHeight+10)
+		output.Size=wh(1,-2*margin,1,-titleHeight-18)
 	end
 	local function maximize()
 		drag=nil
@@ -382,7 +446,7 @@ local function mount(s)
 		ctx.returnToHub()
 	end
 	local function control(i,name,symbol,hex,run)
-		local width=linux and 30 or 46
+		local width=linux and 26 or 46
 		local position=linux and xy(9+(i-1)*width,0) or wh(1,-i*width,0,0)
 		local b=box(bar,position,xy(width,titleHeight),nil,"TextButton",linux and "" or symbol,white)
 		b.Name=name
@@ -391,7 +455,7 @@ local function mount(s)
 		b.TextSize=17
 		b.AutoButtonColor=false
 		if linux then
-			local dot=box(b,xy(7,11),xy(16,16),rgb(hex),"TextLabel","",base)
+			local dot=box(b,xy(9,13),xy(12,12),rgb(hex),"TextLabel","",base)
 			dot.TextXAlignment=Enum.TextXAlignment.Center
 			on(b.MouseEnter,function() dot.Text=symbol end)
 			on(b.MouseLeave,function() dot.Text="" end)
@@ -456,7 +520,10 @@ local function mount(s)
 	input.TextTruncate=Enum.TextTruncate.None
 	input.ClipsDescendants=true
 	input.Name="CommandInput"
-	local caret=box(prompt,xy(0,9),xy(7,14),white)
+	s.focus=function() input:CaptureFocus() end
+	local caret=box(prompt,xy(0,9),xy(7,14))
+	caret.BackgroundTransparency=0
+	caret.BackgroundColor3=white
 	local function layout()
 		local width=math.min(math.floor(root.AbsoluteSize.X*.56),(utf8.len(prefix) or #prefix)*8+6)
 		lead.Size=xy(width,32)
@@ -496,8 +563,8 @@ local function mount(s)
 		local size=side>0 and side-18 or 118
 		portrait.Size=xy(size,size)
 		info.Position=xy(side,above)
-		info.Size=wh(1,-side,0,224)
-		group.Size=wh(1,-6,0,above+math.max(side,224))
+		info.Size=wh(1,-side,0,270)
+		group.Size=wh(1,-6,0,above+math.max(side,270))
 	end
 	on(output:GetPropertyChangedSignal("AbsoluteSize"),function()
 		for _,child in ipairs(output:GetChildren()) do
@@ -538,19 +605,20 @@ local function mount(s)
 			if ok and type(id)=="string" and id~="" then asset=id end
 		end
 		if current~=s then return end
-		local groupBox=box(output,xy(0,0),wh(1,-6,0,224))
+		local groupBox=box(output,xy(0,0),wh(1,-6,0,270))
 		groupBox.Name="Fastfetch"
 		seq+=1
 		groupBox.LayoutOrder=seq
 		if asset then
 			make("ImageLabel",groupBox,{Name="Portrait",Image=asset,BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit})
 		end
-		local info=box(groupBox,xy(0,0),wh(1,0,0,224))
+		local info=box(groupBox,xy(0,0),wh(1,0,0,270))
 		info.Name="Details"
-		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
+		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"User",ctx.LP.Name},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
 		label(info,0,0,0,18,ctx.LP.Name.."@hub",red)
+		label(info,0,18,0,18,string.rep("-",#ctx.LP.Name+4),white)
 		for i,pair in ipairs(data) do
-			local y=i*18+(i>4 and 20 or 0)
+			local y=18+i*18+(i>4 and 20 or 0)+(i>6 and 9 or 0)
 			label(info,0,y,0,18,pair[1],pink)
 			local value=label(info,60,y,-60,i==4 and 36 or 18,tostring(pair[2]),white)
 			if i==4 then
@@ -561,7 +629,7 @@ local function mount(s)
 		end
 		for i,c in ipairs({"313131","D65C5C","92D9A1","FFDA72","519FE2","D27AD6","45BBD0","ECE8E8"}) do
 			for y=0,1 do
-				local swatch=box(info,xy((i-1)*17,202+y*10),xy(17,10))
+				local swatch=box(info,xy((i-1)*22,241+y*13),xy(22,13))
 				swatch.BackgroundTransparency=0
 				swatch.BackgroundColor3=rgb(c):Lerp(Color3.new(1,1,1),y*.23)
 			end
