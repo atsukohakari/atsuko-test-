@@ -1,34 +1,5 @@
 local Pack = {}
 
-local ANSWERS = {
-	"It is certain.", "Without a doubt.", "Yes, definitely.", "Most likely.", "Signs point to yes.",
-	"Ask again later.", "I can't tell right now.", "Better not to say.",
-	"Don't count on it.", "My answer is no.", "Very doubtful.", "Not a chance.",
-}
-
-local FACTS = {
-	"Honey never spoils; edible honey has been found in ancient tombs.",
-	"Octopuses have three hearts and blue blood.",
-	"A day on Venus is longer than its year.",
-	"Bananas are berries, but strawberries are not.",
-	"Sharks have been around longer than trees.",
-	"There are more stars in the universe than grains of sand on Earth.",
-	"A group of flamingos is called a flamboyance.",
-	"Wombat droppings are cube shaped.",
-	"The Eiffel Tower grows a few centimetres taller in summer heat.",
-	"Sound travels about four times faster in water than in air.",
-	"Cleopatra lived closer in time to the Moon landing than to the building of the Great Pyramid.",
-	"A bolt of lightning is hotter than the surface of the Sun.",
-	"Butterflies taste with their feet.",
-	"Your stomach gets a new lining every few days.",
-	"The shortest war in history lasted under an hour.",
-	"Some turtles can breathe through their rear ends.",
-	"Humans share about sixty percent of their DNA with bananas.",
-	"The inventor of the Pringles can is buried in one.",
-	"A cloud can weigh more than a million kilograms.",
-	"Cats can rotate their ears nearly 180 degrees.",
-}
-
 local ADMIN_MARKS = {
 	{ "HD Admin", { "hdadmin", "hd_admin", "hdadminclient" } },
 	{ "Adonis", { "adonis" } },
@@ -296,21 +267,6 @@ function Pack.init(ctx)
 		run = function(arg)
 			local sides = math.floor(kit.number(arg, 6, 2, 1000000))
 			return true, "You rolled " .. math.random(1, sides) .. " (1 to " .. sides .. ")"
-		end,
-	})
-
-	kit.define("eightball", {
-		run = function(arg)
-			if string.find(tostring(arg or ""), "^%s*$") then
-				return false, "Ask a question first"
-			end
-			return true, ANSWERS[math.random(1, #ANSWERS)]
-		end,
-	})
-
-	kit.define("funfact", {
-		run = function()
-			return true, FACTS[math.random(1, #FACTS)]
 		end,
 	})
 

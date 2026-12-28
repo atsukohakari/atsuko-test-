@@ -292,16 +292,19 @@ function Pack.init(ctx)
 			if not r then
 				return noBody()
 			end
+			local function usable(p)
+				return p and p:IsA("SpawnLocation") and p.Enabled and p:IsDescendantOf(workspace)
+					and (p.Neutral or p.TeamColor == LP.TeamColor)
+			end
 			local spawn = LP.RespawnLocation
-			if not spawn then
-				spawn = nearest(findParts(function(p)
-					return p:IsA("SpawnLocation")
-				end))
+			if not usable(spawn) then
+				spawn = nearest(findParts(usable, math.huge))
 			end
-			if not spawn then
-				return false, "This game has no spawn point"
-			end
+			if not usable(spawn) then return false, "No enabled spawn for your team" end
+			if r ~= kit.root() then return noBody() end
 			r.CFrame = above(spawn)
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
 			return true
 		end,
 	})

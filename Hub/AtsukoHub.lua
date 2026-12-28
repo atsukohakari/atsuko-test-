@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "v"
 
-local HUB_VERSION = "1.6.27"
+local HUB_VERSION = "1.6.28"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -17161,23 +17161,29 @@ do
 			local r = root()
 			if not r then return false, "No character right now" end
 			local where, old = r.CFrame, LP.Character
+			if not old then return false, "No character right now" end
+			local auto = Cmd.captureRefresh and Cmd.captureRefresh(where)
 			Runner.respawn()
+			if auto then return true, "Respawning right here" end
 			task.spawn(function()
-				local t0 = os.clock()
-				while os.clock() - t0 < 12 and HUB.alive do
+				local deadline = os.clock() + 12
+				local nextChar
+				while HUB.alive and os.clock() < deadline do
 					local c = LP.Character
+					if nextChar and c ~= nextChar then return end
 					if c and c ~= old then
-						local nr
-						for _ = 1, 50 do
-							nr = c:FindFirstChild("HumanoidRootPart")
-							if nr then break end
-							task.wait(0.1)
-						end
-						if nr then
+						nextChar = c
+						local h = c:FindFirstChildOfClass("Humanoid")
+						local nr = h and (h.RootPart or c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart)
+						if nr and h.Health > 0 then
 							task.wait(0.2)
-							pcall(function() nr.CFrame = where end)
+							if HUB.alive and LP.Character == c and nr.Parent and h.Health > 0 then
+								nr.CFrame = where
+								nr.AssemblyLinearVelocity = Vector3.zero
+								nr.AssemblyAngularVelocity = Vector3.zero
+							end
+							return
 						end
-						return
 					end
 					task.wait(0.1)
 				end

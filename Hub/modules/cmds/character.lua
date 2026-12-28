@@ -337,99 +337,93 @@ function Pack.init(ctx)
 	density("weaken", 0.01)
 
 	do
-		local at
-		kit.define("spawnpoint", {
-			usage = "spawnpoint [delay]",
-			start = function(arg)
-				local r = kit.root()
-				if not r then
-					return noHum()
-				end
-				at = r.CFrame
-				local delay = kit.number(arg, 0.4, 0, 5)
-				kit.on("spawnpoint", LP.CharacterAdded, function(c)
-					local root = c:WaitForChild("HumanoidRootPart", 5)
-					if root and at then
-						task.wait(delay)
-						root.CFrame = at
-					end
-				end)
-				return true
-			end,
-			stop = function()
-				at = nil
-			end,
-		})
-	end
+		local current, last, diedAt, pending, delay
+		local function liveRoot(c)
+			if not c or c ~= LP.Character then return end
+			local h = c:FindFirstChildOfClass("Humanoid")
+			if not h or h.Health <= 0 then return end
+			local r = h.RootPart or c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart
+			if r and r.Parent then return r end
+		end
 
-	do
-		local last
-		kit.define("refreshdead", {
-			start = function()
-				local r = kit.root()
-				if not r then
-					return noHum()
-				end
+		local function remember()
+			if pending then return end
+			local r = liveRoot(current)
+			if r then
+				if r.Position.Y <= workspace.FallenPartsDestroyHeight + 8 then return end
 				last = r.CFrame
-				kit.every("refreshdead", 0.25, function()
-					local h, root = kit.hum(), kit.root()
-					if h and root and h.Health > 0 then
-						last = root.CFrame
-					end
-				end)
-				kit.on("refreshdead", LP.CharacterAdded, function(c)
-					local root = c:WaitForChild("HumanoidRootPart", 5)
-					if root and last then
-						task.wait(0.4)
-						root.CFrame = last
-					end
-				end)
-				return true
-			end,
-			stop = function()
-				last = nil
-			end,
-		})
-	end
+			elseif current then
+				local h = current:FindFirstChildOfClass("Humanoid")
+				if h and h.Health <= 0 and last then diedAt = last end
+			end
+		end
 
-	do
-		local diedAt
-		local function watch(c)
-			local h = c:WaitForChild("Humanoid", 8)
-			local root = c:WaitForChild("HumanoidRootPart", 8)
-			if not (h and root) then
+		local function added(c)
+			if c ~= LP.Character or c == current then return end
+			if last then diedAt = last end
+			local target = pending and pending.target or last
+			current, last, pending = c, nil, nil
+			if delay and target then
+				pending = { target = target, expires = os.clock() + 12 + delay }
+			end
+		end
+
+		current = LP.Character
+		remember()
+		ctx.hubConn(LP.CharacterAdded:Connect(added))
+		ctx.hubConn(RunService.Heartbeat:Connect(function()
+			if not pending then
+				remember()
 				return
 			end
-			local lastCf = root.CFrame
-			local beat
-			beat = RunService.Heartbeat:Connect(function()
-				if root.Parent then
-					lastCf = root.CFrame
-				else
-					beat:Disconnect()
-				end
-			end)
-			h.Died:Connect(function()
-				diedAt = lastCf
-				beat:Disconnect()
-			end)
-		end
-		if LP.Character then
-			task.spawn(watch, LP.Character)
-		end
-		ctx.hubConn(LP.CharacterAdded:Connect(function(c)
-			task.spawn(watch, c)
+			local now = os.clock()
+			if now >= pending.expires then
+				pending = nil
+				kit.fail("Spawnpoint", "Timed out waiting for your character")
+				return
+			end
+			local r = liveRoot(current)
+			if not r then return end
+			if pending.root ~= r then
+				pending.root, pending.ready = r, now + delay
+			end
+			if now < pending.ready then return end
+			local target = pending.target
+			pending = nil
+			r.CFrame = target
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
+			last = target
 		end))
+
+		function Cmd.captureRefresh(where)
+			if delay == nil then return false end
+			current, last, pending = LP.Character, where, nil
+			return true
+		end
+
+		kit.define("spawnpoint", {
+			start = function(arg)
+				local r = liveRoot(LP.Character)
+				if not r then return noHum() end
+				current, last = LP.Character, r.CFrame
+				delay = kit.number(arg, 0.4, 0, 5)
+				return true
+			end,
+			stop = function()
+				delay, pending = nil, nil
+			end,
+		})
+
 		kit.define("flashback", {
 			run = function()
 				local r = kit.root()
-				if not r then
-					return noHum()
-				end
-				if not diedAt then
-					return false, "You haven't died since the hub started"
-				end
+				if not r then return noHum() end
+				if not diedAt then return false, "You haven't died since the hub started" end
+				pending = nil
 				r.CFrame = diedAt
+				r.AssemblyLinearVelocity = Vector3.zero
+				r.AssemblyAngularVelocity = Vector3.zero
 				return true, "Back where you died"
 			end,
 		})
