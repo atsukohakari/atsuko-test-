@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.38"
+local HUB_VERSION = "1.6.39"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -8117,18 +8117,7 @@ end)
 
 Core.resetBtn = Core.headerButton("ResetSpot", 9)
 UI.setIcon(Core.resetBtn.icon, "rotate-ccw")
-function Core.clampStage(x, y)
-	local r = Core.shellMode == "window" and Core.winRect
-	if r then
-		local x0, x1 = -r.x, L.W - r.x - r.w
-		local y0, y1 = -r.y, L.H - r.y - r.h
-		return math.clamp(x, math.min(x0, x1), math.max(x0, x1)), math.clamp(y, math.min(y0, y1), math.max(y0, y1))
-	end
-	local mx, my = L.W * 0.75, L.H * 0.7
-	return math.clamp(x, -mx, mx), math.clamp(y, -my, my)
-end
 function Core.moveStage(x, y, smooth)
-	x, y = Core.clampStage(x, y)
 	Core.stageX, Core.stageY = x, y
 	UI.tween(Core.Stage, smooth and 0.45 or 0, { Position = UDim2.new(0.5, x, 0.5, y) })
 	local key = Core.shellMode == "window" and "stage_window" or "stage"
@@ -8240,15 +8229,7 @@ do
 		saveSettings()
 	end
 
-	local function clampPos(w, x, y)
-		local fw = w.minimized and math.min(w.w, L.W) or w.w
-		x = math.clamp(x, 0, math.max(0, L.W - fw))
-		y = math.clamp(y, 0, math.max(0, L.H - HEAD))
-		return x, y
-	end
-
 	local function place(w)
-		w.x, w.y = clampPos(w, w.x, w.y)
 		w.frame.Position = UDim2.fromOffset(w.x, w.y)
 	end
 
@@ -8506,8 +8487,8 @@ do
 			local sx, sy = w.x, w.y
 			Drag.start(input, function(_, delta)
 				if not w.alive then return end
-				w.x, w.y = clampPos(w, sx + delta.X / L.scale, sy + delta.Y / L.scale)
-				f.Position = UDim2.fromOffset(w.x, w.y)
+				w.x, w.y = sx + delta.X / L.scale, sy + delta.Y / L.scale
+				place(w)
 			end, function()
 				if w.alive and (math.abs(w.x - sx) > 1 or math.abs(w.y - sy) > 1) then saveWin(w) end
 			end)
@@ -8545,6 +8526,10 @@ do
 			w.y = math.max(8, (L.H - w.h) / 2 - 30) + step
 		end
 		applySize(w, true)
+		if not saved or w.x+w.w<=0 or w.x>=L.W or w.y+HEAD<=0 or w.y>=L.H then
+			w.x = math.clamp(w.x, 0, math.max(0, L.W-w.w))
+			w.y = math.clamp(w.y, 0, math.max(0, L.H-HEAD))
+		end
 		place(w)
 		fitWindow(w)
 
@@ -9916,6 +9901,13 @@ function Blur.set(on)
 end
 
 function Panel.show(id)
+	if not Panel.open and (Core.stageX ~= 0 or Core.stageY ~= 0) then
+		local rect = Shell.mode == "window" and Shell.winRect
+		local x = (rect and rect.x or Head.x) + Core.stageX
+		local y = (rect and rect.y or Head.y) + Core.stageY
+		local width = rect and rect.w or Head.frame.Size.X.Offset
+		if x + width <= 0 or x >= L.W or y + 48 <= 0 or y >= L.H then Core.moveStage(0, 0) end
+	end
 	id = Pages[id] and id or "home"
 	if id == "emotes" and not Core.emotesAvailable() then
 		notify("Emotes", "Reanimate a script first", "info", 2.5)
@@ -10302,8 +10294,7 @@ do
 				if item.key == "stage" then
 					Core.moveStage(sx + dx, sy + dy)
 				else
-					local nx = math.clamp(ox + dx, -L.W * 0.9, L.W * 0.9)
-					local ny = math.clamp(oy + dy, -L.H * 0.9, L.H * 0.9)
+					local nx, ny = ox + dx, oy + dy
 					if item.key == "edge" then nx = 0 end
 					S.moved[item.key] = { math.floor(nx + 0.5), math.floor(ny + 0.5) }
 					MV.apply(item.key)
@@ -21199,6 +21190,9 @@ do
 	keyRow(v, 29, "Panic key", "panicKey")
 	Ctl.action(v, 31, "Put the windows back in the middle", "maximize-2", false, function()
 		Win.resetPositions()
+		Core.resetStage()
+		local slot = Core.mods.terminal
+		if slot and slot.mod and slot.mod.center then slot.mod.center() end
 		notify("Windows moved back", "", "ok", 1.5)
 	end)
 	Ctl.action(v, 31, "Reset window sizes", "move-diagonal-2", false, function()

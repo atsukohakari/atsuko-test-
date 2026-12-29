@@ -141,22 +141,15 @@ function Resizer.fit(rect, limits, viewport)
 	if vw > 0 and vh > 0 then
 		w = clamp(w, minW, math.max(minW, math.min(maxW, vw)))
 		h = clamp(h, minH, math.max(minH, math.min(maxH, vh)))
-		x = clamp(x, 0, math.max(0, vw - w))
-		y = clamp(y, 0, math.max(0, vh - h))
 	end
 	return { x = x, y = y, w = w, h = h }
 end
 
 function Resizer.move(rect, delta, limits, viewport)
-	local minW, minH, maxW, maxH, margin, vw, vh = limitsOf(limits, viewport)
 	local r = Resizer.clean(rect, limits)
 	local d = type(delta) == "table" and delta or {}
 	local x = r.x + finite(d.x, 0)
 	local y = r.y + finite(d.y, 0)
-	if vw > 0 and vh > 0 then
-		x = clamp(x, margin - r.w, vw - margin)
-		y = clamp(y, 0, vh - margin)
-	end
 	return { x = round(x), y = round(y), w = r.w, h = r.h }
 end
 

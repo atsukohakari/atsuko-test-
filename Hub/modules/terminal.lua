@@ -464,6 +464,9 @@ function Module.hide()
 	current=nil
 	stop(old)
 end
+function Module.center()
+	if current and current.floating then current.center() end
+end
 function Module.isFloating()
 	return current~=nil and current.floating==true and not current.closing
 end
@@ -640,8 +643,8 @@ local function mount(s)
 		w=math.clamp(w or math.clamp(math.floor(size.X*.73),310,1024),math.min(260,size.X),size.X)
 		h=math.clamp(h or math.clamp(math.floor(size.Y*.74),210,720),math.min(162,size.Y),size.Y)
 		for _,handle in ipairs(handles) do handle.Visible=not full end
-		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
-		posY=math.clamp(posY or math.floor((size.Y-h)/2),0,size.Y-h)
+		posX=posX or math.floor((size.X-w)/2)
+		posY=posY or math.floor((size.Y-h)/2)
 		local targetPosition=full and xy(0,0) or xy(posX,posY)
 		local targetSize=full and wh(1,0,1,0) or xy(w,h)
 		s.cancelMotion()
@@ -666,6 +669,11 @@ local function mount(s)
 		bar.Position=xy(0,0)
 		output.Position=xy(margin,titleHeight+10)
 		output.Size=wh(1,-2*margin,1,-titleHeight-18-(full and reserve or 0))
+	end
+	function s.center()
+		drag,snapped,posX,posY=nil,nil,nil,nil
+		s.hideSnap()
+		fit(true)
 	end
 	local function attach()
 		if s.detached then
@@ -879,10 +887,11 @@ local function mount(s)
 	local function stretch(start,length,dir,delta,limit,minimum)
 		if dir<0 then
 			local finish=start+length
-			local first=math.clamp(start+delta,0,math.max(0,finish-minimum))
+			local first=math.clamp(start+delta,math.min(start,0),math.max(start,finish-minimum))
 			return first,finish-first
 		elseif dir>0 then
-			return start,math.clamp(length+delta,math.min(minimum,limit-start),limit-start)
+			local available=math.max(length,limit-start)
+			return start,math.clamp(length+delta,math.min(minimum,available),available)
 		end
 		return start,length
 	end
