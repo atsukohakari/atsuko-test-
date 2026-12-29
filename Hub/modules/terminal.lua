@@ -1012,19 +1012,32 @@ local function mount(s)
 		l.LayoutOrder=seq
 		return l
 	end
-	local fetchHeight=292
+	local fetchHeight,tailY=281,117
 	local function arrangeFetch(group)
 		local portrait=group:FindFirstChild("Portrait")
 		local info=group:FindFirstChild("Details")
-		if not portrait or not info then return end
+		if not info then return end
 		local width=output.AbsoluteSize.X
-		local side=width>=445 and math.min(355,math.floor(width*.39),math.max(180,output.AbsoluteSize.Y-70)) or 0
-		local above=side==0 and 126 or 0
+		local side=portrait and width>=445 and math.min(355,math.floor(width*.39),math.max(180,output.AbsoluteSize.Y-70)) or 0
+		local above=portrait and side==0 and 126 or 0
 		local size=side>0 and side-18 or 118
-		portrait.Size=xy(size,size)
+		if portrait then portrait.Size=xy(size,size) end
+		local key=info:FindFirstChild("KernelLabel")
+		local value=info:FindFirstChild("KernelValue")
+		local tail=info:FindFirstChild("AfterKernel")
+		if not key or not value or not tail then return end
+		local wrap=ctx.textWidth(value.Text,13,Enum.Font.Code)>width-side-66
+		local extra=wrap and 18 or 0
+		local align=wrap and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
+		key.Size=xy(60,18+extra)
+		key.TextYAlignment=align
+		value.TextYAlignment=align
+		value.TextWrapped=wrap
+		value.Size=wh(1,-60,0,18+extra)
+		tail.Position=xy(0,tailY+extra)
 		info.Position=xy(side,above)
-		info.Size=wh(1,-side,0,fetchHeight)
-		group.Size=wh(1,-6,0,above+math.max(side,fetchHeight))
+		info.Size=wh(1,-side,0,fetchHeight+extra)
+		group.Size=wh(1,-6,0,above+math.max(side,fetchHeight+extra))
 	end
 	on(output:GetPropertyChangedSignal("AbsoluteSize"),function()
 		for _,child in ipairs(output:GetChildren()) do
@@ -1081,19 +1094,22 @@ local function mount(s)
 		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"User",nickname},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
 		tintLabel(label(info,0,0,0,18,nickname.."@hub",accent))
 		label(info,0,18,0,18,string.rep("-",(utf8.len(nickname) or #nickname)+4),white)
+		local tail=box(info,xy(0,tailY),wh(1,0,0,fetchHeight-tailY))
+		tail.Name="AfterKernel"
 		for i,pair in ipairs(data) do
-			local y=18+i*18+(i>4 and 20 or 0)+(i>6 and 9 or 0)
-			tintLabel(label(info,0,y,0,18,pair[1],accent))
-			local value=label(info,60,y,-60,i==4 and 36 or 18,tostring(pair[2]),white)
-			if i==4 then
+			local parent=i>4 and tail or info
+			local y=i>4 and ((i-5)*18+(i>6 and 9 or 0)) or 18+i*18
+			local key=tintLabel(label(parent,0,y,0,18,pair[1],accent))
+			local value=label(parent,60,y,-60,18,tostring(pair[2]),white)
+			if pair[1]=="Kernel" then
+				key.Name="KernelLabel"
+				value.Name="KernelValue"
 				value.TextTruncate=Enum.TextTruncate.None
-				value.TextWrapped=true
-				value.TextYAlignment=Enum.TextYAlignment.Top
 			end
 		end
 		for i,c in ipairs({T.card2,T.red,T.green,T.yellow,T.blue,T.violet,accent,T.text}) do
 			for y=0,1 do
-				local swatch=box(info,xy((i-1)*22,fetchHeight-30+y*13),xy(22,13))
+				local swatch=box(tail,xy((i-1)*22,fetchHeight-tailY-30+y*13),xy(22,13))
 				swatch.BackgroundTransparency=0
 				swatch.BackgroundColor3=c:Lerp(T.text,y*.23)
 			end
