@@ -444,6 +444,7 @@ end
 
 local function stop(s)
 	if not s then return end
+	if s.hideSnap then s.hideSnap() end
 	if s.cancelMotion then s.cancelMotion() end
 	if s.doc then
 		s.capture()
@@ -563,7 +564,8 @@ local function mount(s)
 	local inputService=game:GetService("UserInputService")
 	local full=true
 	local posX,posY,drag,lastTap
-	local w,h=0,0
+	local w,h,snapped
+	local handles={}
 	local dock=ctx.terminalDock and ctx.terminalDock(true)
 	s.dock=dock
 	local root=box(surface,xy(0,0),wh(1,0,1,0))
@@ -617,14 +619,27 @@ local function mount(s)
 			motion=nil
 		end
 	end
+	local function bounds(zone)
+		local size=surface.AbsoluteSize
+		local height=size.Y
+		if not s.detached then height-=math.min(math.floor(size.Y*.28),math.ceil((dock and dock.AbsoluteSize.Y or 52)+18)) end
+		local x=math.floor(size.X*zone.x/zone.cols)
+		local y=math.floor(height*zone.y/zone.rows)
+		return x,y,math.floor(size.X*(zone.x+1)/zone.cols)-x,math.floor(height*(zone.y+1)/zone.rows)-y
+	end
 	local function fit(animate)
 		local size=surface.AbsoluteSize
 		if size.X<1 or size.Y<1 then return end
 		local reserve=math.min(math.floor(size.Y*.28),math.ceil((dock and dock.AbsoluteSize.Y or 52)+18))
 		s.floating=not full
 		surface.ZIndex=full and 0 or 5000
-		w=math.min(size.X,math.clamp(math.floor(size.X*.73),math.min(310,size.X),1024))
-		h=math.min(size.Y,math.clamp(math.floor(size.Y*.74),math.min(210,size.Y),720))
+		if snapped then
+			posX,posY,w,h=bounds(snapped)
+			if w<260 or h<162 then snapped=nil end
+		end
+		w=math.clamp(w or math.clamp(math.floor(size.X*.73),310,1024),math.min(260,size.X),size.X)
+		h=math.clamp(h or math.clamp(math.floor(size.Y*.74),210,720),math.min(162,size.Y),size.Y)
+		for _,handle in ipairs(handles) do handle.Visible=not full end
 		posX=math.clamp(posX or math.floor((size.X-w)/2),0,size.X-w)
 		posY=math.clamp(posY or math.floor((size.Y-h)/2),0,size.Y-h)
 		local targetPosition=full and xy(0,0) or xy(posX,posY)
@@ -654,6 +669,7 @@ local function mount(s)
 	end
 	local function attach()
 		if s.detached then
+			snapped=nil
 			s.detached=false
 			s.stage=ctx.Core.Stage
 			s.stageVisible=s.stage.Visible
@@ -662,6 +678,9 @@ local function mount(s)
 		end
 	end
 	s.detach=function()
+		drag=nil
+		s.hideSnap()
+		snapped=nil
 		if s.detached then return end
 		s.detached=true
 		s.stage.Visible=s.stageVisible
@@ -670,21 +689,23 @@ local function mount(s)
 		ctx.terminalDock(false)
 	end
 	s.restore=function()
-		local animate=not full
+		local animate=s.maximizeRequested and not full
 		attach()
-		full=true
+		if s.maximizeRequested then full=true end
+		s.maximizeRequested=nil
+		s.hideSnap()
 		drag=nil
 		fit(animate)
 	end
 	local function maximize()
+		s.hideSnap()
 		drag=nil
 		if full then
 			full=false
 			fit(true)
-		elseif s.detached then
-			ctx.Panel.go("commands")
 		else
-			s.restore()
+			s.maximizeRequested=true
+			if s.detached then ctx.Panel.go("commands") else s.restore() end
 		end
 	end
 	local function leave(minimize)
@@ -718,13 +739,153 @@ local function mount(s)
 	control(1,"Close","×",T.red,function() leave(false) end)
 	control(linux and 2 or 3,"Minimize","−",T.yellow,function() leave(true) end)
 	control(linux and 3 or 2,"Maximize","□",T.green,maximize)
-	on(strip.InputBegan,function(evt)
-		local touch=evt.UserInputType==Enum.UserInputType.Touch
-		if drag or (not touch and evt.UserInputType~=Enum.UserInputType.MouseButton1) then return end
-		local p=evt.Position
-		drag={event=evt,touch=touch,x=p.X,y=p.Y,left=posX,upper=posY,
-			fraction=math.clamp((p.X-root.AbsolutePosition.X)/math.max(1,root.AbsoluteSize.X),0,1)}
+	local picker=box(surface,xy(0,0),xy(0,0),T.card2)
+	picker.Name="SnapLayouts"
+	picker.ZIndex=20
+	picker.Visible=false
+	picker.Active=true
+	local rim=make("UIStroke",picker,{Color=T.stroke,Thickness=1})
+	local preview=box(surface,xy(0,0),xy(0,0),accent)
+	preview.Name="SnapPreview"
+	preview.BackgroundTransparency=.86
+	preview.ZIndex=19
+	preview.Visible=false
+	local border=make("UIStroke",preview,{Color=accent,Thickness=2})
+	local groups,targets={},{}
+	local chosen,pop,pickerTop
+	local function highlight(zone)
+		if chosen==zone then return end
+		if chosen then chosen.button.BackgroundColor3=T.sub end
+		chosen=zone
+		preview.Visible=zone~=nil
+		if not zone then return end
+		zone.button.BackgroundColor3=accent
+		local x,y,bw,bh=bounds(zone)
+		if zone.full then x,y,bw,bh=0,0,surface.AbsoluteSize.X,surface.AbsoluteSize.Y end
+		preview.Position=xy(x+4,y+4)
+		preview.Size=xy(bw-8,bh-8)
+		preview.BackgroundColor3=accent
+		border.Color=accent
+	end
+	function s.hideSnap()
+		if pop then pop:Cancel() pop=nil end
+		picker.Visible=false
+		highlight(nil)
+	end
+	local function selectZone(zone)
+		s.hideSnap()
+		drag=nil
+		if zone.full then
+			if not full then maximize() end
+		else
+			snapped=zone
+			fit(true)
+		end
+	end
+	local function group(cols,rows)
+		local g={cols=cols,rows=rows,zones={}}
+		table.insert(groups,g)
+		for y=0,rows-1 do
+			for x=0,cols-1 do
+				local b=box(picker,xy(0,0),xy(0,0),nil,"TextButton","",white)
+				b.Name=string.format("Snap%dx%d_%d_%d",cols,rows,x,y)
+				b.BackgroundTransparency=.12
+				b.BackgroundColor3=T.sub
+				b.AutoButtonColor=false
+				make("UICorner",b,{CornerRadius=UDim.new(0,4)})
+				local z={button=b,x=x,y=y,cols=cols,rows=rows,full=cols*rows==1}
+				table.insert(g.zones,z)
+				table.insert(targets,z)
+				on(b.Activated,function() if picker.Visible and not drag then selectZone(z) end end)
+				on(b.MouseEnter,function() if picker.Visible and not drag then highlight(z) end end)
+				on(b.MouseLeave,function() if chosen==z and not drag then highlight(nil) end end)
+			end
+		end
+	end
+	group(1,1)
+	group(2,1)
+	group(2,2)
+	group(3,1)
+	group(1,2)
+	local function showSnap()
+		local size=surface.AbsoluteSize
+		local left=10
+		for _,g in ipairs(groups) do
+			local _,_,bw,bh=bounds(g.zones[1])
+			local allowed=g.zones[1].full or (bw>=260 and bh>=162)
+			local gw=g.cols==3 and 96 or 80
+			for _,z in ipairs(g.zones) do
+				z.button.Visible=allowed
+				if allowed then
+					z.button.Position=xy(left+z.x*gw/g.cols,10+z.y*28)
+					z.button.Size=xy(gw/g.cols-3,56/g.rows-3)
+					z.button.BackgroundColor3=T.sub
+				end
+			end
+			if allowed then left+=gw+9 end
+		end
+		local top=math.min(56,math.max(0,size.Y-76))
+		pickerTop=top
+		local x=math.floor((size.X-left+2)/2)
+		picker.Size=xy(left-2,73)
+		picker.BackgroundColor3=T.card2
+		rim.Color=T.stroke
+		picker.Visible=true
+		picker.Position=xy(x,top)
+		if ctx.S.animations then
+			picker.Position=xy(x,-76)
+			pop=tweenService:Create(picker,TweenInfo.new(.19/math.max(.5,ctx.S.animSpeed or 1),Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Position=xy(x,top)})
+			pop:Play()
+		end
+	end
+	local function inside(obj,p)
+		local origin,size=obj.AbsolutePosition,obj.AbsoluteSize
+		return p.X>=origin.X and p.Y>=origin.Y and p.X<origin.X+size.X and p.Y<origin.Y+size.Y
+	end
+	local function pointer(evt)
+		return evt.UserInputType==Enum.UserInputType.Touch or evt.UserInputType==Enum.UserInputType.MouseButton1
+	end
+	on(inputService.InputBegan,function(evt)
+		if picker.Visible and pointer(evt) and not inside(picker,evt.Position) then s.hideSnap() end
 	end)
+	local function begin(evt,hx,hy)
+		if drag or not pointer(evt) then return end
+		s.hideSnap()
+		local p=evt.Position
+		drag={event=evt,touch=evt.UserInputType==Enum.UserInputType.Touch,x=p.X,y=p.Y,left=posX,upper=posY,
+			hx=hx,hy=hy,w=w,h=h,fraction=math.clamp((p.X-root.AbsolutePosition.X)/math.max(1,root.AbsoluteSize.X),0,1)}
+	end
+	on(strip.InputBegan,function(evt) begin(evt) end)
+	local grip=inputService.TouchEnabled and 12 or 7
+	local function handle(hx,hy)
+		local cornerGrip=hx~=0 and hy~=0
+		local span=cornerGrip and grip*3 or grip*2
+		local function axis(dir)
+			if dir==0 then return 0,grip*2,1,-grip*4 end
+			return dir<0 and 0 or 1,dir<0 and -grip or grip-span,0,span
+		end
+		local x,dx,sx,sw=axis(hx)
+		local y,dy,sy,sh=axis(hy)
+		local hit=box(root,wh(x,dx,y,dy),wh(sx,sw,sy,sh))
+		hit.Name="Resize"..(hy<0 and "Top" or hy>0 and "Bottom" or "")..(hx<0 and "Left" or hx>0 and "Right" or "")
+		hit.Active=true
+		hit.ZIndex=cornerGrip and 12 or 11
+		table.insert(handles,hit)
+		on(hit.MouseEnter,function() if not full then edge.Thickness=3 end end)
+		on(hit.MouseLeave,function() edge.Thickness=linux and 2 or 1 end)
+		on(hit.InputBegan,function(evt) if not full then begin(evt,hx,hy) end end)
+	end
+	for x=-1,1 do for y=-1,1 do if x~=0 or y~=0 then handle(x,y) end end end
+	local function stretch(start,length,dir,delta,limit,minimum)
+		if dir<0 then
+			local finish=start+length
+			local first=math.clamp(start+delta,0,math.max(0,finish-minimum))
+			return first,finish-first
+		elseif dir>0 then
+			return start,math.clamp(length+delta,math.min(minimum,limit-start),limit-start)
+		end
+		return start,length
+	end
 	on(inputService.InputChanged,function(evt)
 		local d=drag
 		if not d or (d.touch and evt~=d.event) or (not d.touch and evt.UserInputType~=Enum.UserInputType.MouseMovement) then return end
@@ -732,6 +893,13 @@ local function mount(s)
 		if not d.moved and dx*dx+dy*dy<25 then return end
 		d.moved=true
 		lastTap=nil
+		snapped=nil
+		if d.hx then
+			posX,w=stretch(d.left,d.w,d.hx,dx,surface.AbsoluteSize.X,260)
+			posY,h=stretch(d.upper,d.h,d.hy,dy,surface.AbsoluteSize.Y,162)
+			fit()
+			return
+		end
 		if full then
 			full=false
 			d.left=d.x-surface.AbsolutePosition.X-w*d.fraction
@@ -739,21 +907,34 @@ local function mount(s)
 		end
 		posX,posY=d.left+dx,d.upper+dy
 		fit()
+		local y=evt.Position.Y-surface.AbsolutePosition.Y
+		if y<=32 and not picker.Visible then showSnap() end
+		if picker.Visible then
+			if y>pickerTop+102 then s.hideSnap() return end
+			if y<pickerTop then highlight(nil) return end
+			for _,z in ipairs(targets) do
+				if z.button.Visible and inside(z.button,evt.Position) then highlight(z) return end
+			end
+			highlight(nil)
+		end
 	end)
 	on(inputService.InputEnded,function(evt)
 		local d=drag
 		if not d or (d.touch and evt~=d.event) or (not d.touch and evt.UserInputType~=Enum.UserInputType.MouseButton1) then return end
 		drag=nil
-		if d.moved and not full and ctx.Panel.open and not ctx.HUB.hidden and evt.Position.Y>=surface.AbsolutePosition.Y+surface.AbsoluteSize.Y-24 then
+		if d.hx then return end
+		if chosen and picker.Visible then
+			selectZone(chosen)
+		elseif d.moved and not full and ctx.Panel.open and not ctx.HUB.hidden and evt.Position.Y>=surface.AbsolutePosition.Y+surface.AbsoluteSize.Y-24 then
 			maximize()
 		elseif not d.moved then
 			local now=os.clock()
 			if lastTap and now-lastTap<.35 then lastTap=nil maximize() else lastTap=now end
 		end
 	end)
-	on(inputService.WindowFocusReleased,function() drag=nil lastTap=nil end)
+	on(inputService.WindowFocusReleased,function() drag=nil lastTap=nil s.hideSnap() end)
 	if dock then on(dock:GetPropertyChangedSignal("AbsoluteSize"),fit) end
-	on(surface:GetPropertyChangedSignal("AbsoluteSize"),function() drag=nil fit() end)
+	on(surface:GetPropertyChangedSignal("AbsoluteSize"),function() drag=nil s.hideSnap() fit() end)
 	if ctx.S.animations then
 		root.Position=wh(.035,0,.055,0)
 		root.Size=wh(.93,0,.93,0)

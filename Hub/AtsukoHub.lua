@@ -6,7 +6,7 @@ Core.OWNER_TAG = "Atsuko Hakari"
 Core.AI_NAME = "AI"
 Core.VTAG = "Beta v"
 
-local HUB_VERSION = "1.6.37"
+local HUB_VERSION = "1.6.38"
 Core.OWNER_ID = 10959525032
 local HUB_DIR = "Hub"
 local SRC = { owner = "atsukohakari", repo = "atsuko-test-", branch = "main" }
@@ -10070,6 +10070,8 @@ end
 function Panel.nav(id)
 	if Panel.mode ~= "bar" then Panel.openBar() end
 	if Panel.open and Panel.page == id then
+		local slot = id == "commands" and Core.terminalEnabled and Core.mods.terminal
+		if slot and slot.mod and slot.mod.isFloating and slot.mod.isFloating() then return end
 		if Aside.open then
 			Aside.hide()
 		elseif Shell.mode ~= "window" then
@@ -10086,11 +10088,6 @@ function Panel.nav(id)
 end
 
 function Panel.startId()
-	local slot = Core.mods and Core.mods.terminal
-	if Panel.page == "commands" and slot and slot.mod and slot.mod.isFloating and slot.mod.isFloating() then
-		local previous = Core.terminalPrevious
-		return previous and Pages[previous] and previous ~= "commands" and previous ~= "emotes" and previous ~= "ai" and previous or "home"
-	end
 	return Panel.page or Core.startPage or "home"
 end
 
