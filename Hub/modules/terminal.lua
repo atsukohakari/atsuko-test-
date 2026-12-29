@@ -123,8 +123,10 @@ local builtins = {
 }
 local function registry()
 	local entries = Module.collect(ctx.Cmd, ctx.Core.Dispatch)
+	for i=#entries,1,-1 do
+		if entries[i].owner=="hub" and entries[i].def.id=="clear" then table.remove(entries,i) end
+	end
 	for id, spec in pairs(builtins) do
-		if id=="clear" and ctx.Cmd.by and ctx.Cmd.by.clear then continue end
 		table.insert(entries, {key="terminal:"..id, owner="terminal", def={id=id, usage=spec[1], desc=spec[2], kind="action"}})
 	end
 	return Module.sortEntries(entries)
@@ -373,6 +375,57 @@ local function console(arg, printLine)
 	return true
 end
 
+local function shortPath()
+	local here,base=pathOf(cwd),pathOf(home)
+	if here==base then return "~" end
+	if base~="" and here:sub(1,#base+1)==base.."/" then return "~"..here:sub(#base+1) end
+	return "/"..here
+end
+
+local function escape(text)
+	return (tostring(text):gsub("[&<>\"']",{["&"]="&amp;",["<"]="&lt;",[">"]="&gt;",['"']="&quot;",["'"]="&apos;"}))
+end
+
+local function commonPrefix(list)
+	local out=list[1]
+	for _,item in ipairs(list) do
+		while item:sub(1,#out)~=out do out=out:sub(1,-2) end
+	end
+	while out~="" and not utf8.len(out) do out=out:sub(1,-2) end
+	return out
+end
+
+local function completions(entries,text)
+	local word,arg=text:match("^(%S+)%s+(.*)$")
+	local head,stem,found="",text,{}
+	if not word then
+		local seen={}
+		for _,e in ipairs(entries) do
+			local id=tostring(e.def.id)
+			if not seen[id] and id:sub(1,#text)==lower(text) then
+				seen[id]=true
+				table.insert(found,id)
+			end
+		end
+		table.sort(found)
+		return head,stem,found," "
+	end
+	word=lower(word)
+	if word~="cd" and word~="ls" and word~="nano" and word~="mkdir" then return head,stem,found,"" end
+	local folder=arg:match("^(.*/)") or ""
+	head,stem=text:sub(1,#text-#arg)..folder,arg:sub(#folder+1)
+	local ok,listing=directory(folder)
+	if not ok then return head,stem,found,"" end
+	local first=true
+	for name in listing:gmatch("[^\n]+") do
+		if not first and name~="(empty)" and name:sub(1,#stem)==stem and (word=="ls" or word=="nano" or name:sub(-1)=="/") then
+			table.insert(found,name)
+		end
+		first=false
+	end
+	return head,stem,found,""
+end
+
 local function execute(s,line)
 	if not ctx.Core.canUse("terminal") then return false,"Owner or tester access required" end
 	local word,arg = line:match("^(%S+)%s*(.*)$")
@@ -385,11 +438,7 @@ local function execute(s,line)
 		if word=="cd" then return changeDirectory(arg) end
 		if word=="mkdir" then return mkdir(arg) end
 		if word=="nano" then return s.nano(arg) end
-		if word=="clear" then
-			s.clear()
-			if cmd.by and cmd.by.clear then return cmd.run("clear") end
-			return true
-		end
+		if word=="clear" then s.clear() return true end
 		if word=="history" then return true,table.concat(history,"\n") end
 		if word=="whoami" then return true,ctx.LP.Name end
 		if word=="date" then return true,os.date("%Y-%m-%d %H:%M:%S") end
@@ -508,6 +557,7 @@ local function mount(s)
 	local colors={error=red,warn=T.yellow,info=T.blue,ok=T.green,print=white}
 	local base=T.panel
 	local nickname=ctx.LP.DisplayName or ctx.LP.Name
+	local fontSize=linux and 14 or 13
 	local xy,wh=UDim2.fromOffset,UDim2.new
 	local function on(signal,f)
 		table.insert(s.connections,signal:Connect(f))
@@ -538,7 +588,7 @@ local function mount(s)
 			o.Text=text
 			o.TextColor3=col or white
 			o.Font=Enum.Font.Code
-			o.TextSize=13
+			o.TextSize=fontSize
 			o.TextTruncate=Enum.TextTruncate.AtEnd
 			o.TextXAlignment=Enum.TextXAlignment.Left
 			if kind=="TextBox" then o.ClearTextOnFocus=false o.PlaceholderColor3=dim end
@@ -954,7 +1004,10 @@ local function mount(s)
 	s.stage.Visible=false
 	local prompt=box(output,xy(0,0),wh(1,-6,0,32))
 	prompt.LayoutOrder=2147483647
-	local prefix=nickname.."@hub ~ >"
+	local function promptText()
+		return nickname.."@hub "..(linux and shortPath() or "~").." >"
+	end
+	local prefix=promptText()
 	local lead=label(prompt,0,0,0,32,prefix,accent)
 	lead.Name="Prompt"
 	local function tintLabel(o)
@@ -980,7 +1033,7 @@ local function mount(s)
 	input.Name="CommandInput"
 	s.focus=function() input:CaptureFocus() end
 	local function layout()
-		local width=math.ceil(ctx.textWidth(prefix,13,Enum.Font.Code))+8
+		local width=math.ceil(ctx.textWidth(prefix,fontSize,Enum.Font.Code))+8
 		local wrap=width+90>output.AbsoluteSize.X
 		local start=wrap and 0 or width
 		prompt.Size=wh(1,-6,0,wrap and 52 or 28)
@@ -1018,7 +1071,7 @@ local function mount(s)
 		local info=group:FindFirstChild("Details")
 		if not info then return end
 		local width=output.AbsoluteSize.X
-		local side=portrait and width>=445 and math.min(355,math.floor(width*.39),math.max(180,output.AbsoluteSize.Y-70)) or 0
+		local side=portrait and width>=445 and math.min(fetchHeight+18,math.floor(width*.39),math.max(180,output.AbsoluteSize.Y-70)) or 0
 		local above=portrait and side==0 and 126 or 0
 		local size=side>0 and side-18 or 118
 		if portrait then portrait.Size=xy(size,size) end
@@ -1026,7 +1079,7 @@ local function mount(s)
 		local value=info:FindFirstChild("KernelValue")
 		local tail=info:FindFirstChild("AfterKernel")
 		if not key or not value or not tail then return end
-		local wrap=ctx.textWidth(value.Text,13,Enum.Font.Code)>width-side-66
+		local wrap=ctx.textWidth(value.Text,fontSize,Enum.Font.Code)>width-side-66
 		local extra=wrap and 18 or 0
 		local align=wrap and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
 		key.Size=xy(60,18+extra)
@@ -1087,11 +1140,12 @@ local function mount(s)
 		seq+=1
 		groupBox.LayoutOrder=seq
 		if asset then
-			make("ImageLabel",groupBox,{Name="Portrait",Image=asset,BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit})
+			local portrait=make("ImageLabel",groupBox,{Name="Portrait",Image=asset,BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit})
+			make("UICorner",portrait,{CornerRadius=UDim.new(0,10)})
 		end
 		local info=box(groupBox,xy(0,0),wh(1,0,0,fetchHeight))
 		info.Name="Details"
-		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"User",nickname},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code 13"}}
+		local data={{"OS",linux and "Arch Linux" or "Windows"},{"Host","Atsuko Hub"},{"Build","Beta v"..ctx.HUB_VERSION},{"Kernel",build},{"Uptime",string.format("%dh %dm %ds",seconds//3600,seconds//60%60,seconds%60)},{"Cmds",#s.entries},{"User",nickname},{"Shell","Luau"},{"Term",linux and "kitty" or "Atsuko Terminal"},{"Font","Code "..fontSize}}
 		tintLabel(label(info,0,0,0,18,nickname.."@hub",accent))
 		label(info,0,18,0,18,string.rep("-",(utf8.len(nickname) or #nickname)+4),white)
 		local tail=box(info,xy(0,tailY),wh(1,0,0,fetchHeight-tailY))
@@ -1326,7 +1380,88 @@ local function mount(s)
 	end)
 	s.entries=registry()
 	listen("dispatch",function() s.entries=registry() end)
+	local function echo(line,suffix)
+		if not linux then return s.write(prefix.." "..line,"info") end
+		local l=s.write("","print")
+		if l then
+			l.RichText=true
+			l.Text=string.format('<font color="#%s">%s</font> %s',accent:ToHex(),escape(prefix),escape(line..(suffix or "")))
+		end
+		return l
+	end
+	local function columns(names)
+		local widest=0
+		for _,name in ipairs(names) do widest=math.max(widest,utf8.len(name) or #name) end
+		local cell=widest+2
+		local chars=math.floor((output.AbsoluteWindowSize.X-8)/math.max(1,ctx.textWidth("M",fontSize,Enum.Font.Code)))
+		local count=math.max(1,math.floor(chars/cell))
+		local rows=math.ceil(#names/count)
+		for row=1,rows do
+			local parts={}
+			for index=row,#names,rows do
+				local name=names[index]
+				local text=escape(name)
+				if name:sub(-1)=="/" then text='<font color="#'..T.blue:ToHex()..'">'..text..'</font>' end
+				table.insert(parts,text..string.rep(" ",cell-(utf8.len(name) or #name)))
+			end
+			local l=s.write("","print")
+			if l then
+				l.RichText=true
+				l.Text=table.concat(parts)
+			end
+			if row%35==0 then
+				task.wait()
+				if current~=s then return end
+			end
+		end
+	end
+	local function shell(word,success,result,def,owner)
+		local name=def and def.id or word
+		if not success then
+			if not builtins[word] and not def then
+				s.write("luau: "..word..": command not found","error")
+				return
+			end
+			s.write(name..": "..tostring(result or "failed"),"error")
+			local usage=def and def.usage or builtins[word] and builtins[word][1]
+			if usage and usage~=result then s.write("usage: "..usage) end
+			return
+		end
+		if not builtins[word] then
+			if result~=nil and tostring(result)~="" then
+				s.write(tostring(result))
+			elseif owner=="hub" and def and def.kind=="toggle" then
+				s.write(name..": "..(ctx.Cmd.isOn(name) and "enabled" or "disabled"))
+			end
+			return
+		end
+		if word=="clear" or word=="mkdir" or word=="cd" or result==nil then return end
+		if word=="history" then
+			for i,value in ipairs(history) do s.write(string.format("%5d  %s",i,value)) end
+		elseif word=="ls" then
+			local files=result:match("^[^\n]+\n(.*)$")
+			if files and files~="(empty)" then
+				local names={}
+				for entry in files:gmatch("[^\n]+") do table.insert(names,entry) end
+				columns(names)
+			end
+		elseif word=="ps" or word=="grep" then
+			if result=="No matches" then return end
+			local n=0
+			for row in tostring(result):gmatch("[^\n]+") do
+				n+=1
+				if n%35==0 then
+					task.wait()
+					if current~=s then return end
+				end
+				s.write(row)
+			end
+		else
+			s.write(result)
+		end
+	end
 	local function present(word,success,result,elapsed,def,owner)
+		if linux and not (success and word=="help") then return shell(word,success,result,def,owner) end
 		local name=def and def.id or word
 		local function field(key,value,kind)
 			s.write(string.format("  %-11s %s",key,tostring(value)),kind)
@@ -1420,7 +1555,15 @@ local function mount(s)
 	end
 	local function submit(raw)
 		local line=trim(raw)
-		if s.doc or busy or line=="" or current~=s then return end
+		if s.doc or busy or current~=s then return end
+		if line=="" then
+			if linux then
+				input.Text=""
+				echo("")
+				later(.05,bottom)
+			end
+			return
+		end
 		if not ctx.Core.canUse("terminal") then Module.hide() return end
 		watching=nil
 		s.helpStart=nil
@@ -1430,18 +1573,18 @@ local function mount(s)
 		if #history>80 then table.remove(history,1) end
 		input.Text=""
 		input.TextEditable=false
-		input.PlaceholderText="Running…"
+		input.PlaceholderText=linux and "" or "Running…"
 		local word,arg=lower(line):match("^(%S+)%s*(.*)$")
-		s.write(prefix.." "..line,"info")
+		echo(line)
 		local def,owner
 		if not builtins[word] then
 			if ctx.Core.Dispatch then def,owner=ctx.Core.Dispatch:resolve(word)
 			else def,owner=ctx.Cmd.by[word] or ctx.Cmd.off[word],"hub" end
 		end
-		local progress=s.write("Running "..word.."…","info")
+		local progress=not linux and s.write("Running "..word.."…","info") or nil
 		s.progress,s.started=progress,false
 		bottom()
-		later(ctx.S.animations and .32 or 0,function()
+		later(not linux and ctx.S.animations and .32 or 0,function()
 			s.started=true
 			local startedAt=os.clock()
 			if not ctx.Core.canUse("terminal") then Module.hide() return end
@@ -1465,7 +1608,7 @@ local function mount(s)
 			end
 			if current~=s then return end
 			if not ok then result,success=result or success,false end
-			if progress.Parent then progress:Destroy() end
+			if progress and progress.Parent then progress:Destroy() end
 			s.progress=nil
 			local shown,err=pcall(present,word,success,result,os.clock()-startedAt,def,owner)
 			if current~=s then return end
@@ -1473,6 +1616,9 @@ local function mount(s)
 			for _,o in ipairs(output:GetChildren()) do
 				if o~=prompt and o:IsA("GuiObject") and o.LayoutOrder<=seq-800 then o:Destroy() end
 			end
+			prefix=promptText()
+			lead.Text=prefix
+			layout()
 			busy=false
 			input.TextEditable=true
 			input.PlaceholderText=""
@@ -1487,6 +1633,57 @@ local function mount(s)
 					bottom()
 				end
 			end)
+		end)
+	end
+	if linux then
+		local position,typed
+		local function put(text)
+			input.Text=text
+			input.CursorPosition=#text+1
+		end
+		local function recall(step)
+			if not position then
+				if step>0 then return end
+				position,typed=#history+1,input.Text
+			end
+			position=math.clamp(position+step,1,#history+1)
+			put(history[position] or typed)
+			if position>#history then position=nil end
+		end
+		local function complete()
+			local text=input.Text:gsub("\t","")
+			local head,stem,found,tail=completions(s.entries,text)
+			if #found==1 then
+				put(head..found[1]..(found[1]:sub(-1)=="/" and "" or tail))
+				return
+			end
+			local shared=#found>0 and commonPrefix(found) or ""
+			put(#shared>#stem and head..shared or text)
+			if #found>1 and #shared<=#stem then
+				echo(text)
+				columns(found)
+				later(.05,bottom)
+			end
+		end
+		on(input.FocusLost,function() position=nil end)
+		on(inputService.InputBegan,function(event)
+			if s.doc or busy or not input:IsFocused() then return end
+			local key=Enum.KeyCode
+			local code=event.KeyCode
+			local control=inputService:IsKeyDown(key.LeftControl) or inputService:IsKeyDown(key.RightControl)
+			if code==key.Up then recall(-1)
+			elseif code==key.Down then recall(1)
+			elseif code==key.Tab then later(0,complete)
+			elseif control and code==key.L then
+				watching=nil
+				table.clear(live)
+				s.clear()
+			elseif control and code==key.C and input.SelectionStart<1 then
+				echo(input.Text,"^C")
+				input.Text=""
+				position=nil
+				later(.05,bottom)
+			end
 		end)
 	end
 	on(input.FocusLost,function(enter)
